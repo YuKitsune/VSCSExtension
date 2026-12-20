@@ -96,16 +96,21 @@ camelCase strings.
 | `window_get_zoom` | none. Returns the vatSys window's zoom (the settings page shows it) |
 | `window_set_fullscreen` | `{value}`. Returns whether the vatSys window is full screen |
 | `window_get_fullscreen` | none |
+| `window_set_always_on_top` | `{value}`. Keeps the vatSys window above other windows, or not (kept in `AlwaysOnTop`). Returns whether it is |
+| `window_get_always_on_top` | none. Returns whether the vatSys window is kept on top |
 | `remote_access_get` | none. Returns `{enabled, urls}`: whether other devices can open the UI, and its addresses with the access key |
 | `remote_access_enable` | none. Makes a new access key, listens on the network, and returns `{enabled, urls}` |
 | `remote_access_disable` | none. Stops listening on the network (this computer only), deletes the access key, and disconnects other devices' UIs. Returns `{enabled, urls}` |
 | `audio_get_volumes` | none. Returns `{radio, microphone, coordination, tones, alerts}`, each a slider position from 0 to 1 |
 | `audio_set_volume` | `{kind, value}`: kind one of the volumes above, value 0 to 1. Returns the volumes |
-| `audio_get_devices` | none. Returns `{inputs, outputs, input, output}`: the devices (`{id, name}`) and the IDs of those chosen |
-| `audio_set_device` | `{kind: "input" \| "output", id}`. Chooses a device. Returns the devices |
+| `audio_get_devices` | none. Returns `{inputs, outputs, input, output, speaker, realisticHf, locked}`: the devices (`{id, name}`), the IDs of those chosen (the speaker null if none), realistic HF, and whether connected to the voice server (the speaker cannot be added or removed, nor realistic HF changed) |
+| `audio_set_device` | `{kind: "input" \| "output" \| "speaker", id}`. Chooses a device; for the speaker, `""` is none. Returns the devices |
+| `audio_set_realistic_hf` | `{value}`. Turns realistic HF on or off. Returns the devices |
+| `audio_meter_start` | none. Sends this UI (only) `audio:input_level` events until `audio_meter_stop` or it disconnects. The extension follows AFV's `InputVolumeStream` only while a UI meters, and sends each the loudest `PeakVU` (0 to 1) of every 50 ms with one, and 0 only after 500 ms with none (`InputLevelMeter`, Core). The UI's meter rises at once and falls at most 1.5 of the scale a second |
+| `audio_meter_stop` | none. Stops this UI's meter |
 | `calls_clear` | none. Forgets the call history. The history (`CallHistory`, Core) is worked out from the lines' states as they change: ringing in is an incoming call, ringing out an outgoing one, and either is answered once it connects. A line that connects at once is outgoing if a UI called it in the last 10 seconds. It keeps the last 100 calls while the extension runs |
 
-Events: `session`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`, `calls:history`. Each carries the whole new value.
+Events: `session`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`, `window:always_on_top`, `calls:history`, `audio:volumes` and `audio:devices` (after any UI changes them, and the devices after vatSys's `Audio.DevicesChanged`), and `remote_access` (after it is turned on or off). Each carries the whole new value, so every UI's settings follow the others. `audio:input_level` (a number, 0 to 1) goes only to the UIs metering.
 
 The `window_*` commands and event are for the UI in the vatSys window, which opens the page with `?desktop`. A UI in a browser zooms itself and uses the browser's full screen.
 
@@ -128,6 +133,7 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
 |---|---|---|
 | `Port` | 9610 | vacs uses 9600 |
 | `AllowRemoteAccess` | false | Serve to other devices on the network. The Remote Control settings tab's checkbox turns it on. |
+| `AlwaysOnTop` | false | Keep the VSCS window above other windows: the Display tab's Always on Top key. |
 | `AccessKey` | none | The secret other devices need, carried by the QR code. Made new each time access from other devices is turned on, and deleted when it is turned off. |
 | `OpenOnStart` | true | Open our VSCS, and hide vatSys's, when vatSys starts |
 
@@ -143,8 +149,11 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
 - **Audio settings.** The settings' Audio tab (volumes and devices) is vatSys's own, set as vatSys's audio
   settings window sets them, so vatSys keeps them: the frequencies and microphone (`AFV.OuputVolume`/`InputVolume`,
   -18 to +18 dB), the calls (`Mumble.Volume`, 0 to 2), the tones and alerts (`Audio`'s sounds engines, 0 to 1.5), and
-  `Audio.SetInputDevice`/`SetOutputDevice`. All but the AFV volumes are internal, so are found by reflection. The
-  speaker and further device pairs, and PTT keys, stay in vatSys's own settings.
+  `Audio.SetInputDevice`/`SetOutputDevice`. The speaker is one of vatSys's additional device pairs, output only and
+  marked `Speaker`: made empty and then given its output (`SetAdditionalDevicePair`), as vatSys's Add key and output
+  list do, and removed with `RemoveAdditionalDevicePair`. Realistic HF is `SetUseHFSquelch(false)`. As in vatSys's
+  window, adding or removing a pair and changing realistic HF are refused while `AFV.IsConnected`. All but the AFV
+  volumes are internal, so are found by reflection. Further device pairs, and PTT keys, stay in vatSys's own settings.
 - **Windows menu.** "VSCS Extension" shows or hides our VSCS with its frequency chat (hidden, not closed). "Default
   VSCS" shows or hides vatSys's own, which ours only hides: shown from the menu, it stays shown. Each is ticked while
   showing.
