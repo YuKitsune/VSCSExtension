@@ -11,7 +11,15 @@ import InfoGrid from "./components/InfoGrid.tsx";
 import MainPageContainer from "./components/MainPageContainer.tsx";
 import PttButton from "./components/PttButton.tsx";
 import RadioTabs from "./components/RadioTabs.tsx";
-import {closeMenu, connectToExtension, hangUpAll, openMenu, setCrossCoupled, useVscsStore} from "./lib/store.ts";
+import {
+    closeMenu,
+    connectToExtension,
+    hangUpAll,
+    openMenu,
+    setCrossCoupled,
+    stopPlayback,
+    useVscsStore,
+} from "./lib/store.ts";
 import {useWakeLock} from "./lib/wake-lock.ts";
 import {useBrowserZoom} from "./lib/zoom.ts";
 import PhonePage from "./pages/PhonePage.tsx";
@@ -25,6 +33,8 @@ import TelephonePage from "./pages/TelephonePage.tsx";
 // and the calls on the far right.
 function App() {
     const menu = useVscsStore(state => state.menu);
+    // Say Again is playing a call, from the SAY AGAIN key or PLAY BACK (playing or paused)
+    const playing = useVscsStore(state => state.sayAgain?.playback != null);
     const radio = useRadioPanelWidth();
 
     useEffect(() => connectToExtension(), []);
@@ -89,11 +99,15 @@ function App() {
                         </div>
                     </div>
                     <div className="h-full w-[12.25rem] shrink-0 pr-2 flex">
-                        {/* As in the vacs client, END closes the telephone page first */}
+                        {/* As in the vacs client, END closes the telephone page first. Either way, it stops playback. */}
                         <Button
                             color="cyan"
                             className="text-xl w-full"
-                            onClick={() => (menu === "telephone" ? closeMenu() : void hangUpAll())}
+                            onClick={() => {
+                                if (playing) void stopPlayback();
+                                if (menu === "telephone") closeMenu();
+                                else void hangUpAll();
+                            }}
                         >
                             END
                         </Button>

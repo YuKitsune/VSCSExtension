@@ -115,7 +115,7 @@ camelCase strings.
 | `calls_clear` | none. Forgets the call history. The history (`CallHistory`, Core) is worked out from the lines' states as they change: ringing in is an incoming call, ringing out an outgoing one, and either is answered once it connects. A line that connects at once is outgoing if a UI called it in the last 10 seconds. It keeps the last 100 calls while the extension runs |
 | `sayagain_press` | none. The SAY AGAIN key: plays the newest frequency call from someone else; pressed again, pauses, then resumes |
 | `sayagain_play_pause`, `sayagain_play_continuous` | `{id?}`. Plays the call (or the one playing, or the newest), or pauses or resumes the one playing. Continuous plays on into the newer calls |
-| `sayagain_stop` | none |
+| `sayagain_stop` | none. PLAY BACK's Stop, and the END key while anything plays |
 | `sayagain_set_afk` | `{value}`. The AFK key: AFK on or off, which also marks the PLAY BACK list |
 | `sayagain_dismiss_blocked` | none. Clears BLOCKED from the SAY AGAIN key |
 | `sayagain_delete_all` | none. PLAY BACK's DELETE ALL: stops any replay and deletes every call kept |
