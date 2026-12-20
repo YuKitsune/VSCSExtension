@@ -190,7 +190,21 @@ public class RemoteHubTests
 
         before.GetProperty("data").GetProperty("enabled").GetBoolean().ShouldBeFalse();
         after.GetProperty("data").GetProperty("enabled").GetBoolean().ShouldBeTrue();
-        after.GetProperty("data").GetProperty("urls")[0].GetString().ShouldBe("http://192.168.1.2:9610/?key=k");
+        after.GetProperty("data").GetProperty("urls")[0].GetString().ShouldBe("http://192.168.1.2:9610/?key=k1");
+    }
+
+    [Fact]
+    public async Task RemoteAccess_TurnsOff_AndTurnsOnWithANewKey()
+    {
+        var remoteAccess = new FakeRemoteAccess();
+        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, remoteAccess: remoteAccess);
+
+        await Send(hub, """{"type":"invoke","id":"1","cmd":"remote_access_enable"}""");
+        var disabled = await Send(hub, """{"type":"invoke","id":"2","cmd":"remote_access_disable"}""");
+        var enabled = await Send(hub, """{"type":"invoke","id":"3","cmd":"remote_access_enable"}""");
+
+        disabled.GetProperty("data").GetProperty("enabled").GetBoolean().ShouldBeFalse();
+        enabled.GetProperty("data").GetProperty("urls")[0].GetString().ShouldBe("http://192.168.1.2:9610/?key=k2");
     }
 
     [Fact]

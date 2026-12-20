@@ -1,10 +1,11 @@
+import {clsx} from "clsx";
 import {type ReactNode, useEffect, useState} from "react";
 import Button from "../components/Button.tsx";
 import CloseButton from "../components/CloseButton.tsx";
 import RemoteAccessDialog from "../components/RemoteAccessDialog.tsx";
 import {isDesktopWindow, useVscsStore} from "../lib/store.ts";
 import {transport} from "../lib/transport.ts";
-import {WAKE_LOCK_TEXT, useWakeLockStatus} from "../lib/wake-lock.ts";
+import type {RemoteAccessInfo} from "../lib/types.ts";
 import {canToggleFullscreen, resetZoom, toggleFullscreen, zoomIn, zoomOut} from "../lib/zoom.ts";
 
 // Only this computer offers the QR code: a device that scanned it has no need of it, and turning on access from the
@@ -17,8 +18,6 @@ const onThisComputer = isDesktopWindow || ["localhost", "127.0.0.1", "[::1]"].in
 function SettingsPage() {
     const zoom = useVscsStore(state => state.zoom);
     const fullscreen = useVscsStore(state => state.fullscreen);
-    const wakeLock = useWakeLockStatus(state => state.status);
-    const [showQrCode, setShowQrCode] = useState(false);
 
     // Ctrl +, Ctrl -, and Ctrl 0 in the vatSys window zoom it without the UI, so ask for the zoom on opening
     useEffect(() => {
@@ -85,41 +84,86 @@ function SettingsPage() {
                             <p className="text-sm">Ctrl +, Ctrl - and Ctrl 0 zoom too.</p>
                         </div>
                     </div>
-                    <div className="h-full grow flex flex-col">
-                        <SectionHeading>Other devices</SectionHeading>
-                        <div className="px-3 py-3 flex flex-col gap-3">
-                            {onThisComputer ? (
-                                <>
-                                    <Button
-                                        color={showQrCode ? "blue" : "gray"}
-                                        className="h-16 w-32 text-sm"
-                                        onClick={() => setShowQrCode(true)}
-                                    >
-                                        <p>
-                                            Open on
-                                            <br />
-                                            another device
-                                        </p>
-                                    </Button>
-                                    <p className="text-sm">Shows a QR code to open the VSCS on a tablet.</p>
-                                </>
-                            ) : (
-                                <>
-                                    <p className="font-semibold uppercase">Keep the screen on</p>
-                                    <p className="text-sm">{WAKE_LOCK_TEXT[wakeLock]}</p>
-                                </>
-                            )}
-                        </div>
-                    </div>
+                    {onThisComputer && <OtherDevices />}
                 </div>
                 <div className="h-20 w-full shrink-0 flex flex-row gap-2 justify-end p-2">
                     <CloseButton />
                 </div>
             </div>
-            {showQrCode && <RemoteAccessDialog onClose={() => setShowQrCode(false)} />}
         </div>
     );
 }
+
+// Access from other devices, on this computer only: a checkbox that lets them connect, and a key that shows how
+function OtherDevices() {
+    const [info, setInfo] = useState<RemoteAccessInfo | undefined>();
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | undefined>();
+    const [connecting, setConnecting] = useState(false);
+
+    // Asked once the UI is linked to the extension (again, if the link drops while open)
+    const linked = useVscsStore(state => state.linked);
+    useEffect(() => {
+        if (!linked) return;
+        setError(undefined);
+        transport
+            .invoke<RemoteAccessInfo>("remote_access_get")
+            .then(setInfo)
+            .catch((e: unknown) => setError(message(e)));
+    }, [linked]);
+
+    const setAllowed = async (allowed: boolean) => {
+        setBusy(true);
+        setError(undefined);
+        try {
+            setInfo(
+                await transport.invoke<RemoteAccessInfo>(allowed ? "remote_access_enable" : "remote_access_disable"),
+            );
+        } catch (e) {
+            setError(message(e));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const enabled = info?.enabled === true;
+
+    return (
+        <div className="h-full grow flex flex-col">
+            <SectionHeading>Other devices</SectionHeading>
+            <div className="px-3 py-3 flex flex-col gap-3">
+                <label className="flex flex-row items-center gap-2 font-semibold">
+                    <input
+                        type="checkbox"
+                        className="w-6 h-6 accent-blue-700"
+                        checked={enabled}
+                        disabled={info === undefined || busy}
+                        onChange={e => void setAllowed(e.target.checked)}
+                    />
+                    Allow other devices to connect
+                </label>
+                <p className="text-sm">
+                    Use the VSCS from a tablet or another computer on the same network. Turning this off disconnects
+                    them, and their QR code stops working.
+                </p>
+                <Button
+                    color="gray"
+                    className={clsx("h-16 w-40", (!enabled || busy) && "text-gray-500")}
+                    disabled={!enabled || busy}
+                    onClick={() => setConnecting(true)}
+                >
+                    Connect a device
+                </Button>
+                {error !== undefined && <p className="text-red-700 font-semibold">{error}</p>}
+            </div>
+            {connecting && info !== undefined && (
+                <RemoteAccessDialog info={info} onClose={() => setConnecting(false)} />
+            )}
+        </div>
+    );
+}
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function SectionHeading({children}: {children: ReactNode}) {
     return <p className="w-full text-center border-b-2 border-zinc-200 uppercase font-semibold">{children}</p>;

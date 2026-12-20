@@ -30,13 +30,28 @@ sealed class RemoteAccess(ExtensionSettings settings, Func<WebServer> webServer)
 
     public Task<RemoteAccessInfo> Enable(CancellationToken cancellationToken)
     {
+        // A new key each time, made before listening so that no device gets in without one
+        settings.AccessKey = ExtensionSettings.NewAccessKey();
+        webServer().DisconnectOtherDevices();
+
         if (!webServer().TryListenOnNetwork(out var error))
         {
+            settings.AccessKey = "";
             throw new InvalidOperationException($"The VSCS cannot listen on the network: {error}");
         }
 
         settings.AllowRemoteAccess = true;
         settings.Save();
+        return Task.FromResult(GetInfo());
+    }
+
+    public Task<RemoteAccessInfo> Disable(CancellationToken cancellationToken)
+    {
+        webServer().StopListeningOnNetwork();
+        settings.AllowRemoteAccess = false;
+        settings.AccessKey = "";
+        settings.Save();
+        webServer().DisconnectOtherDevices();
         return Task.FromResult(GetInfo());
     }
 

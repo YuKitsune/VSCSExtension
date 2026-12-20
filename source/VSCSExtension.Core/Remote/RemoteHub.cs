@@ -82,6 +82,12 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Allows access from the network. Returns a <see cref="RemoteAccessInfo"/>. No args.</summary>
         public const string RemoteAccessEnable = "remote_access_enable";
 
+        /// <summary>
+        /// Stops access from other devices on the network, deletes the access key, and disconnects them. Returns the new
+        /// state.
+        /// </summary>
+        public const string RemoteAccessDisable = "remote_access_disable";
+
         /// <summary>Forgets the call history.</summary>
         public const string ClearCallHistory = "calls_clear";
     }
@@ -297,6 +303,9 @@ public sealed class RemoteHub : IDisposable
             case Commands.ClearCallHistory:
                 _calls.Clear();
                 return null;
+
+            case Commands.RemoteAccessDisable:
+                return await GetRemoteAccess().Disable(cancellationToken);
 
             case Commands.RemoteAccessEnable:
                 return await GetRemoteAccess().Enable(cancellationToken);

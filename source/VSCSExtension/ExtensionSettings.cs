@@ -20,8 +20,9 @@ public sealed class ExtensionSettings
     public bool AllowRemoteAccess { get; set; }
 
     /// <summary>
-    /// The secret that other devices need to control the VSCS. The QR code's address carries it. Made when the
-    /// extension first starts. Delete it to make a new one, which shuts out every device that has the old one.
+    /// The secret that other devices need to control the VSCS. The QR code's address carries it. Made new each time
+    /// access from other devices is turned on, and deleted when it is turned off, which shuts out every device that had
+    /// it.
     /// </summary>
     public string AccessKey { get; set; } = "";
 
@@ -41,7 +42,10 @@ public sealed class ExtensionSettings
 
     public static string FilePath => Path.Combine(Helpers.GetFilesFolder(), "VSCSExtension.json");
 
-    /// <summary>Reads the settings. Writes the defaults to the file if there is none, and makes the access key.</summary>
+    /// <summary>
+    /// Reads the settings. Writes the defaults to the file if there is none. Makes the access key if access from other
+    /// devices is on without one (the key was deleted from the file, say).
+    /// </summary>
     public static ExtensionSettings Load()
     {
         var settings = File.Exists(FilePath)
@@ -49,9 +53,13 @@ public sealed class ExtensionSettings
               ?? new ExtensionSettings()
             : null;
 
-        if (settings is null || string.IsNullOrWhiteSpace(settings.AccessKey))
+        if (settings is null)
         {
-            settings ??= new ExtensionSettings();
+            settings = new ExtensionSettings();
+            settings.Save();
+        }
+        else if (settings.AllowRemoteAccess && string.IsNullOrWhiteSpace(settings.AccessKey))
+        {
             settings.AccessKey = NewAccessKey();
             settings.Save();
         }
@@ -60,7 +68,7 @@ public sealed class ExtensionSettings
     }
 
     // 128 random bits, URL-safe
-    static string NewAccessKey()
+    internal static string NewAccessKey()
     {
         var bytes = new byte[16];
         using (var random = RandomNumberGenerator.Create())

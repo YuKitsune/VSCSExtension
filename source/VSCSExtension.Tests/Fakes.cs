@@ -173,14 +173,24 @@ sealed class FakeRemoteAccess : IRemoteAccess
 {
     public bool Enabled { get; private set; }
 
+    public int Key { get; private set; }
+
     public RemoteAccessInfo GetInfo() =>
-        new(Enabled, Enabled ? ["http://192.168.1.2:9610/?key=k"] : []);
+        new(Enabled, Enabled ? [$"http://192.168.1.2:9610/?key=k{Key}"] : []);
 
     public Task<RemoteAccessInfo> Enable(CancellationToken cancellationToken)
     {
+        Key++;
         Enabled = true;
         return Task.FromResult(GetInfo());
     }
+
+    public Task<RemoteAccessInfo> Disable(CancellationToken cancellationToken)
+    {
+        Enabled = false;
+        return Task.FromResult(GetInfo());
+    }
+
 }
 
 sealed class FakeLineColourProvider(LineColours? colours) : ILineColourProvider

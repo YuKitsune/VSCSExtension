@@ -84,6 +84,7 @@ export type Command =
     | "window_get_fullscreen"
     | "remote_access_get"
     | "remote_access_enable"
+    | "remote_access_disable"
     | "calls_clear";
 
 export type EventPayloads = {

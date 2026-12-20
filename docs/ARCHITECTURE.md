@@ -93,7 +93,8 @@ camelCase strings.
 | `window_set_fullscreen` | `{value}`. Returns whether the vatSys window is full screen |
 | `window_get_fullscreen` | none |
 | `remote_access_get` | none. Returns `{enabled, urls}`: whether other devices can open the UI, and its addresses with the access key |
-| `remote_access_enable` | none. Listens on the network, and returns `{enabled, urls}` |
+| `remote_access_enable` | none. Makes a new access key, listens on the network, and returns `{enabled, urls}` |
+| `remote_access_disable` | none. Stops listening on the network (this computer only), deletes the access key, and disconnects other devices' UIs. Returns `{enabled, urls}` |
 | `calls_clear` | none. Forgets the call history. The history (`CallHistory`, Core) is worked out from the lines' states as they change: ringing in is an incoming call, ringing out an outgoing one, and either is answered once it connects. A line that connects at once is outgoing if a UI called it in the last 10 seconds. It keeps the last 100 calls while the extension runs |
 
 Events: `session`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`, `calls:history`. Each carries the whole new value.
@@ -119,7 +120,7 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
 |---|---|---|
 | `Port` | 9610 | vacs uses 9600 |
 | `AllowRemoteAccess` | false | Serve to other devices on the network. The QR code button turns it on, after setting up Windows. |
-| `AccessKey` | random | The secret other devices need, carried by the QR code. Delete it to make a new one. |
+| `AccessKey` | none | The secret other devices need, carried by the QR code. Made new each time access from other devices is turned on, and deleted when it is turned off. |
 | `OpenOnStart` | true | Open our VSCS, and hide vatSys's, when vatSys starts |
 
 ## Constraints

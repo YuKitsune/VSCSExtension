@@ -102,12 +102,3 @@ function playSilentVideo() {
     };
 }
 
-/** What the settings page says about keeping the screen on. */
-export const WAKE_LOCK_TEXT: Record<WakeLockStatus, string> = {
-    "held": "On: the screen stays on while the VSCS is showing.",
-    "video": "On: a silent video keeps the screen on while the VSCS is showing.",
-    "needs-tap": "Starts on the next tap anywhere on the VSCS.",
-    "not-needed": "Not used in the vatSys window.",
-    "refused": "Off: the browser refused (low battery or power saving?).",
-    "released": "Off: the browser let go. It is taken again when the page shows.",
-};

@@ -15,8 +15,13 @@ public interface IRemoteAccess
     RemoteAccessInfo GetInfo();
 
     /// <summary>
-    /// Sets up Windows to allow access from the network (which asks the controller for administrator permission), and
-    /// starts listening on the network. Throws if that fails.
+    /// Makes a new access key and starts listening on the network, so a device that had an earlier QR code needs the
+    /// new one. Throws if it cannot listen.
     /// </summary>
     Task<RemoteAccessInfo> Enable(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Stops listening on the network, and deletes the access key. Other devices' UIs are disconnected.
+    /// </summary>
+    Task<RemoteAccessInfo> Disable(CancellationToken cancellationToken);
 }

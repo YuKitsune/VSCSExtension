@@ -132,6 +132,36 @@ sealed class WebServer : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Stops listening on the network, and listens on this computer only. Other devices' UIs are disconnected.
+    /// </summary>
+    public void StopListeningOnNetwork()
+    {
+        lock (_listenersLock)
+        {
+            if (!ListeningOnNetwork)
+            {
+                return;
+            }
+
+            StopListeners(_listeners);
+            _listeners = StartListeners(IPAddress.Loopback, IPAddress.IPv6Loopback);
+            ListeningOnNetwork = false;
+        }
+
+        _logger.LogInformation("Serving the VSCS on this computer only, at {Url}", LocalUrl);
+        DisconnectOtherDevices();
+    }
+
+    /// <summary>Disconnects every UI that is not on this computer (after the access key changes, say).</summary>
+    public void DisconnectOtherDevices()
+    {
+        foreach (var client in _clients.Values.Where(c => !c.Local))
+        {
+            client.Abort();
+        }
+    }
+
     List<TcpListener> StartListeners(params IPAddress[] addresses)
     {
         var listeners = new List<TcpListener>();
@@ -513,7 +543,7 @@ sealed class WebServer : IDisposable
         await stream.FlushAsync();
 
         var socket = WebSocketProtocol.CreateFromStream(stream, isServer: true, subProtocol: null, WebSocketKeepAlive);
-        using var client = new Client(socket);
+        using var client = new Client(socket, fromThisComputer);
         var id = Guid.NewGuid();
         _clients[id] = client;
         _logger.LogInformation("A VSCS UI connected from {Address}", remote);
@@ -653,8 +683,11 @@ sealed class WebServer : IDisposable
     }
 
     /// <summary>One connected UI. A WebSocket allows only one send at a time, so sends wait for each other.</summary>
-    sealed class Client(WebSocket socket) : IDisposable
+    sealed class Client(WebSocket socket, bool local) : IDisposable
     {
+        /// <summary>The UI is on this computer, not another device.</summary>
+        public bool Local { get; } = local;
+
         readonly SemaphoreSlim _sendLock = new(1, 1);
 
         public WebSocket Socket { get; } = socket;
