@@ -49,7 +49,7 @@ function PhonePage() {
             <div className="w-full h-full p-1 flex flex-col justify-center items-center text-slate-600 text-center">
                 <p>
                     {linked
-                        ? "No coordination lines. Your vatSys profile and sector set the lines."
+                        ? "No coordination lines."
                         : "Connecting to vatSys..."}
                 </p>
             </div>

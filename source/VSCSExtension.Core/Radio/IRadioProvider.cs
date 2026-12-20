@@ -3,7 +3,26 @@ namespace VSCSExtension.Core.Radio;
 /// <summary>A station that can be added to the VSCS, as offered to the controller.</summary>
 /// <param name="Callsign">The station's name, which is what is added, e.g. "SY-N_APP".</param>
 /// <param name="PositionId">The position ID of the station (e.g. "SAN"), if it has one.</param>
-public sealed record StationOption(string Callsign, string? PositionId);
+/// <param name="Frequency">The station's frequency in Hz, if it is known.</param>
+/// <param name="Source">Where the station comes from.</param>
+public sealed record StationOption(
+    string Callsign,
+    string? PositionId,
+    uint? Frequency = null,
+    StationSource Source = StationSource.OwnPosition);
+
+/// <summary>Where a station offered for adding comes from.</summary>
+public enum StationSource
+{
+    /// <summary>The controller's own position: its sectors, its controller info, and its callsign.</summary>
+    OwnPosition,
+
+    /// <summary>Audio for Voice: a station in range of the controller.</summary>
+    InRange,
+
+    /// <summary>The profile: another sector in its Sectors.xml.</summary>
+    Profile
+}
 
 /// <summary>
 /// A frequency on the VSCS.

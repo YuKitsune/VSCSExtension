@@ -39,6 +39,15 @@ static class PositionIds
             string.Equals(s.Callsign, callsign, StringComparison.OrdinalIgnoreCase)));
     }
 
+    /// <summary>Every sector of the profile with a callsign: its callsign, position ID and frequency in Hz (0 if it has none).</summary>
+    public static IReadOnlyList<(string Callsign, string? PositionId, uint Frequency)> All()
+    {
+        return Sectors()
+            .Where(s => !string.IsNullOrWhiteSpace(s.Callsign))
+            .Select(s => (s.Callsign.Trim().ToUpperInvariant(), IdOf(s), Hz(s.Frequency)))
+            .ToList();
+    }
+
     static string? FindByFrequency(uint frequency)
     {
         var matches = Sectors().Where(s => Hz(s.Frequency) == Hz(frequency)).Take(2).ToList();
