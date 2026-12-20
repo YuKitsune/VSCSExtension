@@ -16,7 +16,7 @@ coldlines, and monitor lines. It needs no server, and it sends nothing to the VA
 | 6 | Coordination uses vatSys's own lines, through vatSys's public plugin API. vatSys sets up the calls and carries the audio. |
 | 7 | Coordination is behind `ICoordinationProvider`, so another calling system (for example, our own WebRTC calls) can be added or swapped in later. |
 | 8 | Extensions may not send PDUs over the VATSIM network, so no signaling over FSD. |
-| 9 | Frequency recording and Say Again will come from [Say-Again](https://github.com/Verbjimtim/Say-Again) (MIT, © Verbjimtim). |
+| 9 | Frequency and line recording, and Say Again, come from [Say-Again](https://github.com/Verbjimtim/Say-Again) (MIT, © Verbjimtim), on the PLAY BACK and SAY AGAIN keys. See [Say Again](#say-again). |
 
 We considered integrating with vacs itself (its network and WebRTC calls). We did not, because vacs has one kind of
 call, which rings until it is answered, like a coldline. It has no hotlines.
@@ -35,6 +35,9 @@ call, which rings until it is answered, like a coldline. It has no hotlines.
 │  │   ├─ VatSysAudioSettings          volumes, audio devices             │
 │  │   ├─ BuiltInVscsWindow            shows/hides MMI.VSCSWindow         │
 │  │   └─ VatSysThread                 runs code on vatSys's UI thread    │
+│  ├─ SayAgain/                                                           │
+│  │   ├─ VatSysSayAgain    hooks Audio for VATSIM, lines, mic, keybinds  │
+│  │   └─ VatSysBridge      vatSys/AFV/Mumble internals, by reflection    │
 │  ├─ Hosting/                                                            │
 │  │   ├─ WebServer       sockets: embedded UI + WebSocket at /ws         │
 │  │   └─ EmbeddedUi      the ui/* resources                              │
@@ -47,6 +50,7 @@ call, which rings until it is answered, like a coldline. It has no hotlines.
 │  ├─ Radio/          IRadioProvider, RadioStation                        │
 │  ├─ Session/        ISessionProvider                                    │
 │  ├─ Audio/          IAudioSettings                                      │
+│  ├─ SayAgain/       SayAgainService: recording, replay, alerts, AFK     │
 │  └─ Remote/         RemoteHub: the UI protocol, without the transport   │
 └─────────────────────────────────────────────────────────────────────────┘
         ▲ http://localhost:9610/  (ws://localhost:9610/ws)
@@ -83,7 +87,7 @@ camelCase strings.
 
 | Command | Args |
 |---|---|
-| `state_get` | none. Returns the session, lines, direct access tabs (`tabs`), stations, whether transmitting and cross-coupled, the call history (`calls`), and the line keys' colours from the vatSys profile (`lineColours`, null before the profile loads). |
+| `state_get` | none. Returns the session, lines, direct access tabs (`tabs`), stations, whether transmitting and cross-coupled, the call history (`calls`), the line keys' colours from the vatSys profile (`lineColours`, null before the profile loads), and Say Again (`sayAgain`: `{state, calls, settings}`, or null without it). |
 | `coordination_call`, `coordination_answer`, `coordination_hangup` | `{provider, id}` |
 | `coordination_hangup_all` | none (the END key) |
 | `radio_set_rx`, `radio_set_tx` | `{id, value}`. TX on turns RX on; RX off turns TX off |
@@ -109,8 +113,16 @@ camelCase strings.
 | `audio_meter_start` | none. Sends this UI (only) `audio:input_level` events until `audio_meter_stop` or it disconnects. The extension follows AFV's `InputVolumeStream` only while a UI meters, and sends each the loudest `PeakVU` (0 to 1) of every 50 ms with one, and 0 only after 500 ms with none (`InputLevelMeter`, Core). The UI's meter rises at once and falls at most 1.5 of the scale a second |
 | `audio_meter_stop` | none. Stops this UI's meter |
 | `calls_clear` | none. Forgets the call history. The history (`CallHistory`, Core) is worked out from the lines' states as they change: ringing in is an incoming call, ringing out an outgoing one, and either is answered once it connects. A line that connects at once is outgoing if a UI called it in the last 10 seconds. It keeps the last 100 calls while the extension runs |
+| `sayagain_press` | none. The SAY AGAIN key: plays the newest frequency call from someone else; pressed again, pauses, then resumes |
+| `sayagain_play_pause`, `sayagain_play_continuous` | `{id?}`. Plays the call (or the one playing, or the newest), or pauses or resumes the one playing. Continuous plays on into the newer calls |
+| `sayagain_previous`, `sayagain_next` | `{id?}`. Plays the call one older or one newer than the one playing (or `id`) |
+| `sayagain_stop` | none |
+| `sayagain_skip` | `{seconds}`. Moves the call playing back (negative) or forward |
+| `sayagain_set_afk` | `{value}`. The DIV key: AFK on or off, which also marks the PLAY BACK list |
+| `sayagain_dismiss_blocked` | none. Clears BLOCKED from the SAY AGAIN key |
+| `sayagain_set_settings` | `{settings}`. Applies and saves Say Again's settings, and returns them as applied (in range). The keybinds in it are ignored: they are set in vatSys's Keyboard window |
 
-Events: `session`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`, `window:always_on_top`, `calls:history`, `audio:volumes` and `audio:devices` (after any UI changes them, and the devices after vatSys's `Audio.DevicesChanged`), and `remote_access` (after it is turned on or off). Each carries the whole new value, so every UI's settings follow the others. `audio:input_level` (a number, 0 to 1) goes only to the UIs metering.
+Events: `session`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`, `window:always_on_top`, `calls:history`, `audio:volumes` and `audio:devices` (after any UI changes them, and the devices after vatSys's `Audio.DevicesChanged`), `remote_access` (after it is turned on or off), `sayagain:state` (sent only when it changes, checked about every 200 ms), `sayagain:calls` (the PLAY BACK list of recordings, newest first) and `sayagain:settings`. Each carries the whole new value, so every UI's settings follow the others. `audio:input_level` (a number, 0 to 1) goes only to the UIs metering.
 
 The `window_*` commands and event are for the UI in the vatSys window, which opens the page with `?desktop`. A UI in a browser zooms itself and uses the browser's full screen.
 
@@ -136,6 +148,7 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
 | `AlwaysOnTop` | false | Keep the VSCS window above other windows: the Display tab's Always on Top key. |
 | `AccessKey` | none | The secret other devices need, carried by the QR code. Made new each time access from other devices is turned on, and deleted when it is turned off. |
 | `OpenOnStart` | true | Open our VSCS, and hide vatSys's, when vatSys starts |
+| `SayAgain` | | Say Again's settings, changed on the settings page (and its keybinds in vatSys's Keyboard window). The first time, they are imported from the Say Again plugin's `%LOCALAPPDATA%\AFVReplay\settings.xml`, if there is one. |
 
 ## Constraints
 
@@ -144,8 +157,9 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
 - **vatSys's UI thread.** vatSys raises its events there, and its lines, frequencies, and windows must only be used
   from there. `VatSysThread` marshals the commands that arrive on the web server's threads.
 - **Internals.** Everything is vatSys's public plugin API, except hiding the VSCS window (`MMI.VSCSWindow`, found by
-  reflection), sending frequency text, and some audio settings (below). If a vatSys update changes them, the window
-  is left alone, and the others say they are not available.
+  reflection), sending frequency text, some audio settings, and Say Again's hooks (below). If a vatSys update changes
+  them, the window is left alone, and the others say they are not available; Say Again turns itself off and says why,
+  and the rest of the VSCS carries on.
 - **Audio settings.** The settings' Audio tab (volumes and devices) is vatSys's own, set as vatSys's audio
   settings window sets them, so vatSys keeps them: the frequencies and microphone (`AFV.OuputVolume`/`InputVolume`,
   -18 to +18 dB), the calls (`Mumble.Volume`, 0 to 2), the tones and alerts (`Audio`'s sounds engines, 0 to 1.5), and
@@ -172,9 +186,8 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
 
 ## Next
 
-1. Say Again: port the recorder and playback from Say-Again, and wire them to the PLAY BACK and SAY AGAIN keys.
-2. More of the vacs UI: settings, the dial pad and telephone directory, split view.
-3. If vatSys's lines are not enough (calls outside the profile, conferences), add our own calling system as a second
+1. More of the vacs UI: settings, the dial pad and telephone directory, split view.
+2. If vatSys's lines are not enough (calls outside the profile, conferences), add our own calling system as a second
    coordination provider.
 
 ## Direct access tabs
@@ -194,3 +207,40 @@ The UI shows the tabs along the bottom of the keys, and filters down their right
 DEP, FMP), AD (TWR, GND, DEL, RMP) and ATIS, which go by each line's `facility`. Under a filter, the UI shows only the
 matching keys of the chosen tab. The radio panel beside the keys has a single
 Radio tab for now.
+
+## Say Again
+
+Ported from [Say-Again](https://github.com/Verbjimtim/Say-Again) (MIT, © Verbjimtim; the licence is in
+`source/VSCSExtension.Core/SayAgain/LICENSE.txt`). It keeps the last few minutes of the controller's frequencies and
+lines in memory, so a call can be heard again.
+
+- **Core** (`VSCSExtension.Core/SayAgain`, no vatSys references): `SayAgainService` (`ISayAgain`, what the hub uses)
+  records, stores and replays the calls, and runs the alerts and AFK. It knows the radio only through `ISayAgainRadio`
+  and plays tones through `IAlertOutput`.
+- **Extension** (`VSCSExtension/SayAgain`): `VatSysSayAgain` implements `ISayAgainRadio`, hooks vatSys, and undoes every
+  hook in `Stop`. `VatSysBridge` holds the reflection into vatSys, Audio for VATSIM and Mumble.
+- **UI**: the SAY AGAIN, PLAY BACK and DIV keys (`FunctionKeys.tsx`), the PLAY BACK list (`PlaybackPage.tsx`, a page
+  of the rows that fit at a time, with keys for newer and older pages), the red flash on a blocked frequency
+  (`RadioPage.tsx`), and the settings' Say Again tab (`SayAgainSettingsSection.tsx`), shown after the others only with
+  Say Again.
+
+What it hooks, none of it public API:
+
+| What | How |
+|---|---|
+| Frequency calls | A tap on each Audio for VATSIM receiver, in the client's soundcard mixer. Who called comes from the receiver |
+| Blocked (a call over the controller's transmission) | The same receivers, while transmitting: Audio for VATSIM drops that audio unheard, so the tap keeps it |
+| Line calls | vatSys's Mumble client (both sides mixed) |
+| The controller's own transmissions, and Tx Hum | Audio for VATSIM's microphone mix |
+| Replay | A player added to vatSys's own output mixers, so it is heard where the radio is |
+| The keybinds | Two rows (Replay Last, Replay Coord) added to vatSys's Keyboard window, read with DirectInput |
+
+Privacy: the audio is kept only in memory (Opus, at 8 kHz), for at most 5 minutes (frequencies) and 10 minutes (lines),
+and is wiped when vatSys disconnects. It is never written to disk, never sent to the UI, and no callsign or frequency is
+logged. The UI gets only the list.
+
+Build: vatSys's own assemblies (NAudio, GeoVR, MumbleSharp, SharpDX, Newtonsoft.Json) are referenced from the vatSys
+folder and never merged: the replay player must be vatSys's NAudio type to go into vatSys's mixers. The build tells
+ILRepack where they are. Concentus (the Opus codec) is merged.
+
+Say Again must not run twice: if the Say Again plugin is also loaded, this one turns itself off and says so.
