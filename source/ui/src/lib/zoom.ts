@@ -22,7 +22,7 @@ export const canToggleFullscreen =
         !window.matchMedia("(display-mode: standalone)").matches &&
         (navigator as Navigator & {standalone?: boolean}).standalone !== true);
 
-export const zoomIn =() => changeZoom("increase");
+export const zoomIn = () => changeZoom("increase");
 export const zoomOut = () => changeZoom("decrease");
 export const resetZoom = () => changeZoom("reset");
 
@@ -72,10 +72,10 @@ export async function toggleFullscreen() {
     }
 }
 
-/** In a browser: Ctrl +, Ctrl -, and Ctrl 0 zoom the UI, and the store follows the browser's full screen. */
+/** In a browser: the zoom kept from last time, and the store follows the browser's full screen. */
 export function useBrowserZoom() {
     useEffect(() => {
-        // The vatSys window handles the keys itself, and tells the UI when it goes full screen
+        // The vatSys window keeps its own zoom, and tells the UI when it goes full screen
         if (isDesktopWindow) return;
 
         const stored = localStorage.getItem(STORAGE_KEY);
@@ -84,30 +84,10 @@ export function useBrowserZoom() {
             useVscsStore.setState({zoom: parseFloat(stored)});
         }
 
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (!(event.ctrlKey || event.metaKey)) return;
-
-            let change: ZoomChange;
-            if (event.key === "+" || event.key === "=" || event.code === "NumpadAdd") {
-                change = "increase";
-            } else if (event.key === "-" || event.code === "NumpadSubtract") {
-                change = "decrease";
-            } else if (event.key === "0" || event.code === "Digit0" || event.code === "Numpad0") {
-                change = "reset";
-            } else {
-                return;
-            }
-
-            event.preventDefault();
-            void changeZoom(change);
-        };
-
         const onFullscreenChange = () => useVscsStore.setState({fullscreen: document.fullscreenElement !== null});
 
-        document.addEventListener("keydown", onKeyDown);
         document.addEventListener("fullscreenchange", onFullscreenChange);
         return () => {
-            document.removeEventListener("keydown", onKeyDown);
             document.removeEventListener("fullscreenchange", onFullscreenChange);
         };
     }, []);

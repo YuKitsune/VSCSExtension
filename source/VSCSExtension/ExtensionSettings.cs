@@ -30,8 +30,8 @@ public sealed class ExtensionSettings
     public bool OpenOnStart { get; set; } = true;
 
     /// <summary>
-    /// The scale of the UI in the vatSys window, where 1 is the size of the vacs client. Ctrl + and Ctrl - in the window
-    /// change it, and Ctrl 0 resets it to the default. Browsers opened from other devices have their own zoom.
+    /// The scale of the UI in the vatSys window, where 1 is the size of the vacs client. The settings' zoom keys change
+    /// it, and reset it to the default. Browsers opened from other devices have their own zoom.
     /// </summary>
     public double Zoom { get; set; } = DefaultZoom;
 

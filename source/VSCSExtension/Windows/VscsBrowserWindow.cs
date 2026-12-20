@@ -19,7 +19,7 @@ sealed class VscsBrowserWindow : BaseForm
     // The size of the vacs client's window, which the UI is laid out for, at zoom 1
     static readonly Size BaseClientSize = new(1000, 753);
 
-    // As in the vacs client: Ctrl + and Ctrl - change the zoom by this much
+    // The settings' zoom keys change the zoom by this much, as in the vacs client
     const double ZoomStep = 0.05;
     const double MinZoom = 0.25;
     const double MaxZoom = 2.0;
@@ -50,7 +50,8 @@ sealed class VscsBrowserWindow : BaseForm
         _browser = new ChromiumWebBrowser(url)
         {
             Dock = DockStyle.Fill,
-            KeyboardHandler = new ZoomKeyboardHandler(this),
+            KeyboardHandler = new FullscreenKeyboardHandler(this),
+            MenuHandler = new NoContextMenuHandler(),
         };
 
         // Chromium keeps the zoom for the page's host, but only once the browser exists, and a reload can reset it
@@ -232,19 +233,33 @@ sealed class VscsBrowserWindow : BaseForm
         base.Dispose(disposing);
     }
 
+    // Chromium's context menu (back, reload, print, view source...) never shows, even before the page has loaded and
+    // cancels it itself
+    sealed class NoContextMenuHandler : IContextMenuHandler
+    {
+        public void OnBeforeContextMenu(IWebBrowser chromiumWebBrowser, IBrowser browser, IFrame frame,
+            IContextMenuParams parameters, IMenuModel model)
+        {
+            model.Clear();
+        }
+
+        public bool OnContextMenuCommand(IWebBrowser chromiumWebBrowser, IBrowser browser, IFrame frame,
+            IContextMenuParams parameters, CefMenuCommand commandId, CefEventFlags eventFlags) => false;
+
+        public void OnContextMenuDismissed(IWebBrowser chromiumWebBrowser, IBrowser browser, IFrame frame)
+        {
+        }
+
+        public bool RunContextMenu(IWebBrowser chromiumWebBrowser, IBrowser browser, IFrame frame,
+            IContextMenuParams parameters, IMenuModel model, IRunContextMenuCallback callback) => false;
+    }
+
     /// <summary>
-    /// Ctrl +, Ctrl -, and Ctrl 0 (on the main keys or the number pad) zoom the UI, as in the vacs client. F11 makes
-    /// the window full screen, as in a browser.
+    /// F11 makes the window full screen, as in a browser. There are no zoom keys: the settings zoom the UI.
     /// CefSharp calls it on Chromium's UI thread, so it passes the change to the window's thread.
     /// </summary>
-    sealed class ZoomKeyboardHandler(VscsBrowserWindow window) : IKeyboardHandler
+    sealed class FullscreenKeyboardHandler(VscsBrowserWindow window) : IKeyboardHandler
     {
-        const int VkOemPlus = 0xBB; // = and +
-        const int VkOemMinus = 0xBD;
-        const int VkAdd = 0x6B;
-        const int VkSubtract = 0x6D;
-        const int Vk0 = 0x30;
-        const int VkNumpad0 = 0x60;
         const int VkF11 = 0x7A;
 
         public bool OnPreKeyEvent(IWebBrowser chromiumWebBrowser, IBrowser browser, KeyType type, int windowsKeyCode,
@@ -255,31 +270,12 @@ sealed class VscsBrowserWindow : BaseForm
                 return false;
             }
 
-            if (windowsKeyCode == VkF11)
-            {
-                window.BeginInvoke(new MethodInvoker(() => window.SetFullscreen(!window.IsFullscreen)));
-                return true;
-            }
-
-            if ((modifiers & CefEventFlags.ControlDown) == 0)
+            if (windowsKeyCode != VkF11)
             {
                 return false;
             }
 
-            ZoomChange? change = windowsKeyCode switch
-            {
-                VkOemPlus or VkAdd => ZoomChange.Increase,
-                VkOemMinus or VkSubtract => ZoomChange.Decrease,
-                Vk0 or VkNumpad0 => ZoomChange.Reset,
-                _ => null,
-            };
-
-            if (change is null)
-            {
-                return false;
-            }
-
-            window.BeginInvoke(new MethodInvoker(() => window.ChangeZoom(change.Value)));
+            window.BeginInvoke(new MethodInvoker(() => window.SetFullscreen(!window.IsFullscreen)));
             return true;
         }
 

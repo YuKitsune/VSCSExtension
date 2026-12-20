@@ -19,7 +19,7 @@ function SettingsPage() {
     const zoom = useVscsStore(state => state.zoom);
     const fullscreen = useVscsStore(state => state.fullscreen);
 
-    // Ctrl +, Ctrl -, and Ctrl 0 in the vatSys window zoom it without the UI, so ask for the zoom on opening
+    // The vatSys window keeps its zoom in the extension, so ask for it on opening
     useEffect(() => {
         if (!isDesktopWindow) return;
         transport
@@ -40,7 +40,7 @@ function SettingsPage() {
                                 <Button
                                     color="gray"
                                     className="w-16 text-2xl"
-                                    title="Zoom out (Ctrl -)"
+                                    title="Zoom out"
                                     onClick={() => void zoomOut()}
                                 >
                                     −
@@ -49,7 +49,7 @@ function SettingsPage() {
                                 <Button
                                     color="gray"
                                     className="w-16 text-2xl"
-                                    title="Zoom in (Ctrl +)"
+                                    title="Zoom in"
                                     onClick={() => void zoomIn()}
                                 >
                                     +
@@ -57,7 +57,7 @@ function SettingsPage() {
                                 <Button
                                     color="gray"
                                     className="w-20 text-sm"
-                                    title="Reset zoom (Ctrl 0)"
+                                    title="Reset zoom"
                                     onClick={() => void resetZoom()}
                                 >
                                     <p>
@@ -81,7 +81,6 @@ function SettingsPage() {
                                     </Button>
                                 )}
                             </div>
-                            <p className="text-sm">Ctrl +, Ctrl - and Ctrl 0 zoom too.</p>
                         </div>
                     </div>
                     {onThisComputer && <OtherDevices />}

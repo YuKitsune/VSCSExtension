@@ -27,10 +27,22 @@
         overflow: hidden;
     }
 
+    /* No context menus: no selecting text (its menu) and no long-press callouts on a tablet. See main.tsx. */
     body {
         @apply bg-gray-500 select-none overscroll-none;
+        -webkit-touch-callout: none;
         font-family: "Noto Sans Mono", monospace;
         font-synthesis: none;
+    }
+
+    /* Text fields can still be edited */
+    input,
+    textarea {
+        @apply select-text;
+    }
+
+    img {
+        -webkit-user-drag: none;
     }
 }
 

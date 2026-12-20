@@ -28,7 +28,6 @@ export type ButtonProps = {
     onPointerUp?: (event: PointerEvent<HTMLButtonElement>) => void;
     onPointerCancel?: (event: PointerEvent<HTMLButtonElement>) => void;
     onLostPointerCapture?: (event: PointerEvent<HTMLButtonElement>) => void;
-    onContextMenu?: (event: MouseEvent<HTMLButtonElement>) => void;
     disabled?: boolean;
     softDisabled?: boolean;
     highlight?: ButtonHighlightColor;
@@ -141,7 +140,6 @@ function Button(props: ButtonProps) {
             onPointerUp={props.onPointerUp}
             onPointerCancel={props.onPointerCancel}
             onLostPointerCapture={props.onLostPointerCapture}
-            onContextMenu={props.onContextMenu}
             disabled={props.disabled}
             title={props.title}
         >
