@@ -1,18 +1,20 @@
 <h1 align="center">
-  vatSys Extension Template
+  VSCS Extension for vatSys
 </h1>
 
 <h3 align="center">
-  A batteries-included template for building vatSys extensions.
+  An improved VSCS panel for vatSys.
 
   [![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/YuKitsune/VSCSExtension/build.yml?branch=main)](https://github.com/YuKitsune/VSCSExtension/actions/workflows/build.yml)
   [![License](https://img.shields.io/github/license/YuKitsune/VSCSExtension)](https://github.com/YuKitsune/VSCSExtension/blob/main/LICENSE)
   [![Latest Release](https://img.shields.io/github/v/release/YuKitsune/VSCSExtension?include_prereleases)](https://github.com/YuKitsune/VSCSExtension/releases)
   [![built with Fallout](https://img.shields.io/badge/built%20with-Fallout-F5C800?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTIiIGZpbGw9IiNGNUM4MDAiLz48ZyBmaWxsPSIjMTExIj48Y2lyY2xlIGN4PSIxMiIgY3k9IjEyIiByPSIzLjEiLz48cGF0aCBkPSJNOS45OSA5LjAyQTMuNiAzLjYgMCAwIDEgMTQuMDEgOS4wMkwxOC40OSAyLjM4QTExLjYgMTEuNiAwIDAgMCA1LjUxIDIuMzhaTTE1LjU5IDExLjc1QTMuNiAzLjYgMCAwIDEgMTMuNTggMTUuMjRMMTcuMDkgMjIuNDNBMTEuNiAxMS42IDAgMCAwIDIzLjU3IDExLjE5Wk0xMC40MiAxNS4yNEEzLjYgMy42IDAgMCAxIDguNDEgMTEuNzVMMC40MyAxMS4xOUExMS42IDExLjYgMCAwIDAgNi45MSAyMi40M1oiLz48L2c%2BPC9zdmc%2B)](https://github.com/Fallout-build/Fallout)
+
+  <img src="Screenshot.png" align="center" width="560">
+
 </h3>
 
-> [!NOTE]
-> This is a template, and not a framework. It is a starting point for your extension. Change anything that you want to: the projects, the libraries, the build, the workflows, and this README.
+TODO: Re-write the template stuff
 
 ## What's Included
 
