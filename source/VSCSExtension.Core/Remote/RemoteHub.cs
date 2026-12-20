@@ -3,8 +3,8 @@ using System.Text.Json.Serialization;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Radio;
-using VSCSExtension.Core.SayAgain;
 using VSCSExtension.Core.Session;
+using VSCSExtension.Core.SayAgain;
 
 namespace VSCSExtension.Core.Remote;
 

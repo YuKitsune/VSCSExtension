@@ -7,10 +7,8 @@ using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Remote;
-using VSCSExtension.Core.SayAgain;
 using VSCSExtension.Core.Session;
 using VSCSExtension.Hosting;
-using VSCSExtension.SayAgain;
 using VSCSExtension.VatSys;
 using VSCSExtension.Windows;
 using vatsys;
@@ -20,6 +18,8 @@ using VatSysExtensions.Core.BackgroundWork;
 using VatSysExtensions.Hosting;
 using VatSysExtensions.MediatR;
 using VatSysExtensions.Messaging;
+using VSCSExtension.Core.SayAgain;
+using VSCSExtension.SayAgain;
 
 namespace VSCSExtension;
 

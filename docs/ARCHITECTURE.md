@@ -210,7 +210,7 @@ Radio tab for now.
 ## Say Again
 
 Ported from [Say-Again](https://github.com/Verbjimtim/Say-Again) (MIT, © Verbjimtim; the licence is in
-`source/VSCSExtension.Core/SayAgain/LICENSE.txt`). It keeps the last few minutes of the controller's frequencies and
+`source/LICENSE-Say-Again.txt`). It keeps the last few minutes of the controller's frequencies and
 lines in memory, so a call can be heard again.
 
 - **Core** (`VSCSExtension.Core/SayAgain`, no vatSys references): `SayAgainService` (`ISayAgain`, what the hub uses)

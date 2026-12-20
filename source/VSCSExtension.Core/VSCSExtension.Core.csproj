@@ -23,7 +23,7 @@
 
     <ItemGroup>
         <!-- Easter egg "Duck Quack - Sound Effect (HD)" by Tabby+Gus. on Freesound, CC0. -->
-        <EmbeddedResource Include="SayAgain\Alerts\quack.wav" LogicalName="VSCSExtension.SayAgain.quack.wav" />
+        <EmbeddedResource Include="Alerts\quack.wav" LogicalName="VSCSExtension.Alerts.quack.wav" />
     </ItemGroup>
 
     <ItemGroup Condition="'$(TargetFramework)' == 'net472'">

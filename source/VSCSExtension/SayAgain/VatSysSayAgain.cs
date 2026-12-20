@@ -2,10 +2,14 @@ using System.IO;
 using System.Xml.Serialization;
 using Microsoft.Extensions.Logging;
 using vatsys;
-using VSCSExtension.Core.SayAgain;
-using VSCSExtension.Core.SayAgain.Audio;
 using VSCSExtension.VatSys;
 using VatSysExtensions.Core;
+using VSCSExtension.Core;
+using VSCSExtension.Core.Playback.Audio;
+using VSCSExtension.Core.SayAgain;
+using VSCSExtension.Media;
+using VSCSExtension.VatSys.Hooks;
+using VSCSExtension.VatSys.Input;
 
 namespace VSCSExtension.SayAgain;
 
@@ -48,12 +52,12 @@ sealed class VatSysSayAgain : ISayAgainRadio
     /// <summary>Starts Say Again. Call on vatSys's UI thread.</summary>
     public void Start()
     {
-        SayAgainLog.Logger = _logger;
-        SayAgainLog.ShowError = message => _ = VatSysThread.Run(() => _errorWindow.Show(message));
+        ExtensionLog.Logger = _logger;
+        ExtensionLog.ShowError = message => _ = VatSysThread.Run(() => _errorWindow.Show(message));
         _stopActions.Push(() =>
         {
-            SayAgainLog.ShowError = null;
-            SayAgainLog.Logger = null;
+            ExtensionLog.ShowError = null;
+            ExtensionLog.Logger = null;
         });
 
         // The service is disposed last: it wipes every call
@@ -67,7 +71,7 @@ sealed class VatSysSayAgain : ISayAgainRadio
             if (missing is not null)
             {
                 Service.Disable($"vatSys {VatSysBridge.VatSysVersion} is not supported");
-                SayAgainLog.UserError(
+                ExtensionLog.UserError(
                     $"Say Again is off: vatSys {VatSysBridge.VatSysVersion} has changed inside ({missing}). Check for an update to the VSCS Extension.");
                 return;
             }
@@ -85,7 +89,7 @@ sealed class VatSysSayAgain : ISayAgainRadio
         catch (Exception ex)
         {
             Service.Disable("failed to start");
-            SayAgainLog.UserError("Say Again failed to start and is off.", ex);
+            ExtensionLog.UserError("Say Again failed to start and is off.", ex);
         }
     }
 
@@ -120,7 +124,7 @@ sealed class VatSysSayAgain : ISayAgainRadio
         if (pluginLoaded || (first is not null && !string.Equals(first, here, StringComparison.OrdinalIgnoreCase)))
         {
             Service.Disable("the Say Again plugin is installed");
-            SayAgainLog.UserError(
+            ExtensionLog.UserError(
                 "The Say Again plugin is installed as well as the VSCS Extension, which now includes Say Again. So that calls " +
                 "are not recorded and replayed twice, Say Again in the VSCS is off. Remove the Say Again plugin from your " +
                 "Plugins folder to use the one in the VSCS.");
@@ -174,7 +178,7 @@ sealed class VatSysSayAgain : ISayAgainRadio
         if (missing is not null)
         {
             Service.DisableCoord(missing);
-            SayAgainLog.UserError(
+            ExtensionLog.UserError(
                 $"Say Again: line calls cannot be replayed with vatSys {VatSysBridge.VatSysVersion} ({missing}). Frequency replay still works.");
             return;
         }
@@ -195,7 +199,7 @@ sealed class VatSysSayAgain : ISayAgainRadio
         var missing = VatSysBridge.ValidateMic();
         if (missing is not null)
         {
-            SayAgainLog.UserError(
+            ExtensionLog.UserError(
                 $"Say Again: your own voice cannot be recorded with vatSys {VatSysBridge.VatSysVersion} ({missing}). Calls you receive still are.");
             return;
         }
@@ -225,17 +229,17 @@ sealed class VatSysSayAgain : ISayAgainRadio
         }
         catch (Exception ex)
         {
-            SayAgainLog.Warn("Pause Media unavailable: " + ex.GetType().Name);
+            ExtensionLog.Warn("Pause Media unavailable: " + ex.GetType().Name);
         }
 
         try
         {
             Service.EnableDiscordDuck(new WindowsAppVolume());
-            SayAgainLog.Info("Duck Discord ready");
+            ExtensionLog.Info("Duck Discord ready");
         }
         catch (Exception ex)
         {
-            SayAgainLog.UserError("Say Again: Duck Discord is unavailable. Everything else still works.", ex);
+            ExtensionLog.UserError("Say Again: Duck Discord is unavailable. Everything else still works.", ex);
         }
     }
 
@@ -249,7 +253,7 @@ sealed class VatSysSayAgain : ISayAgainRadio
         }
         catch (Exception ex)
         {
-            SayAgainLog.UserError("Say Again: handoff alerts are unavailable. Everything else still works.", ex);
+            ExtensionLog.UserError("Say Again: handoff alerts are unavailable. Everything else still works.", ex);
         }
     }
 
@@ -259,7 +263,7 @@ sealed class VatSysSayAgain : ISayAgainRadio
         if (missing is not null)
         {
             // AFK still keeps your calls; it just cannot request a break
-            SayAgainLog.UserError(
+            ExtensionLog.UserError(
                 $"Say Again: AFK cannot turn on Request Break with vatSys {VatSysBridge.VatSysVersion} ({missing}). It still keeps your calls.");
             return;
         }

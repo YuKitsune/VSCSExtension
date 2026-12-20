@@ -1,6 +1,9 @@
-using VSCSExtension.Core.SayAgain.Alerts;
-using VSCSExtension.Core.SayAgain.Audio;
-using VSCSExtension.Core.SayAgain.Media;
+using VSCSExtension.Core.Afk;
+using VSCSExtension.Core.Alerts;
+using VSCSExtension.Core.Audio;
+using VSCSExtension.Core.Playback;
+using VSCSExtension.Core.Playback.Audio;
+
 
 namespace VSCSExtension.Core.SayAgain;
 
@@ -58,7 +61,7 @@ public sealed class SayAgainService : ISayAgain, IDisposable
         CoordStore = new ClipStore(ClipStore.CoordMaxRetention);
         CoordPlayer = new ReplayPlayer();
         CoordController = new ReplayController(CoordStore, CoordPlayer);
-        Playlist = new SayAgainPlaylist(Store, Controller, CoordStore, CoordController);
+        Playlist = new Playlist(Store, Controller, CoordStore, CoordController);
         Alerts = new AlertPlayer(alerts);
         OverYou = new OverYouAlert();
         Finalizer = new ClipFinalizer(Store, radio.FrequencyName);
@@ -103,7 +106,7 @@ public sealed class SayAgainService : ISayAgain, IDisposable
     public OwnTxRecorder? OwnTx { get; private set; }
 
     /// <summary>PLAY BACK's keys.</summary>
-    public SayAgainPlaylist Playlist { get; }
+    public Playlist Playlist { get; }
 
     /// <summary>The handoff and Blocked tones.</summary>
     public AlertPlayer Alerts { get; }
@@ -295,7 +298,7 @@ public sealed class SayAgainService : ISayAgain, IDisposable
     /// </summary>
     public void OnOverYou(uint frequencyHz, string? callsign, bool stillTransmitting)
     {
-        SayAgainLog.Info("call over your transmission caught");
+        ExtensionLog.Info("call over your transmission caught");
         var releasedAlready = OverYou.Report(callsign ?? "?", ClipFinalizer.FormatFrequency(frequencyHz), stillTransmitting, DateTime.UtcNow);
         var settings = Settings;
         if (ToneOverYou(settings) && (releasedAlready || settings.OverYouToneDuring)) Alerts.Play(AlertTone.OverYou);
@@ -374,7 +377,7 @@ public sealed class SayAgainService : ISayAgain, IDisposable
         }
         catch (Exception ex)
         {
-            SayAgainLog.Warn("busy check failed: " + ex.GetType().Name);
+            ExtensionLog.Warn("busy check failed: " + ex.GetType().Name);
             return false;
         }
     }
@@ -411,7 +414,7 @@ public sealed class SayAgainService : ISayAgain, IDisposable
             }
             catch (Exception ex)
             {
-                SayAgainLog.Warn("blocked frequencies failed: " + ex.GetType().Name);
+                ExtensionLog.Warn("blocked frequencies failed: " + ex.GetType().Name);
             }
         }
 
@@ -423,7 +426,7 @@ public sealed class SayAgainService : ISayAgain, IDisposable
         }
         catch (Exception ex)
         {
-            SayAgainLog.Warn("selected pilot failed: " + ex.GetType().Name);
+            ExtensionLog.Warn("selected pilot failed: " + ex.GetType().Name);
         }
 
         return new SayAgainState(
@@ -495,7 +498,7 @@ public sealed class SayAgainService : ISayAgain, IDisposable
         }
         catch (Exception ex)
         {
-            SayAgainLog.Warn("status failed: " + ex.GetType().Name);
+            ExtensionLog.Warn("status failed: " + ex.GetType().Name);
         }
 
         var overYou = OverYou.Count;
@@ -550,7 +553,7 @@ public sealed class SayAgainService : ISayAgain, IDisposable
         }
         catch (Exception ex)
         {
-            SayAgainLog.UserError("Say Again could not save its settings.", ex);
+            ExtensionLog.UserError("Say Again could not save its settings.", ex);
         }
     }
 
@@ -573,7 +576,7 @@ public sealed class SayAgainService : ISayAgain, IDisposable
         }
         catch (Exception ex)
         {
-            SayAgainLog.Warn("tick failed: " + ex.GetType().Name);
+            ExtensionLog.Warn("tick failed: " + ex.GetType().Name);
         }
     }
 
@@ -587,7 +590,7 @@ public sealed class SayAgainService : ISayAgain, IDisposable
         catch (Exception ex)
         {
             _afkFailed = true;
-            SayAgainLog.UserError("Say Again: AFK stopped following Request Break.", ex);
+            ExtensionLog.UserError("Say Again: AFK stopped following Request Break.", ex);
         }
     }
 
