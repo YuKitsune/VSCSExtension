@@ -7,6 +7,7 @@ using Fallout.Common;
 using Fallout.Common.CI.GitHubActions;
 using Fallout.Common.Git;
 using Fallout.Common.IO;
+using Fallout.Common.Tooling;
 using Fallout.Common.Tools.DotNet;
 using Fallout.Common.Tools.GitHub;
 using Fallout.Common.Tools.ILRepack;
@@ -104,13 +105,13 @@ partial class Build : FalloutBuild
             if (BuildExtension)
             {
                 CompileExtension(vatSysExePath, version);
-                RepackAssembly(ExtensionBuildOutputDirectory, ExtensionAssemblyFileName);
+                RepackAssembly(ExtensionBuildOutputDirectory, ExtensionAssemblyFileName, vatSysExePath);
             }
 
             if (BuildPlugin)
             {
                 CompilePlugin(vatSysExePath, version);
-                RepackAssembly(PluginBuildOutputDirectory, PluginAssemblyFileName);
+                RepackAssembly(PluginBuildOutputDirectory, PluginAssemblyFileName, vatSysExePath);
             }
         });
 
@@ -208,7 +209,7 @@ partial class Build : FalloutBuild
     }
 
     // Merges all the dependencies into the extension assembly, and deletes the merged files.
-    void RepackAssembly(AbsolutePath outputDirectory, string assemblyFileName)
+    void RepackAssembly(AbsolutePath outputDirectory, string assemblyFileName, AbsolutePath vatSysExePath)
     {
         var mainAssembly = outputDirectory / assemblyFileName;
         var assembliesToMerge = outputDirectory
@@ -233,7 +234,9 @@ partial class Build : FalloutBuild
             .SetInternalize(false)
             .SetParallel(true)
             .SetOutput(mainAssembly.ToString())
-            .SetLib(outputDirectory.ToString());  // Tell ILRepack where to find referenced assemblies
+            .SetLib(outputDirectory.ToString())  // Tell ILRepack where to find referenced assemblies
+            // vatSys's own assemblies, which Say Again uses but never merges (Audio for VATSIM, NAudio, DirectInput, etc.)
+            .AddProcessAdditionalArguments($"--lib:\"{vatSysExePath.Parent}\"");
 
         Log.Information("Repacking {Count} assemblies into {MainAssembly}", assembliesToMerge.Length, mainAssembly);
         foreach (var assembly in assembliesToMerge)

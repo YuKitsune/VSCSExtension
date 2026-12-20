@@ -7,8 +7,10 @@ using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Remote;
+using VSCSExtension.Core.SayAgain;
 using VSCSExtension.Core.Session;
 using VSCSExtension.Hosting;
+using VSCSExtension.SayAgain;
 using VSCSExtension.VatSys;
 using VSCSExtension.Windows;
 using vatsys;
@@ -80,6 +82,9 @@ public class Extension : IExtension
             .AddSingleton<VatSysSessionProvider>()
             .AddSingleton<ISessionProvider>(sp => sp.GetRequiredService<VatSysSessionProvider>())
             .AddSingleton<ILineColourProvider, VatSysLineColourProvider>()
+            // Say Again: replay of recent calls (the SAY AGAIN and PLAY BACK keys), AFK, and its alerts
+            .AddSingleton<VatSysSayAgain>()
+            .AddSingleton<ISayAgain>(sp => sp.GetRequiredService<VatSysSayAgain>().Service)
             .AddSingleton<VscsWindowController>()
             .AddSingleton<IDesktopWindow>(sp => sp.GetRequiredService<VscsWindowController>())
             // RemoteAccess and WebServer need each other, so RemoteAccess gets the web server when it is first used
@@ -124,6 +129,11 @@ public class Extension : IExtension
         var session = serviceProvider.GetRequiredService<VatSysSessionProvider>();
         session.Start();
         _stopActions.Push(session.Stop);
+
+        // Before the web server, so that the first UI to connect gets Say Again's state
+        var sayAgain = serviceProvider.GetRequiredService<VatSysSayAgain>();
+        sayAgain.Start();
+        _stopActions.Push(sayAgain.Stop);
 
         _webServer = serviceProvider.GetRequiredService<WebServer>();
         var warning = _webServer.Start();

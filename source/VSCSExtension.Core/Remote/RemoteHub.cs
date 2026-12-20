@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Radio;
+using VSCSExtension.Core.SayAgain;
 using VSCSExtension.Core.Session;
 
 namespace VSCSExtension.Core.Remote;
@@ -127,6 +128,39 @@ public sealed class RemoteHub : IDisposable
 
         /// <summary>Stops sending this UI the microphone's level. No args.</summary>
         public const string AudioMeterStop = "audio_meter_stop";
+
+        /// <summary>The SAY AGAIN key: replays the newest call, or pauses or carries on. No args.</summary>
+        public const string SayAgainPress = "sayagain_press";
+
+        /// <summary>PLAY BACK's Play/Pause. Args: <c>{id?}</c>, the call picked in the list.</summary>
+        public const string SayAgainPlayPause = "sayagain_play_pause";
+
+        /// <summary>As <see cref="SayAgainPlayPause"/>, carrying on into the newer calls. Args: <c>{id?}</c>.</summary>
+        public const string SayAgainPlayContinuous = "sayagain_play_continuous";
+
+        /// <summary>Plays the next older call. Args: <c>{id?}</c>.</summary>
+        public const string SayAgainPrevious = "sayagain_previous";
+
+        /// <summary>Plays the next newer call. Args: <c>{id?}</c>.</summary>
+        public const string SayAgainNext = "sayagain_next";
+
+        /// <summary>Stops the replay. No args.</summary>
+        public const string SayAgainStop = "sayagain_stop";
+
+        /// <summary>Rewinds (negative) or goes forward in the replay. Args: <c>{seconds}</c>.</summary>
+        public const string SayAgainSkip = "sayagain_skip";
+
+        /// <summary>Turns AFK on or off. Args: <c>{value}</c>.</summary>
+        public const string SayAgainSetAfk = "sayagain_set_afk";
+
+        /// <summary>Clears BLOCKED from the SAY AGAIN key. No args.</summary>
+        public const string SayAgainDismissBlocked = "sayagain_dismiss_blocked";
+
+        /// <summary>
+        /// Applies and saves Say Again's settings. Args: <c>{settings}</c>, a <see cref="SayAgainSettings"/>. Returns the
+        /// settings as applied.
+        /// </summary>
+        public const string SayAgainSetSettings = "sayagain_set_settings";
     }
 
     public static class Events
@@ -169,6 +203,15 @@ public sealed class RemoteHub : IDisposable
 
         /// <summary>The <see cref="RemoteAccessInfo"/>, after access from other devices is turned on or off.</summary>
         public const string RemoteAccess = "remote_access";
+
+        /// <summary>Payload: <see cref="Core.SayAgain.SayAgainState"/>. Sent only when it changes.</summary>
+        public const string SayAgainState = "sayagain:state";
+
+        /// <summary>Payload: every <see cref="SayAgainRow"/> of the PLAY BACK list, newest first.</summary>
+        public const string SayAgainCalls = "sayagain:calls";
+
+        /// <summary>Payload: <see cref="Core.SayAgain.SayAgainSettings"/>.</summary>
+        public const string SayAgainSettings = "sayagain:settings";
     }
 
     /// <summary>Everything the UI shows. The UI asks for it when it connects, then follows the events.</summary>
@@ -180,7 +223,8 @@ public sealed class RemoteHub : IDisposable
         bool Transmitting,
         bool CrossCoupled,
         IReadOnlyList<CallRecord> Calls,
-        LineColours? LineColours);
+        LineColours? LineColours,
+        SayAgainSnapshot? SayAgain = null);
 
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -198,6 +242,11 @@ public sealed class RemoteHub : IDisposable
     readonly IAudioSettings? _audio;
     readonly InputLevelMeter? _meter;
     readonly CallHistory _calls;
+    readonly ISayAgain? _sayAgain;
+
+    // The Say Again state last sent, so that the regular updates only go out when something has changed
+    readonly object _sayAgainStateLock = new();
+    string? _lastSayAgainState;
 
     // The UIs holding push to talk down. The controller transmits while any does.
     readonly HashSet<string> _pushToTalkHolders = new(StringComparer.Ordinal);
@@ -211,7 +260,8 @@ public sealed class RemoteHub : IDisposable
         IRemoteAccess? remoteAccess = null,
         ILineColourProvider? lineColours = null,
         Func<DateTimeOffset>? now = null,
-        IAudioSettings? audio = null)
+        IAudioSettings? audio = null,
+        ISayAgain? sayAgain = null)
     {
         _coordination = coordination;
         _radio = radio;
@@ -225,6 +275,8 @@ public sealed class RemoteHub : IDisposable
             _meter = new InputLevelMeter(audio, SendInputLevel);
             audio.DevicesChanged += OnDevicesChanged;
         }
+
+        _sayAgain = sayAgain;
         _calls = new CallHistory(now);
         _calls.Update(_coordination.GetLines());
         _calls.Changed += OnCallsChanged;
@@ -238,6 +290,13 @@ public sealed class RemoteHub : IDisposable
         {
             _window.FullscreenChanged += OnFullscreenChanged;
             _window.AlwaysOnTopChanged += OnAlwaysOnTopChanged;
+        }
+
+        if (_sayAgain is not null)
+        {
+            _sayAgain.StateChanged += OnSayAgainStateChanged;
+            _sayAgain.CallsChanged += OnSayAgainCallsChanged;
+            _sayAgain.SettingsChanged += OnSayAgainSettingsChanged;
         }
     }
 
@@ -414,6 +473,45 @@ public sealed class RemoteHub : IDisposable
                 _meter?.Stop(clientId);
                 return null;
 
+            case Commands.SayAgainPress:
+                GetSayAgain().PressSayAgain();
+                return null;
+
+            case Commands.SayAgainPlayPause:
+                GetSayAgain().PlayPause(GetOptionalLong(args, "id"));
+                return null;
+
+            case Commands.SayAgainPlayContinuous:
+                GetSayAgain().PlayContinuous(GetOptionalLong(args, "id"));
+                return null;
+
+            case Commands.SayAgainPrevious:
+                GetSayAgain().Previous(GetOptionalLong(args, "id"));
+                return null;
+
+            case Commands.SayAgainNext:
+                GetSayAgain().Next(GetOptionalLong(args, "id"));
+                return null;
+
+            case Commands.SayAgainStop:
+                GetSayAgain().Stop();
+                return null;
+
+            case Commands.SayAgainSkip:
+                GetSayAgain().Skip(GetNumber(args, "seconds"));
+                return null;
+
+            case Commands.SayAgainSetAfk:
+                await GetSayAgain().SetAfk(GetBool(args, "value"));
+                return null;
+
+            case Commands.SayAgainDismissBlocked:
+                GetSayAgain().DismissBlocked();
+                return null;
+
+            case Commands.SayAgainSetSettings:
+                return GetSayAgain().UpdateSettings(GetSayAgainSettings(args));
+
             default:
                 throw new InvalidOperationException($"Unknown command: {cmd}");
         }
@@ -430,7 +528,8 @@ public sealed class RemoteHub : IDisposable
             _radio.Transmitting,
             _radio.CrossCoupled,
             _calls.GetCalls(),
-            _lineColours?.GetLineColours());
+            _lineColours?.GetLineColours(),
+            _sayAgain?.GetSnapshot());
     }
 
     IDesktopWindow GetWindow() =>
@@ -441,6 +540,9 @@ public sealed class RemoteHub : IDisposable
 
     IRemoteAccess GetRemoteAccess() =>
         _remoteAccess ?? throw new InvalidOperationException("Access from other devices is not available");
+
+    ISayAgain GetSayAgain() =>
+        _sayAgain ?? throw new InvalidOperationException("Say Again is not available");
 
     static ZoomChange GetZoomChange(JsonElement args) =>
         GetString(args, "change") switch
@@ -460,6 +562,13 @@ public sealed class RemoteHub : IDisposable
             ? value.GetString()!
             : throw new ArgumentException($"The argument {name} is missing");
 
+    static long? GetOptionalLong(JsonElement args, string name) =>
+        args.ValueKind == JsonValueKind.Object
+        && args.TryGetProperty(name, out var value)
+        && value.ValueKind == JsonValueKind.Number
+            ? value.GetInt64()
+            : null;
+
     static double GetNumber(JsonElement args, string name) =>
         args.ValueKind == JsonValueKind.Object
         && args.TryGetProperty(name, out var value)
@@ -472,6 +581,13 @@ public sealed class RemoteHub : IDisposable
         Enum.TryParse<T>(GetString(args, name), ignoreCase: true, out var value) && Enum.IsDefined(typeof(T), value)
             ? value
             : throw new ArgumentException($"Unknown {name}: {GetString(args, name)}");
+
+    static SayAgainSettings GetSayAgainSettings(JsonElement args) =>
+        args.ValueKind == JsonValueKind.Object
+        && args.TryGetProperty("settings", out var value)
+        && value.ValueKind == JsonValueKind.Object
+            ? value.Deserialize<SayAgainSettings>(JsonOptions) ?? throw new ArgumentException("The argument settings is missing")
+            : throw new ArgumentException("The argument settings is missing");
 
     static bool GetBool(JsonElement args, string name) =>
         args.ValueKind == JsonValueKind.Object
@@ -522,6 +638,30 @@ public sealed class RemoteHub : IDisposable
     {
         Emit(name, payload);
         return payload;
+    }
+
+    // Raised about five times a second: the state is sent only when it differs from the last one sent
+    void OnSayAgainStateChanged(object? sender, EventArgs e)
+    {
+        if (_sayAgain is null) return;
+        var message = Serialize(new { type = "event", name = Events.SayAgainState, payload = _sayAgain.GetState() });
+        lock (_sayAgainStateLock)
+        {
+            if (message == _lastSayAgainState) return;
+            _lastSayAgainState = message;
+        }
+
+        Broadcast?.Invoke(message);
+    }
+
+    void OnSayAgainCallsChanged(object? sender, EventArgs e)
+    {
+        if (_sayAgain is not null) Emit(Events.SayAgainCalls, _sayAgain.GetCalls());
+    }
+
+    void OnSayAgainSettingsChanged(object? sender, EventArgs e)
+    {
+        if (_sayAgain is not null) Emit(Events.SayAgainSettings, _sayAgain.GetSettings());
     }
 
     void Emit(string name, object payload) => Broadcast?.Invoke(Serialize(new { type = "event", name, payload }));
@@ -585,6 +725,13 @@ public sealed class RemoteHub : IDisposable
         {
             _window.FullscreenChanged -= OnFullscreenChanged;
             _window.AlwaysOnTopChanged -= OnAlwaysOnTopChanged;
+        }
+
+        if (_sayAgain is not null)
+        {
+            _sayAgain.StateChanged -= OnSayAgainStateChanged;
+            _sayAgain.CallsChanged -= OnSayAgainCallsChanged;
+            _sayAgain.SettingsChanged -= OnSayAgainSettingsChanged;
         }
     }
 }

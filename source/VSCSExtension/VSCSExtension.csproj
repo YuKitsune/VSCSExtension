@@ -99,6 +99,50 @@
     </ItemGroup>
 
     <!--
+        Say Again records and replays through vatSys's own audio: Audio for VATSIM (GeoVR), its Mumble client for the
+        lines, NAudio for the mixers, and DirectInput for the replay keys. They are never copied: the extension uses the
+        ones vatSys has already loaded.
+    -->
+    <PropertyGroup>
+        <!-- vatSys.exe references Newtonsoft.Json 13 but ships 12 with a binding redirect. This builds against the shipped one. -->
+        <NoWarn>$(NoWarn);MSB3277</NoWarn>
+    </PropertyGroup>
+    <ItemGroup>
+        <Reference Include="GeoVR.Client">
+            <HintPath>$(VatSysBinDirectory)\GeoVR.Client.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="GeoVR.Shared">
+            <HintPath>$(VatSysBinDirectory)\GeoVR.Shared.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="MumbleSharp">
+            <HintPath>$(VatSysBinDirectory)\MumbleSharp.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="NAudio.Core">
+            <HintPath>$(VatSysBinDirectory)\NAudio.Core.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Newtonsoft.Json">
+            <HintPath>$(VatSysBinDirectory)\Newtonsoft.Json.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="SharpDX">
+            <HintPath>$(VatSysBinDirectory)\SharpDX.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="SharpDX.DirectInput">
+            <HintPath>$(VatSysBinDirectory)\SharpDX.DirectInput.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+    </ItemGroup>
+    <ItemGroup>
+        <!-- The Windows media controls, for Pause Media. Compile time only: Windows has them at run time. -->
+        <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.19041.1" PrivateAssets="all" />
+    </ItemGroup>
+
+    <!--
         The web UI. The Fallout build (the BuildFrontend target) builds it, and passes its directory in UiDirectory.
         Other builds have no UI, and the web server shows a page that says so.
     -->

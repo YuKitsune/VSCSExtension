@@ -1,0 +1,484 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using GeoVR.Client;
+using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
+using VSCSExtension.Core.SayAgain.Alerts;
+using VSCSExtension.Core.SayAgain.Audio;
+using VSCSExtension.Core.SayAgain;
+
+namespace VSCSExtension.SayAgain;
+
+/// <summary>
+/// Every use of vatSys / AFV internals lives here, so a vatSys update only breaks one file.
+/// <see cref="Validate"/> checks all of it up front so Say Again can switch itself off cleanly.
+/// </summary>
+internal static class VatSysBridge
+{
+    private const BindingFlags Inst = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+    private const BindingFlags Stat = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+
+    private static readonly Assembly VatSysAssembly = typeof(vatsys.AFV).Assembly;
+
+    // AFV audio path: AFV.instance -> Client -> Soundcards[MainSoundcardIndex] -> soundcardSampleProvider -> mixer / receiverInputs
+    private static readonly FieldInfo AfvInstance = typeof(vatsys.AFV).GetField("instance", Stat)!;
+    private static readonly FieldInfo AfvClient = typeof(vatsys.AFV).GetField("Client", Inst)!;
+    private static readonly FieldInfo AfvMainIndex = typeof(vatsys.AFV).GetField("MainSoundcardIndex", Inst)!;
+    private static readonly FieldInfo SoundcardProvider = typeof(Soundcard).GetField("soundcardSampleProvider", Inst)!;
+    internal static readonly FieldInfo SspMixer = typeof(SoundcardSampleProvider).GetField("mixer", Inst)!;
+    internal static readonly FieldInfo SspReceivers = typeof(SoundcardSampleProvider).GetField("receiverInputs", Inst)!;
+    internal static readonly FieldInfo MixerSources = typeof(MixingSampleProvider).GetField("sources", Inst)!;
+
+    // Input mapping, reused so the Replay key captures exactly like PTT.
+    private static readonly Type DirectInputCaptureType = VatSysAssembly.GetType("vatsys.DirectInputCapture")!;
+    private static readonly MethodInfo DicStart = DirectInputCaptureType?.GetMethod("Start", Stat)!;
+    private static readonly MethodInfo DicStop = DirectInputCaptureType?.GetMethod("Stop", Stat)!;
+    private static readonly MethodInfo DicMapInput = DirectInputCaptureType?.GetMethod("MapInput", Stat)!;
+    private static readonly Type InputMapType = VatSysAssembly.GetType("vatsys.InputMap")!;
+    private static readonly MethodInfo InputMapSerialize = InputMapType?.GetMethod("Serialize", Inst, null, Type.EmptyTypes, null)!;
+    private static readonly FieldInfo MmiMainForm = typeof(vatsys.MMI).GetField("MainForm", Stat)!;
+
+    // Coordination (hotline/coldline) audio: vatSys's own Mumble client. Optional: if any of this
+    // changes, only coord replay is switched off (see ValidateCoord).
+    private static readonly Type MumbleType = VatSysAssembly.GetType("vatsys.Mumble")!;
+    private static readonly FieldInfo MumbleInstance = MumbleType?.GetField("instance", Stat)!;
+    private static readonly FieldInfo MumbleProtocolField = MumbleType?.GetField("protocol", Inst)!;
+    private static readonly FieldInfo MumbleOutputField = MumbleType?.GetField("outputProvider", Inst)!;
+    private static readonly Type MumbleProtocolType = VatSysAssembly.GetType("vatsys.MumbleProtocol")!;
+    private static readonly EventInfo MumbleAudioReceived = MumbleProtocolType?.GetEvent("AudioReceived", Inst)!;
+    private static readonly Type MumbleAudioArgsType = VatSysAssembly.GetType("vatsys.MumbleAudioReceivedEventArgs")!;
+    private static readonly FieldInfo MumbleArgsUser = MumbleAudioArgsType?.GetField("User", Inst)!;
+    private static readonly FieldInfo MumbleArgsAudio = MumbleAudioArgsType?.GetField("Audio", Inst)!;
+    private static readonly Type MumbleOutputType = VatSysAssembly.GetType("vatsys.MumbleOutputProvider")!;
+    private static readonly FieldInfo MumbleOutputMixer = MumbleOutputType?.GetField("mixer", Inst)!;
+
+    // Your own mic: vatSys's AFV input (sent while PTT is held) and its coord input (sent on
+    // open lines). Optional: if any of this changes, only recording your own voice switches off.
+    private static readonly FieldInfo AfvInputMix = typeof(vatsys.AFV).GetField("inputMix", Inst)!;
+    private static readonly FieldInfo MumbleAudioIn = MumbleType?.GetField("audioIn", Inst)!;
+    private static readonly FieldInfo MumbleTargets = MumbleType?.GetField("targetSessionIds", Inst)!;
+    private static readonly PropertyInfo MumbleIsConnected = MumbleType?.GetProperty("IsConnected", Stat)!;
+    private static readonly PropertyInfo MumbleSelfMute = MumbleType?.GetProperty("SelfMute", Stat)!;
+    private static readonly Type InputMixType = VatSysAssembly.GetType("vatsys.InputMix")!;
+    private static readonly EventInfo InputMixAudio = InputMixType?.GetEvent("AudioAvailable", Inst)!;
+    private static readonly Type InputArgsType = VatSysAssembly.GetType("vatsys.InputAudioAvailableEventArgs")!;
+    private static readonly PropertyInfo InputArgsBuffer = InputArgsType?.GetProperty("Buffer", Inst)!;
+    private static readonly PropertyInfo InputArgsOffset = InputArgsType?.GetProperty("Offset", Inst)!;
+    private static readonly PropertyInfo InputArgsLength = InputArgsType?.GetProperty("Length", Inst)!;
+
+    /// <summary>Returns null when your own mic can be recorded with this vatSys, otherwise what is missing.</summary>
+    public static string? ValidateMic()
+    {
+        var missing = new List<string>();
+        void Check(object member, string name) { if (member == null) missing.Add(name); }
+        Check(AfvInputMix, "AFV.inputMix");
+        Check(MumbleAudioIn, "Mumble.audioIn");
+        Check(MumbleTargets, "Mumble.targetSessionIds");
+        Check(MumbleIsConnected, "Mumble.IsConnected");
+        Check(MumbleSelfMute, "Mumble.SelfMute");
+        Check(InputMixAudio, "InputMix.AudioAvailable");
+        Check(InputArgsBuffer, "InputAudioAvailableEventArgs.Buffer");
+        Check(InputArgsOffset, "InputAudioAvailableEventArgs.Offset");
+        Check(InputArgsLength, "InputAudioAvailableEventArgs.Length");
+        if (AfvInputMix != null && AfvInputMix.FieldType != InputMixType) missing.Add("AFV.inputMix type");
+        if (MumbleAudioIn != null && MumbleAudioIn.FieldType != InputMixType) missing.Add("Mumble.audioIn type");
+        if (MumbleTargets != null && !typeof(System.Collections.ICollection).IsAssignableFrom(MumbleTargets.FieldType)) missing.Add("targetSessionIds type");
+        return missing.Count == 0 ? null : string.Join(", ", missing);
+    }
+
+    // Adding a source to vatSys's mic mixer (for the Tx Hum). Optional: if missing, only the hum is off.
+    private static readonly MethodInfo InputMixAdd = InputMixType?.GetMethod("AddMixerInput", Inst, null, new[] { typeof(NAudio.Wave.ISampleProvider) }, null)!;
+    private static readonly MethodInfo InputMixRemove = InputMixType?.GetMethod("RemoveMixerInput", Inst, null, new[] { typeof(NAudio.Wave.ISampleProvider) }, null)!;
+    private static readonly PropertyInfo InputMixFormat = InputMixType?.GetProperty("WaveFormat", Inst)!;
+
+    /// <summary>Returns null when a source can be mixed into your mic with this vatSys, otherwise what is missing.</summary>
+    public static string? ValidateMicMixer()
+    {
+        var missing = new List<string>();
+        if (InputMixAdd == null) missing.Add("InputMix.AddMixerInput");
+        if (InputMixRemove == null) missing.Add("InputMix.RemoveMixerInput");
+        if (InputMixFormat == null || InputMixFormat.PropertyType != typeof(NAudio.Wave.WaveFormat)) missing.Add("InputMix.WaveFormat");
+        return missing.Count == 0 ? null : string.Join(", ", missing);
+    }
+
+    /// <summary>The mic mix's sample rate and channel count (its mixer runs in float at this rate).</summary>
+    public static NAudio.Wave.WaveFormat GetInputMixFormat(object inputMix) => (NAudio.Wave.WaveFormat)InputMixFormat.GetValue(inputMix);
+
+    /// <summary>Mixes a source into everything vatSys sends from this mic. Its format must be float at the mix's rate.</summary>
+    public static void AddInputMixSource(object inputMix, NAudio.Wave.ISampleProvider source) => InputMixAdd.Invoke(inputMix, new object[] { source });
+
+    public static void RemoveInputMixSource(object inputMix, NAudio.Wave.ISampleProvider source) => InputMixRemove.Invoke(inputMix, new object[] { source });
+
+    /// <summary>vatSys's AFV mic mix (16-bit mono 48 kHz), or null before AFV starts.</summary>
+    public static object? GetAfvInputMix()
+    {
+        var afv = AfvInstance.GetValue(null);
+        return afv == null ? null : AfvInputMix.GetValue(afv);
+    }
+
+    /// <summary>vatSys's coord mic mix (what it sends on open lines), or null.</summary>
+    public static object? GetMumbleInputMix(object? mumble) => mumble == null ? null : MumbleAudioIn.GetValue(mumble);
+
+    private static IReadOnlyList<LineInfo> lastLines = Array.Empty<LineInfo>();
+
+    /// <summary>
+    /// vatSys's hotlines and coldlines (public plugin API: Audio.VSCSLines) other than closed ones,
+    /// with who they are to and their state. Monitor lines are left out (not calls). Read from a
+    /// timer thread while vatSys may be changing the list, so a failed read returns the last good one.
+    /// </summary>
+    public static IReadOnlyList<LineInfo> GetActiveLines()
+    {
+        try
+        {
+            var lines = vatsys.Audio.VSCSLines;
+            if (lines == null) return lastLines = Array.Empty<LineInfo>();
+            var result = new List<LineInfo>();
+            foreach (var l in lines.ToArray())
+            {
+                if (l == null) continue;
+                if (l.Type != vatsys.VSCSLineTypes.Hotline && l.Type != vatsys.VSCSLineTypes.Coldline) continue;
+                if (l.State == vatsys.VSCSLineStates.Closed || l.State == vatsys.VSCSLineStates.None) continue;
+                string? callsign = null;
+                try { callsign = l.ATC?.Callsign; } catch { }
+                bool fromAtc = !string.IsNullOrWhiteSpace(callsign);
+                if (!fromAtc) { try { callsign = l.Name; } catch { } } // e.g. a coldline with no ATC attached
+                if (string.IsNullOrWhiteSpace(callsign)) callsign = null;
+                result.Add(new LineInfo(callsign, l.Type.ToString(), l.State.ToString(), fromAtc));
+            }
+            return lastLines = result;
+        }
+        catch
+        {
+            return lastLines;
+        }
+    }
+
+    /// <summary>True while vatSys is sending your mic to at least one open line.</summary>
+    public static bool IsCoordSending(object? mumble)
+    {
+        if (mumble == null) return false;
+        if (!(bool)MumbleIsConnected.GetValue(null) || (bool)MumbleSelfMute.GetValue(null)) return false;
+        return MumbleTargets.GetValue(mumble) is System.Collections.ICollection c && c.Count > 0;
+    }
+
+    /// <summary>Subscribes to an InputMix's audio (16-bit mono 48 kHz). Returns the delegate to unsubscribe with.</summary>
+    public static Delegate SubscribeInput(object inputMix, Action<byte[], int, int> handler)
+    {
+        var relay = new InputRelay(handler);
+        var d = Delegate.CreateDelegate(InputMixAudio.EventHandlerType, relay, typeof(InputRelay).GetMethod(nameof(InputRelay.OnAudio)));
+        InputMixAudio.AddEventHandler(inputMix, d);
+        return d;
+    }
+
+    public static void UnsubscribeInput(object inputMix, Delegate d) => InputMixAudio.RemoveEventHandler(inputMix, d);
+
+    private sealed class InputRelay
+    {
+        private readonly Action<byte[], int, int> handler;
+        public InputRelay(Action<byte[], int, int> handler) { this.handler = handler; }
+
+        // Runs on vatSys's audio capture thread: must never throw back into it.
+        public void OnAudio(object sender, EventArgs e)
+        {
+            try { handler((byte[])InputArgsBuffer.GetValue(e), (int)InputArgsOffset.GetValue(e), (int)InputArgsLength.GetValue(e)); }
+            catch (Exception ex) { SayAgainLog.Warn("mic audio failed: " + ex.GetType().Name); }
+        }
+    }
+
+    /// <summary>Returns null when coord replay can work with this vatSys, otherwise what is missing.</summary>
+    public static string? ValidateCoord()
+    {
+        var missing = new List<string>();
+        void Check(object member, string name) { if (member == null) missing.Add(name); }
+        Check(MumbleInstance, "Mumble.instance");
+        Check(MumbleProtocolField, "Mumble.protocol");
+        Check(MumbleOutputField, "Mumble.outputProvider");
+        Check(MumbleAudioReceived, "MumbleProtocol.AudioReceived");
+        Check(MumbleArgsUser, "MumbleAudioReceivedEventArgs.User");
+        Check(MumbleArgsAudio, "MumbleAudioReceivedEventArgs.Audio");
+        Check(MumbleOutputMixer, "MumbleOutputProvider.mixer");
+        if (MumbleArgsUser != null && MumbleArgsUser.FieldType != typeof(MumbleSharp.Model.User)) missing.Add("User type");
+        if (MumbleArgsAudio != null && MumbleArgsAudio.FieldType != typeof(byte[])) missing.Add("Audio type");
+        if (MumbleOutputMixer != null && MumbleOutputMixer.FieldType != typeof(MixingSampleProvider)) missing.Add("Mumble mixer type");
+        if (MumbleAudioReceived != null && MumbleAudioArgsType != null
+            && MumbleAudioReceived.EventHandlerType != typeof(EventHandler<>).MakeGenericType(MumbleAudioArgsType)) missing.Add("AudioReceived type");
+        return missing.Count == 0 ? null : string.Join(", ", missing);
+    }
+
+    /// <summary>vatSys's Mumble client, or null before vatSys starts its audio.</summary>
+    public static object? GetMumble() => MumbleInstance.GetValue(null);
+
+    public static object? GetMumbleProtocol(object mumble) => MumbleProtocolField.GetValue(mumble);
+
+    /// <summary>The mixer feeding the coord output device(s), before vatSys's coord volume.</summary>
+    public static MixingSampleProvider? GetMumbleMixer(object mumble) =>
+        MumbleOutputMixer.GetValue(MumbleOutputField.GetValue(mumble)) as MixingSampleProvider;
+
+    /// <summary>Subscribes to received coord audio. Returns the delegate to pass to Unsubscribe.</summary>
+    public static Delegate SubscribeCoordAudio(object protocol, Action<MumbleSharp.Model.User, byte[]> handler)
+    {
+        var relay = new CoordRelay(handler);
+        var d = Delegate.CreateDelegate(MumbleAudioReceived.EventHandlerType, relay,
+            typeof(CoordRelay).GetMethod(nameof(CoordRelay.OnAudio)));
+        MumbleAudioReceived.AddEventHandler(protocol, d);
+        return d;
+    }
+
+    public static void UnsubscribeCoordAudio(object protocol, Delegate d) => MumbleAudioReceived.RemoveEventHandler(protocol, d);
+
+    private sealed class CoordRelay
+    {
+        private readonly Action<MumbleSharp.Model.User, byte[]> handler;
+        public CoordRelay(Action<MumbleSharp.Model.User, byte[]> handler) { this.handler = handler; }
+
+        // Runs on vatSys's Mumble thread: must never throw back into it.
+        public void OnAudio(object sender, EventArgs e)
+        {
+            try { handler((MumbleSharp.Model.User)MumbleArgsUser.GetValue(e), (byte[])MumbleArgsAudio.GetValue(e)); }
+            catch (Exception ex) { SayAgainLog.Warn("coord audio failed: " + ex.GetType().Name); }
+        }
+    }
+
+    public static string VatSysVersion => VatSysAssembly.GetName().Version?.ToString() ?? "?";
+
+    /// <summary>Returns null when everything this plugin relies on is present, otherwise what is missing.</summary>
+    public static string? Validate()
+    {
+        var missing = new List<string>();
+        void Check(object member, string name) { if (member == null) missing.Add(name); }
+
+        Check(AfvInstance, "AFV.instance");
+        Check(AfvClient, "AFV.Client");
+        Check(AfvMainIndex, "AFV.MainSoundcardIndex");
+        Check(SoundcardProvider, "Soundcard.soundcardSampleProvider");
+        Check(SspMixer, "SoundcardSampleProvider.mixer");
+        Check(SspReceivers, "SoundcardSampleProvider.receiverInputs");
+        Check(MixerSources, "MixingSampleProvider.sources");
+        Check(DicStart, "DirectInputCapture.Start");
+        Check(DicStop, "DirectInputCapture.Stop");
+        Check(DicMapInput, "DirectInputCapture.MapInput");
+        Check(InputMapSerialize, "InputMap.Serialize");
+        Check(MmiMainForm, "MMI.MainForm");
+
+        if (AfvClient != null && !typeof(UserClient).IsAssignableFrom(AfvClient.FieldType)) missing.Add("AFV.Client type");
+        if (SspMixer != null && SspMixer.FieldType != typeof(MixingSampleProvider)) missing.Add("mixer type");
+        if (SspReceivers != null && SspReceivers.FieldType != typeof(ConcurrentDictionary<ushort, ReceiverSampleProvider>)) missing.Add("receiverInputs type");
+        if (MixerSources != null && MixerSources.FieldType != typeof(List<ISampleProvider>)) missing.Add("sources type");
+
+        return missing.Count == 0 ? null : string.Join(", ", missing);
+    }
+
+    /// <summary>The main soundcard's receive mixer, or null while AFV isn't running.</summary>
+    public static SoundcardSampleProvider? GetSoundcardSampleProvider()
+    {
+        var afv = AfvInstance.GetValue(null);
+        if (afv == null) return null;
+        if (!(AfvClient.GetValue(afv) is UserClient client) || !client.Started) return null;
+        var cards = client.Soundcards;
+        int index = (int)AfvMainIndex.GetValue(afv);
+        if (index < 0 || index >= cards.Length) return null;
+        return SoundcardProvider.GetValue(cards[index]) as SoundcardSampleProvider;
+    }
+
+    public static MixingSampleProvider GetMixer(SoundcardSampleProvider ssp) => (MixingSampleProvider)SspMixer.GetValue(ssp);
+
+    public static ConcurrentDictionary<ushort, ReceiverSampleProvider> GetReceivers(SoundcardSampleProvider ssp) =>
+        (ConcurrentDictionary<ushort, ReceiverSampleProvider>)SspReceivers.GetValue(ssp);
+
+    /// <summary>The mixer's live input list. Lock on the list itself while changing it (NAudio does the same in Read).</summary>
+    public static List<ISampleProvider> GetSources(MixingSampleProvider mixer) => (List<ISampleProvider>)MixerSources.GetValue(mixer);
+
+    public static Form? MainForm => MmiMainForm.GetValue(null) as Form;
+
+    public static string FrequencyName(uint hz)
+    {
+        string freq = ClipFinalizer.FormatFrequency(hz);
+        try
+        {
+            var f = vatsys.Audio.VSCSFrequencies.FirstOrDefault(x => x.Frequency == hz);
+            if (f != null && !string.IsNullOrWhiteSpace(f.Name)) return f.Name + " " + freq;
+        }
+        catch { }
+        return freq;
+    }
+
+    // Optional: vatSys's alert sound output, for handoff tones.
+    private static readonly FieldInfo AudioInstance = typeof(vatsys.Audio).GetField("Instance", Stat)!;
+    private static readonly PropertyInfo AudioAlertEngine = typeof(vatsys.Audio).GetProperty("AlertSoundsEngine", Inst)!;
+    private static readonly PropertyInfo AudioVscsEngine = typeof(vatsys.Audio).GetProperty("VSCSSoundsEngine", Inst)!;
+    private static readonly PropertyInfo AudioAdditionalDevices = typeof(vatsys.Audio).GetProperty("AdditionalDevices", Inst)!;
+    private static readonly Type AudioDevicePairType = VatSysAssembly.GetType("vatsys.AudioDevicePair")!;
+    private static readonly PropertyInfo AudioDevicePairSpeaker = AudioDevicePairType?.GetProperty("Speaker", Inst)!;
+    private static readonly PropertyInfo AudioDevicePairOutput = AudioDevicePairType?.GetProperty("Output", Inst)!;
+    private static readonly MethodInfo AudioDeviceExists = VatSysAssembly.GetType("vatsys.AudioDevice")?.GetMethod("Exists", Inst)!;
+    private static readonly Type CachedSoundType = VatSysAssembly.GetType("vatsys.CachedSound")!;
+    private static readonly MethodInfo AudioPlayAlertSound = CachedSoundType == null ? null!
+        : typeof(vatsys.Audio).GetMethod("PlayAlertSound", Inst, null, new[] { CachedSoundType, typeof(bool) }, null)!;
+    private static readonly MethodInfo AudioPlayVscsSound = CachedSoundType == null ? null!
+        : typeof(vatsys.Audio).GetMethod("PlayVSCSSound", Inst, null, new[] { CachedSoundType, typeof(bool) }, null)!;
+    private static readonly Type PlaybackEngineType = VatSysAssembly.GetType("vatsys.AudioPlaybackEngine")!;
+    private static readonly FieldInfo PlaybackEngineFormat = PlaybackEngineType?.GetField("waveFormat", Inst)!;
+    // CachedSound only loads from a file; ours is made in memory by filling in its properties' fields.
+    private static readonly FieldInfo CachedSoundData = CachedSoundType?.GetField("<AudioData>k__BackingField", Inst)!;
+    private static readonly FieldInfo CachedSoundFormat = CachedSoundType?.GetField("<WaveFormat>k__BackingField", Inst)!;
+    private static readonly FieldInfo CachedSoundDuration = CachedSoundType?.GetField("<AudioDuration>k__BackingField", Inst)!;
+
+    /// <summary>Returns null when tones can play through vatSys's alert output, otherwise what is missing.</summary>
+    public static string? ValidateAlertSound()
+    {
+        var missing = new List<string>();
+        void Check(object member, string name) { if (member == null) missing.Add(name); }
+        Check(AudioInstance, "Audio.Instance");
+        Check(AudioAlertEngine, "Audio.AlertSoundsEngine");
+        Check(AudioVscsEngine, "Audio.VSCSSoundsEngine");
+        Check(AudioAdditionalDevices, "Audio.AdditionalDevices");
+        Check(AudioDevicePairSpeaker, "AudioDevicePair.Speaker");
+        Check(AudioDevicePairOutput, "AudioDevicePair.Output");
+        Check(AudioDeviceExists, "AudioDevice.Exists");
+        Check(AudioPlayAlertSound, "Audio.PlayAlertSound");
+        Check(AudioPlayVscsSound, "Audio.PlayVSCSSound");
+        Check(PlaybackEngineFormat, "AudioPlaybackEngine.waveFormat");
+        Check(CachedSoundData, "CachedSound.AudioData");
+        Check(CachedSoundFormat, "CachedSound.WaveFormat");
+        Check(CachedSoundDuration, "CachedSound.AudioDuration");
+        if (CachedSoundData != null && CachedSoundData.FieldType != typeof(float[])) missing.Add("AudioData type");
+        if (CachedSoundFormat != null && CachedSoundFormat.FieldType != typeof(WaveFormat)) missing.Add("WaveFormat type");
+        if (CachedSoundDuration != null && CachedSoundDuration.FieldType != typeof(double)) missing.Add("AudioDuration type");
+        return missing.Count == 0 ? null : string.Join(", ", missing);
+    }
+
+    /// <summary>vatSys's alert mixer format (sounds must match it), or null if it isn't available.</summary>
+    public static (int rate, int channels)? GetAlertFormat()
+    {
+        if (ValidateAlertSound() != null) return null;
+        var audio = AudioInstance.GetValue(null);
+        if (audio == null) return null;
+        var engine = AlertUsesPrimaryOutput(audio) ? AudioVscsEngine.GetValue(audio) : AudioAlertEngine.GetValue(audio);
+        if (engine == null) return null;
+        if (!(PlaybackEngineFormat.GetValue(engine) is WaveFormat f) || f.SampleRate <= 0 || f.Channels <= 0) return null;
+        return (f.SampleRate, f.Channels);
+    }
+
+    /// <summary>Plays interleaved float samples once through vatSys's alert output.</summary>
+    public static void PlayAlertSound(float[] samples, int rate, int channels)
+    {
+        var audio = AudioInstance.GetValue(null) ?? throw new InvalidOperationException("vatSys audio not started");
+        var play = AlertUsesPrimaryOutput(audio) ? AudioPlayVscsSound : AudioPlayAlertSound;
+        play.Invoke(audio, new[] { MakeCachedSound(samples, rate, channels), (object)false });
+    }
+
+    private static bool AlertUsesPrimaryOutput(object audio)
+    {
+        var devices = AudioAdditionalDevices.GetValue(audio) as System.Collections.IEnumerable;
+        var speakerRoutes = new List<bool>();
+        if (devices != null)
+        {
+            foreach (var device in devices)
+            {
+                if (device == null || !(bool)AudioDevicePairSpeaker.GetValue(device)) continue;
+                var output = AudioDevicePairOutput.GetValue(device);
+                speakerRoutes.Add(output != null && (bool)AudioDeviceExists.Invoke(output, null));
+            }
+        }
+        return ShouldUsePrimaryOutputForAlert(speakerRoutes);
+    }
+
+    private static bool ShouldUsePrimaryOutputForAlert(IEnumerable<bool> speakerRoutesAvailable)
+    {
+        bool hasSpeakerRoute = false;
+        if (speakerRoutesAvailable == null) return false;
+        foreach (bool available in speakerRoutesAvailable)
+        {
+            hasSpeakerRoute = true;
+            if (available) return false;
+        }
+        return hasSpeakerRoute;
+    }
+
+    /// <summary>A vatSys CachedSound holding these samples (as if loaded from a float WAV file).</summary>
+    internal static object MakeCachedSound(float[] samples, int rate, int channels)
+    {
+        var sound = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(CachedSoundType);
+        CachedSoundData.SetValue(sound, samples);
+        CachedSoundFormat.SetValue(sound, WaveFormat.CreateIeeeFloatWaveFormat(rate, channels));
+        CachedSoundDuration.SetValue(sound, samples.Length / (double)channels / rate); // seconds, as vatSys sets it
+        return sound;
+    }
+
+    // Handoffs: which plans are being handed to or by you.
+    /// <summary>Every flight plan vatSys has, as handoff snapshots. UI thread only.</summary>
+    public static List<TrackSnapshot> GetHandoffSnapshots()
+    {
+        var result = new List<TrackSnapshot>();
+        foreach (var fdr in vatsys.FDP2.GetFDRs.ToArray())
+        {
+            if (fdr == null || string.IsNullOrEmpty(fdr.Callsign)) continue;
+            var state = vatsys.MMI.FindTrack(fdr)?.State;
+            result.Add(new TrackSnapshot(fdr.Callsign,
+                state == vatsys.MMI.HMIStates.HandoverIn, state == vatsys.MMI.HMIStates.HandoverOut, fdr.IsTrackedByMe));
+        }
+        return result;
+    }
+
+    /// <summary>True if Matt's separate Handoff Alert plugin is loaded too.</summary>
+    public static bool HandoffAlertPluginLoaded() =>
+        AppDomain.CurrentDomain.GetAssemblies().Any(a => string.Equals(a.GetName().Name, "HandoffAlertPlugin", StringComparison.OrdinalIgnoreCase));
+
+    // Optional: vatSys's Request Break (Tools menu), for AFK. Clicking the menu item itself keeps vatSys's
+    // tick mark right. If any of this changes, AFK still holds calls but can't request a break.
+    private static readonly FieldInfo NetworkInstance = typeof(vatsys.Network).GetField("Instance", Stat)!;
+    private static readonly PropertyInfo NetworkRequestBreak = typeof(vatsys.Network).GetProperty("RequestBreak", Inst)!;
+    private static readonly FieldInfo MainFormRequestBreakItem = VatSysAssembly.GetType("vatsys.MainForm")?.GetField("requestBreakToolStripMenuItem", Inst)!;
+
+    /// <summary>Returns null when AFK can use vatSys's Request Break, otherwise what is missing.</summary>
+    public static string? ValidateRequestBreak()
+    {
+        var missing = new List<string>();
+        if (NetworkInstance == null) missing.Add("Network.Instance");
+        if (NetworkRequestBreak == null) missing.Add("Network.RequestBreak");
+        if (MainFormRequestBreakItem == null) missing.Add("MainForm.requestBreakToolStripMenuItem");
+        return missing.Count == 0 ? null : string.Join(", ", missing);
+    }
+
+    /// <summary>Connected as ATC: vatSys only sends a break request then.</summary>
+    public static bool CanRequestBreak()
+    {
+        try { return vatsys.Network.IsConnected && vatsys.Network.IsValidATC; }
+        catch { return false; }
+    }
+
+    /// <summary>vatSys's Request Break is on.</summary>
+    public static bool RequestBreakOn()
+    {
+        var network = NetworkInstance?.GetValue(null);
+        return network != null && NetworkRequestBreak != null && (bool)NetworkRequestBreak.GetValue(network);
+    }
+
+    /// <summary>Clicks Tools → Request Break. UI thread only.</summary>
+    public static void ToggleRequestBreak()
+    {
+        if (MainFormRequestBreakItem?.GetValue(MainForm) is ToolStripMenuItem item) item.PerformClick();
+    }
+
+    public static void StopVatSysInput() => DicStop.Invoke(null, null);
+
+    public static void StartVatSysInput() => DicStart.Invoke(null, null);
+
+    /// <summary>
+    /// Waits for the next key / mouse / joystick press using vatSys's own capture routine.
+    /// vatSys's input loop must be stopped first. Returns the vatSys-format JSON, or null if cancelled.
+    /// </summary>
+    public static async Task<string?> MapInputAsync(bool includeJoysticks, CancellationToken token)
+    {
+        var task = (Task)DicMapInput.Invoke(null, new object[] { includeJoysticks, token });
+        await task.ConfigureAwait(false);
+        var map = task.GetType().GetProperty("Result").GetValue(task);
+        return map == null ? null : (string)InputMapSerialize.Invoke(map, null);
+    }
+}

@@ -2,6 +2,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
 using vatsys;
+using VSCSExtension.Core.SayAgain;
 
 namespace VSCSExtension;
 
@@ -40,6 +41,15 @@ public sealed class ExtensionSettings
 
     /// <summary>Smaller than the vacs client, so that the VSCS fits beside the radar on smaller screens.</summary>
     public const double DefaultZoom = 0.75;
+
+    /// <summary>
+    /// Say Again's settings, changed on the VSCS's Settings page and in vatSys's Keyboard window. Null until Say Again
+    /// first starts, which brings across the settings of the standalone Say Again plugin, if there are any.
+    /// </summary>
+    public SayAgainSettings? SayAgain { get; set; }
+
+    // Say Again saves from the web server's threads
+    static readonly object SaveLock = new();
 
     static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -85,6 +95,9 @@ public sealed class ExtensionSettings
     /// <summary>Writes the settings to the file.</summary>
     public void Save()
     {
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
+        lock (SaveLock)
+        {
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
+        }
     }
 }
