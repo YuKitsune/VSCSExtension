@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Do not reference vatSys from this project. So you can build and test it on Windows, macOS, and Linux. -->
+    <PropertyGroup>
+        <TargetFrameworks>net472;net10.0</TargetFrameworks>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <LangVersion>latest</LangVersion>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- MediatR 13 and later have a commercial license. 12.5.0 is the last version under Apache-2.0. -->
+        <PackageReference Include="MediatR" Version="[12.5.0]" />
+        <PackageReference Include="Polyfill" Version="11.4.5">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+    </ItemGroup>
+
+</Project>
