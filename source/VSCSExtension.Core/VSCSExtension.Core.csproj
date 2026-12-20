@@ -15,13 +15,6 @@
         </PackageReference>
     </ItemGroup>
 
-    <!--
-        Say Again. NAudio is only compiled against: at run time the extension uses the NAudio.Core that vatSys has
-        already loaded (2.0.0.0, strong named), so that the replay players can sit in vatSys's own mixers. It must not
-        be copied or merged: ExcludeAssets keeps it out of the build output, and PrivateAssets out of the projects that
-        reference this one. Concentus (the Opus codec for the clips
-        kept in memory) is merged into the extension assembly, so it does not depend on the copy vatSys ships.
-    -->
     <ItemGroup>
         <PackageReference Include="NAudio.Core" Version="[2.0.0]" PrivateAssets="all" ExcludeAssets="runtime" />
         <PackageReference Include="Concentus" Version="1.1.7" />
@@ -29,14 +22,15 @@
     </ItemGroup>
 
     <ItemGroup>
-        <!-- The quack, an easter egg of Duck Discord. "Duck Quack - Sound Effect (HD)" by Tabby+Gus. on Freesound, CC0. -->
+        <!-- Easter egg "Duck Quack - Sound Effect (HD)" by Tabby+Gus. on Freesound, CC0. -->
         <EmbeddedResource Include="SayAgain\Alerts\quack.wav" LogicalName="VSCSExtension.SayAgain.quack.wav" />
     </ItemGroup>
 
-    <!-- .NET Framework has no System.Text.Json. ILRepack merges this copy into the extension assembly, so it does not
-         conflict with the older copy that vatSys loads. -->
     <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
+        <!-- .NET Framework has no System.Text.Json. ILRepack merges this copy into the extension assembly, so it does not
+             conflict with the older copy that vatSys loads. -->
         <PackageReference Include="System.Text.Json" Version="10.0.16" />
+        
         <!-- Concentus 1.1.7 targets .NET Standard 1.0, which would bring in the old System.* packages of
              NETStandard.Library 1.6.0 (some with known vulnerabilities). 2.0.3 has none of them. -->
         <PackageReference Include="NETStandard.Library" Version="2.0.3" />

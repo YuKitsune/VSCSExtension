@@ -105,13 +105,13 @@ partial class Build : FalloutBuild
             if (BuildExtension)
             {
                 CompileExtension(vatSysExePath, version);
-                RepackAssembly(ExtensionBuildOutputDirectory, ExtensionAssemblyFileName, vatSysExePath);
+                RepackAssembly(vatSysExePath, ExtensionBuildOutputDirectory, ExtensionAssemblyFileName);
             }
 
             if (BuildPlugin)
             {
                 CompilePlugin(vatSysExePath, version);
-                RepackAssembly(PluginBuildOutputDirectory, PluginAssemblyFileName, vatSysExePath);
+                RepackAssembly(vatSysExePath, PluginBuildOutputDirectory, PluginAssemblyFileName);
             }
         });
 
@@ -209,7 +209,7 @@ partial class Build : FalloutBuild
     }
 
     // Merges all the dependencies into the extension assembly, and deletes the merged files.
-    void RepackAssembly(AbsolutePath outputDirectory, string assemblyFileName, AbsolutePath vatSysExePath)
+    void RepackAssembly(AbsolutePath vatSysExePath, AbsolutePath outputDirectory, string assemblyFileName)
     {
         var mainAssembly = outputDirectory / assemblyFileName;
         var assembliesToMerge = outputDirectory
@@ -235,7 +235,7 @@ partial class Build : FalloutBuild
             .SetParallel(true)
             .SetOutput(mainAssembly.ToString())
             .SetLib(outputDirectory.ToString())  // Tell ILRepack where to find referenced assemblies
-            // vatSys's own assemblies, which Say Again uses but never merges (Audio for VATSIM, NAudio, DirectInput, etc.)
+            // vatSys's own assemblies, used by the "Say Again" feature
             .AddProcessAdditionalArguments($"--lib:\"{vatSysExePath.Parent}\"");
 
         Log.Information("Repacking {Count} assemblies into {MainAssembly}", assembliesToMerge.Length, mainAssembly);
