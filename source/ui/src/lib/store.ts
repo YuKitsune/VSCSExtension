@@ -1,13 +1,17 @@
 import {create} from "zustand";
 import type {Filter} from "./filters.ts";
+import {emitInputLevel} from "./input-level.ts";
 import {transport} from "./transport.ts";
 import type {
+    AudioDevices,
+    AudioVolumes,
     CallRecord,
     CoordinationLine,
     DirectAccessTab,
     LineColours,
     LineKey,
     RadioStation,
+    RemoteAccessInfo,
     SessionInfo,
     StateSnapshot,
 } from "./types.ts";
@@ -40,8 +44,17 @@ type VscsState = {
     zoom: number;
     /** The window, or the browser, is full screen. */
     fullscreen: boolean;
+    /** The vatSys window is kept above other windows. */
+    alwaysOnTop: boolean;
     /** The last error from a command, shown in the info grid until the next command. */
     error: string | undefined;
+    /**
+     * vatSys's volumes, audio devices, and access from other devices, once the settings have asked for them. Every
+     * UI is told when any changes them, so each settings page follows the others.
+     */
+    volumes: AudioVolumes | undefined;
+    audioDevices: AudioDevices | undefined;
+    remoteAccess: RemoteAccessInfo | undefined;
 };
 
 /** The colours of vatSys's own profile, until the extension sends the profile's (or if it has none). */
@@ -67,7 +80,11 @@ export const useVscsStore = create<VscsState>()(() => ({
     lineColours: DEFAULT_LINE_COLOURS,
     zoom: 1,
     fullscreen: false,
+    alwaysOnTop: false,
     error: undefined,
+    volumes: undefined,
+    audioDevices: undefined,
+    remoteAccess: undefined,
 }));
 
 /** The UI is in the vatSys window (?desktop), not a browser. */
@@ -137,6 +154,7 @@ export function connectToExtension() {
                     useVscsStore.setState({
                         fullscreen: await transport.invoke<boolean>("window_get_fullscreen"),
                         zoom: await transport.invoke<number>("window_get_zoom"),
+                        alwaysOnTop: await transport.invoke<boolean>("window_get_always_on_top"),
                     });
                 }
             } catch (e) {
@@ -157,6 +175,21 @@ export function connectToExtension() {
                     break;
                 case "radio:stations":
                     useVscsStore.setState({stations: payload as RadioStation[]});
+                    break;
+                case "window:always_on_top":
+                    useVscsStore.setState({alwaysOnTop: payload as boolean});
+                    break;
+                case "audio:volumes":
+                    useVscsStore.setState({volumes: payload as AudioVolumes});
+                    break;
+                case "audio:devices":
+                    useVscsStore.setState({audioDevices: payload as AudioDevices});
+                    break;
+                case "remote_access":
+                    useVscsStore.setState({remoteAccess: payload as RemoteAccessInfo});
+                    break;
+                case "audio:input_level":
+                    emitInputLevel(payload as number);
                     break;
                 case "calls:history":
                     useVscsStore.setState({calls: payload as CallRecord[]});

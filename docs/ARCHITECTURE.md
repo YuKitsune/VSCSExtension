@@ -32,6 +32,7 @@ call, which rings until it is answered, like a coldline. It has no hotlines.
 │  │   ├─ VatSysCoordinationProvider   Audio.VSCSLines, Call/Answer/HangUp│
 │  │   ├─ VatSysRadioProvider          Audio.VSCSFrequencies, Rx/Tx, PTT  │
 │  │   ├─ VatSysSessionProvider        Network.IsConnected, Callsign      │
+│  │   ├─ VatSysAudioSettings          volumes, audio devices             │
 │  │   ├─ BuiltInVscsWindow            shows/hides MMI.VSCSWindow         │
 │  │   └─ VatSysThread                 runs code on vatSys's UI thread    │
 │  ├─ Hosting/                                                            │
@@ -45,6 +46,7 @@ call, which rings until it is answered, like a coldline. It has no hotlines.
 │  ├─ Coordination/   ICoordinationProvider, CoordinationService          │
 │  ├─ Radio/          IRadioProvider, RadioStation                        │
 │  ├─ Session/        ISessionProvider                                    │
+│  ├─ Audio/          IAudioSettings                                      │
 │  └─ Remote/         RemoteHub: the UI protocol, without the transport   │
 └─────────────────────────────────────────────────────────────────────────┘
         ▲ http://localhost:9610/  (ws://localhost:9610/ws)
@@ -97,6 +99,10 @@ camelCase strings.
 | `remote_access_get` | none. Returns `{enabled, urls}`: whether other devices can open the UI, and its addresses with the access key |
 | `remote_access_enable` | none. Makes a new access key, listens on the network, and returns `{enabled, urls}` |
 | `remote_access_disable` | none. Stops listening on the network (this computer only), deletes the access key, and disconnects other devices' UIs. Returns `{enabled, urls}` |
+| `audio_get_volumes` | none. Returns `{radio, microphone, coordination, tones, alerts}`, each a slider position from 0 to 1 |
+| `audio_set_volume` | `{kind, value}`: kind one of the volumes above, value 0 to 1. Returns the volumes |
+| `audio_get_devices` | none. Returns `{inputs, outputs, input, output}`: the devices (`{id, name}`) and the IDs of those chosen |
+| `audio_set_device` | `{kind: "input" \| "output", id}`. Chooses a device. Returns the devices |
 | `calls_clear` | none. Forgets the call history. The history (`CallHistory`, Core) is worked out from the lines' states as they change: ringing in is an incoming call, ringing out an outgoing one, and either is answered once it connects. A line that connects at once is outgoing if a UI called it in the last 10 seconds. It keeps the last 100 calls while the extension runs |
 
 Events: `session`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`, `calls:history`. Each carries the whole new value.
@@ -107,7 +113,7 @@ The server only accepts WebSockets from its own pages (the Origin check), so tha
 the same computer cannot control the VSCS. A WebSocket from another device must also carry the access key (`?key=`),
 which the QR code's address gives it; the UI keeps the key in local storage.
 
-The QR code button (on this computer only) turns on access from the network: the server then listens on every
+The Remote Control settings tab (on this computer only) turns on access from the network: the server then listens on every
 network, not only on this computer. The server is a small HTTP and WebSocket server on plain sockets (with Microsoft's
 `System.Net.WebSockets.WebSocketProtocol` for the WebSocket), not HttpListener. HttpListener hands the listening to
 Windows' HTTP service, which needs an administrator to reserve the URL, and whose connections the firewall attributes
@@ -121,7 +127,7 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
 | Setting | Default | |
 |---|---|---|
 | `Port` | 9610 | vacs uses 9600 |
-| `AllowRemoteAccess` | false | Serve to other devices on the network. The QR code button turns it on, after setting up Windows. |
+| `AllowRemoteAccess` | false | Serve to other devices on the network. The Remote Control settings tab's checkbox turns it on. |
 | `AccessKey` | none | The secret other devices need, carried by the QR code. Made new each time access from other devices is turned on, and deleted when it is turned off. |
 | `OpenOnStart` | true | Open our VSCS, and hide vatSys's, when vatSys starts |
 
@@ -132,7 +138,13 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
 - **vatSys's UI thread.** vatSys raises its events there, and its lines, frequencies, and windows must only be used
   from there. `VatSysThread` marshals the commands that arrive on the web server's threads.
 - **Internals.** Everything is vatSys's public plugin API, except hiding the VSCS window (`MMI.VSCSWindow`, found by
-  reflection). If a vatSys update changes it, the window is left alone.
+  reflection), sending frequency text, and some audio settings (below). If a vatSys update changes them, the window
+  is left alone, and the others say they are not available.
+- **Audio settings.** The settings' Audio tab (volumes and devices) is vatSys's own, set as vatSys's audio
+  settings window sets them, so vatSys keeps them: the frequencies and microphone (`AFV.OuputVolume`/`InputVolume`,
+  -18 to +18 dB), the calls (`Mumble.Volume`, 0 to 2), the tones and alerts (`Audio`'s sounds engines, 0 to 1.5), and
+  `Audio.SetInputDevice`/`SetOutputDevice`. All but the AFV volumes are internal, so are found by reflection. The
+  speaker and further device pairs, and PTT keys, stay in vatSys's own settings.
 - **Windows menu.** "VSCS Extension" shows or hides our VSCS with its frequency chat (hidden, not closed). "Default
   VSCS" shows or hides vatSys's own, which ours only hides: shown from the menu, it stays shown. Each is ticked while
   showing.

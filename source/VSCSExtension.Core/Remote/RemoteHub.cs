@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Session;
@@ -76,6 +77,12 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Returns whether the vatSys window is full screen. No args.</summary>
         public const string WindowGetFullscreen = "window_get_fullscreen";
 
+        /// <summary>Keeps the vatSys window above other windows, or not. Args: <c>{value}</c>. Returns whether it is.</summary>
+        public const string WindowSetAlwaysOnTop = "window_set_always_on_top";
+
+        /// <summary>Returns whether the vatSys window is kept above other windows. No args.</summary>
+        public const string WindowGetAlwaysOnTop = "window_get_always_on_top";
+
         /// <summary>Returns a <see cref="RemoteAccessInfo"/>. No args.</summary>
         public const string RemoteAccessGet = "remote_access_get";
 
@@ -90,6 +97,36 @@ public sealed class RemoteHub : IDisposable
 
         /// <summary>Forgets the call history.</summary>
         public const string ClearCallHistory = "calls_clear";
+
+        /// <summary>Returns the <see cref="AudioVolumes"/>. No args.</summary>
+        public const string AudioGetVolumes = "audio_get_volumes";
+
+        /// <summary>
+        /// Sets a volume. Args: kind (a <see cref="VolumeKind"/>), value (a slider's position, 0 to 1). Returns the
+        /// <see cref="AudioVolumes"/>.
+        /// </summary>
+        public const string AudioSetVolume = "audio_set_volume";
+
+        /// <summary>Returns the <see cref="AudioDevices"/>. No args.</summary>
+        public const string AudioGetDevices = "audio_get_devices";
+
+        /// <summary>
+        /// Chooses an audio device. Args: kind (input, output or speaker), id (for the speaker, "" for none). Returns the
+        /// <see cref="AudioDevices"/>.
+        /// </summary>
+        public const string AudioSetDevice = "audio_set_device";
+
+        /// <summary>Turns realistic HF on or off. Args: value. Returns the <see cref="AudioDevices"/>.</summary>
+        public const string AudioSetRealisticHf = "audio_set_realistic_hf";
+
+        /// <summary>
+        /// Starts sending this UI the microphone's level (<see cref="Events.InputLevel"/>) until it stops it or goes.
+        /// No args.
+        /// </summary>
+        public const string AudioMeterStart = "audio_meter_start";
+
+        /// <summary>Stops sending this UI the microphone's level. No args.</summary>
+        public const string AudioMeterStop = "audio_meter_stop";
     }
 
     public static class Events
@@ -115,8 +152,23 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Payload: true while the vatSys window is full screen.</summary>
         public const string WindowFullscreen = "window:fullscreen";
 
+        /// <summary>Whether the vatSys window is kept above other windows, when that changes.</summary>
+        public const string WindowAlwaysOnTop = "window:always_on_top";
+
         /// <summary>The call history, newest first.</summary>
         public const string CallHistory = "calls:history";
+
+        /// <summary>The microphone's peak level, 0 to 1 (1 is clipping), to the UIs that started the meter.</summary>
+        public const string InputLevel = "audio:input_level";
+
+        /// <summary>The <see cref="AudioVolumes"/>, after any UI changes one.</summary>
+        public const string Volumes = "audio:volumes";
+
+        /// <summary>The <see cref="AudioDevices"/>, after any UI chooses one, or they change in vatSys.</summary>
+        public const string Devices = "audio:devices";
+
+        /// <summary>The <see cref="RemoteAccessInfo"/>, after access from other devices is turned on or off.</summary>
+        public const string RemoteAccess = "remote_access";
     }
 
     /// <summary>Everything the UI shows. The UI asks for it when it connects, then follows the events.</summary>
@@ -143,6 +195,8 @@ public sealed class RemoteHub : IDisposable
     readonly IDesktopWindow? _window;
     readonly IRemoteAccess? _remoteAccess;
     readonly ILineColourProvider? _lineColours;
+    readonly IAudioSettings? _audio;
+    readonly InputLevelMeter? _meter;
     readonly CallHistory _calls;
 
     // The UIs holding push to talk down. The controller transmits while any does.
@@ -156,7 +210,8 @@ public sealed class RemoteHub : IDisposable
         IDesktopWindow? window = null,
         IRemoteAccess? remoteAccess = null,
         ILineColourProvider? lineColours = null,
-        Func<DateTimeOffset>? now = null)
+        Func<DateTimeOffset>? now = null,
+        IAudioSettings? audio = null)
     {
         _coordination = coordination;
         _radio = radio;
@@ -164,6 +219,12 @@ public sealed class RemoteHub : IDisposable
         _window = window;
         _remoteAccess = remoteAccess;
         _lineColours = lineColours;
+        _audio = audio;
+        if (audio is not null)
+        {
+            _meter = new InputLevelMeter(audio, SendInputLevel);
+            audio.DevicesChanged += OnDevicesChanged;
+        }
         _calls = new CallHistory(now);
         _calls.Update(_coordination.GetLines());
         _calls.Changed += OnCallsChanged;
@@ -176,6 +237,7 @@ public sealed class RemoteHub : IDisposable
         if (_window is not null)
         {
             _window.FullscreenChanged += OnFullscreenChanged;
+            _window.AlwaysOnTopChanged += OnAlwaysOnTopChanged;
         }
     }
 
@@ -183,6 +245,12 @@ public sealed class RemoteHub : IDisposable
     /// Raised with a serialized event message, to be sent to every connected UI. Can be raised on any thread.
     /// </summary>
     public event Action<string>? Broadcast;
+
+    /// <summary>
+    /// Raised with the IDs of some UIs (as given to <see cref="HandleMessage(string, string, CancellationToken)"/>) and
+    /// a serialized event message, to be sent to those UIs only. Can be raised on any thread.
+    /// </summary>
+    public event Action<IReadOnlyCollection<string>, string>? Send;
 
     /// <summary>
     /// Handles one message from a UI. Returns the reply to send to that UI, or null if there is none.
@@ -297,6 +365,12 @@ public sealed class RemoteHub : IDisposable
             case Commands.WindowGetFullscreen:
                 return await GetWindow().IsFullscreen(cancellationToken);
 
+            case Commands.WindowSetAlwaysOnTop:
+                return await GetWindow().SetAlwaysOnTop(GetBool(args, "value"), cancellationToken);
+
+            case Commands.WindowGetAlwaysOnTop:
+                return await GetWindow().IsAlwaysOnTop(cancellationToken);
+
             case Commands.RemoteAccessGet:
                 return GetRemoteAccess().GetInfo();
 
@@ -305,10 +379,40 @@ public sealed class RemoteHub : IDisposable
                 return null;
 
             case Commands.RemoteAccessDisable:
-                return await GetRemoteAccess().Disable(cancellationToken);
+                return EmitAndReturn(Events.RemoteAccess, await GetRemoteAccess().Disable(cancellationToken));
 
             case Commands.RemoteAccessEnable:
-                return await GetRemoteAccess().Enable(cancellationToken);
+                return EmitAndReturn(Events.RemoteAccess, await GetRemoteAccess().Enable(cancellationToken));
+
+            case Commands.AudioGetVolumes:
+                return await GetAudio().GetVolumes(cancellationToken);
+
+            case Commands.AudioSetVolume:
+                return EmitAndReturn(Events.Volumes, await GetAudio().SetVolume(
+                    GetEnum<VolumeKind>(args, "kind"),
+                    GetNumber(args, "value"),
+                    cancellationToken));
+
+            case Commands.AudioGetDevices:
+                return await GetAudio().GetDevices(cancellationToken);
+
+            case Commands.AudioSetDevice:
+                return EmitAndReturn(Events.Devices, await GetAudio().SetDevice(
+                    GetEnum<AudioDeviceKind>(args, "kind"),
+                    GetString(args, "id"),
+                    cancellationToken));
+
+            case Commands.AudioSetRealisticHf:
+                return EmitAndReturn(Events.Devices,
+                    await GetAudio().SetRealisticHf(GetBool(args, "value"), cancellationToken));
+
+            case Commands.AudioMeterStart:
+                (_meter ?? throw new InvalidOperationException("The audio settings are not available")).Start(clientId);
+                return null;
+
+            case Commands.AudioMeterStop:
+                _meter?.Stop(clientId);
+                return null;
 
             default:
                 throw new InvalidOperationException($"Unknown command: {cmd}");
@@ -332,6 +436,9 @@ public sealed class RemoteHub : IDisposable
     IDesktopWindow GetWindow() =>
         _window ?? throw new InvalidOperationException("There is no VSCS window to change");
 
+    IAudioSettings GetAudio() =>
+        _audio ?? throw new InvalidOperationException("The audio settings are not available");
+
     IRemoteAccess GetRemoteAccess() =>
         _remoteAccess ?? throw new InvalidOperationException("Access from other devices is not available");
 
@@ -352,6 +459,19 @@ public sealed class RemoteHub : IDisposable
         && value.ValueKind == JsonValueKind.String
             ? value.GetString()!
             : throw new ArgumentException($"The argument {name} is missing");
+
+    static double GetNumber(JsonElement args, string name) =>
+        args.ValueKind == JsonValueKind.Object
+        && args.TryGetProperty(name, out var value)
+        && value.ValueKind == JsonValueKind.Number
+            ? value.GetDouble()
+            : throw new ArgumentException($"The argument {name} is missing");
+
+    // A camelCase name, as the UI sends enums
+    static T GetEnum<T>(JsonElement args, string name) where T : struct, Enum =>
+        Enum.TryParse<T>(GetString(args, name), ignoreCase: true, out var value) && Enum.IsDefined(typeof(T), value)
+            ? value
+            : throw new ArgumentException($"Unknown {name}: {GetString(args, name)}");
 
     static bool GetBool(JsonElement args, string name) =>
         args.ValueKind == JsonValueKind.Object
@@ -380,6 +500,30 @@ public sealed class RemoteHub : IDisposable
 
     void OnFullscreenChanged(bool fullscreen) => Emit(Events.WindowFullscreen, fullscreen);
 
+    void OnAlwaysOnTopChanged(bool alwaysOnTop) => Emit(Events.WindowAlwaysOnTop, alwaysOnTop);
+
+    void SendInputLevel(IReadOnlyCollection<string> clientIds, double level) =>
+        Send?.Invoke(clientIds, Serialize(new { type = "event", name = Events.InputLevel, payload = level }));
+
+    async void OnDevicesChanged(object? sender, EventArgs e)
+    {
+        try
+        {
+            Emit(Events.Devices, await _audio!.GetDevices(CancellationToken.None));
+        }
+        catch
+        {
+            // The UIs keep the devices they have; they ask again on opening the settings
+        }
+    }
+
+    // Tells every UI of a change one made (each settings page follows the others), and returns it as the reply
+    T EmitAndReturn<T>(string name, T payload) where T : notnull
+    {
+        Emit(name, payload);
+        return payload;
+    }
+
     void Emit(string name, object payload) => Broadcast?.Invoke(Serialize(new { type = "event", name, payload }));
 
     static string Serialize(object value) => JsonSerializer.Serialize(value, JsonOptions);
@@ -388,7 +532,11 @@ public sealed class RemoteHub : IDisposable
     /// The UI <paramref name="clientId"/> has gone: it lets go of push to talk, so a dropped tablet cannot leave the
     /// controller transmitting.
     /// </summary>
-    public Task ClientDisconnected(string clientId) => SetPushToTalk(clientId, false, CancellationToken.None);
+    public Task ClientDisconnected(string clientId)
+    {
+        _meter?.Stop(clientId);
+        return SetPushToTalk(clientId, false, CancellationToken.None);
+    }
 
     async Task SetPushToTalk(string clientId, bool pressed, CancellationToken cancellationToken)
     {
@@ -428,9 +576,15 @@ public sealed class RemoteHub : IDisposable
         _radio.TransmittingChanged -= OnTransmittingChanged;
         _radio.CrossCoupledChanged -= OnCrossCoupledChanged;
         _session.SessionChanged -= OnSessionChanged;
+        _meter?.Dispose();
+        if (_audio is not null)
+        {
+            _audio.DevicesChanged -= OnDevicesChanged;
+        }
         if (_window is not null)
         {
             _window.FullscreenChanged -= OnFullscreenChanged;
+            _window.AlwaysOnTopChanged -= OnAlwaysOnTopChanged;
         }
     }
 }

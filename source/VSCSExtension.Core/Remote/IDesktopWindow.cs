@@ -28,4 +28,13 @@ public interface IDesktopWindow
 
     /// <summary>Raised, with whether the window is now full screen, when that changes. Can be raised on any thread.</summary>
     event Action<bool>? FullscreenChanged;
+
+    /// <summary>Keeps the window above other windows, or not. Returns whether it now is.</summary>
+    Task<bool> SetAlwaysOnTop(bool alwaysOnTop, CancellationToken cancellationToken);
+
+    /// <summary>Whether the window is kept above other windows.</summary>
+    Task<bool> IsAlwaysOnTop(CancellationToken cancellationToken);
+
+    /// <summary>Raised, with whether the window is now kept on top, when that changes. Can be raised on any thread.</summary>
+    event Action<bool>? AlwaysOnTopChanged;
 }

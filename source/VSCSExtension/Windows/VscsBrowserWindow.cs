@@ -42,7 +42,7 @@ sealed class VscsBrowserWindow : BaseForm
 
         // It closes only when the extension stops or vatSys exits
         HasCloseButton = false;
-        HasMinimizeButton = true;
+        SetTitleBarButtons(_settings.AlwaysOnTop);
         MiddleClickClose = false;
         HideOnClose = false;
         Resizeable = true;
@@ -98,6 +98,51 @@ sealed class VscsBrowserWindow : BaseForm
 
     /// <summary>The window fills its screen.</summary>
     public bool IsFullscreen { get; private set; }
+
+    // Kept on top, the window has no Lower or Minimise keys: it stays where the controller can see it
+    void SetTitleBarButtons(bool alwaysOnTop)
+    {
+        TopMost = alwaysOnTop;
+        HasSendBackButton = !alwaysOnTop;
+        HasMinimizeButton = !alwaysOnTop;
+    }
+
+    /// <summary>Raised on the window's thread when the window is kept on top, or no longer.</summary>
+    public event Action<bool>? AlwaysOnTopChanged;
+
+    /// <summary>
+    /// Keeps the window above other windows, or not, and keeps that in the settings. Returns whether it is kept on top.
+    /// Use on the window's thread.
+    /// </summary>
+    public bool SetAlwaysOnTop(bool alwaysOnTop)
+    {
+        if (alwaysOnTop == TopMost)
+        {
+            return TopMost;
+        }
+
+        SetTitleBarButtons(alwaysOnTop);
+        InvalidateNonClient();
+
+        // With no Minimise key, a minimised window would have no way back
+        if (alwaysOnTop && WindowState == FormWindowState.Minimized)
+        {
+            WindowState = FormWindowState.Normal;
+        }
+
+        _settings.AlwaysOnTop = alwaysOnTop;
+        try
+        {
+            _settings.Save();
+        }
+        catch (Exception)
+        {
+            // It still changes. It is only not kept for the next start.
+        }
+
+        AlwaysOnTopChanged?.Invoke(alwaysOnTop);
+        return TopMost;
+    }
 
     /// <summary>Changes the zoom, and keeps it in the settings. Returns the new zoom. Use on the window's thread.</summary>
     public double ChangeZoom(ZoomChange change)

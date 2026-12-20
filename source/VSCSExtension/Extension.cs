@@ -3,6 +3,7 @@ using System.Windows.Forms;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Remote;
@@ -85,6 +86,7 @@ public class Extension : IExtension
             .AddSingleton<IRemoteAccess>(sp => new RemoteAccess(
                 sp.GetRequiredService<ExtensionSettings>(),
                 sp.GetRequiredService<WebServer>))
+            .AddSingleton<IAudioSettings, VatSysAudioSettings>()
             .AddSingleton<RemoteHub>()
             .AddSingleton<WebServer>();
     }

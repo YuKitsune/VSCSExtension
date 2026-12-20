@@ -1,3 +1,4 @@
+using VSCSExtension.Core.Audio;
 using System.Text.Json;
 using Shouldly;
 using VSCSExtension.Core.Coordination;
@@ -206,6 +207,110 @@ public class RemoteHubTests
 
         disabled.GetProperty("data").GetProperty("enabled").GetBoolean().ShouldBeFalse();
         enabled.GetProperty("data").GetProperty("urls")[0].GetString().ShouldBe("http://192.168.1.2:9610/?key=k2");
+    }
+
+    [Fact]
+    public async Task Volumes_AreSetByKind()
+    {
+        var audio = new FakeAudioSettings();
+        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, audio: audio);
+
+        var reply = await Send(hub, """{"type":"invoke","id":"1","cmd":"audio_set_volume","args":{"kind":"tones","value":0.25}}""");
+        var unknown = await Send(hub, """{"type":"invoke","id":"2","cmd":"audio_set_volume","args":{"kind":"loud","value":1}}""");
+
+        audio.Volumes.Tones.ShouldBe(0.25);
+        reply.GetProperty("data").GetProperty("tones").GetDouble().ShouldBe(0.25);
+        reply.GetProperty("data").GetProperty("radio").GetDouble().ShouldBe(0.5);
+        unknown.GetProperty("ok").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task AudioDevices_AreChosenById()
+    {
+        var audio = new FakeAudioSettings();
+        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, audio: audio);
+
+        var reply = await Send(hub, """{"type":"invoke","id":"1","cmd":"audio_set_device","args":{"kind":"output","id":"speakers"}}""");
+
+        audio.Devices.Output.ShouldBe("speakers");
+        var data = reply.GetProperty("data");
+        data.GetProperty("output").GetString().ShouldBe("speakers");
+        data.GetProperty("outputs")[1].GetProperty("name").GetString().ShouldBe("Speakers");
+    }
+
+    [Fact]
+    public async Task InputLevel_GoesOnlyToTheUisMetering_WhileTheyAre()
+    {
+        var audio = new FakeAudioSettings();
+        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, audio: audio);
+        var sent = new System.Collections.Concurrent.ConcurrentQueue<(string[] Clients, string Message)>();
+        hub.Send += (clients, message) => sent.Enqueue((clients.ToArray(), message));
+
+        await hub.HandleMessage("""{"type":"invoke","id":"1","cmd":"audio_meter_start"}""", "tablet", CancellationToken.None);
+        audio.HasLevelListeners.ShouldBeTrue();
+        audio.RaiseLevel(0.4);
+        audio.RaiseLevel(0.95);
+        audio.RaiseLevel(0.2);
+
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (sent.IsEmpty && DateTime.UtcNow < deadline) await Task.Delay(10);
+
+        sent.TryDequeue(out var first).ShouldBeTrue();
+        first.Clients.ShouldBe(["tablet"]);
+        using var json = JsonDocument.Parse(first.Message);
+        json.RootElement.GetProperty("name").GetString().ShouldBe("audio:input_level");
+        json.RootElement.GetProperty("payload").GetDouble().ShouldBe(0.95, 0.0001);
+
+        await hub.ClientDisconnected("tablet");
+        audio.HasLevelListeners.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task AudioChanges_AreToldToEveryUi()
+    {
+        var audio = new FakeAudioSettings();
+        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, audio: audio);
+        var events = new List<JsonElement>();
+        hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement.Clone());
+
+        await Send(hub, """{"type":"invoke","id":"1","cmd":"audio_set_volume","args":{"kind":"radio","value":0.75}}""");
+        audio.ChangeDevices(audio.Devices with { Output = "speakers" });
+        await Task.Yield();
+
+        var volumes = events.Single(e => e.GetProperty("name").GetString() == "audio:volumes");
+        volumes.GetProperty("payload").GetProperty("radio").GetDouble().ShouldBe(0.75);
+        var devices = events.Single(e => e.GetProperty("name").GetString() == "audio:devices");
+        devices.GetProperty("payload").GetProperty("output").GetString().ShouldBe("speakers");
+    }
+
+    [Fact]
+    public async Task Speaker_AndRealisticHf_AreSet()
+    {
+        var audio = new FakeAudioSettings();
+        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, audio: audio);
+
+        var speaker = await Send(hub, """{"type":"invoke","id":"1","cmd":"audio_set_device","args":{"kind":"speaker","id":"speakers"}}""");
+        var hf = await Send(hub, """{"type":"invoke","id":"2","cmd":"audio_set_realistic_hf","args":{"value":true}}""");
+        var none = await Send(hub, """{"type":"invoke","id":"3","cmd":"audio_set_device","args":{"kind":"speaker","id":""}}""");
+
+        speaker.GetProperty("data").GetProperty("speaker").GetString().ShouldBe("speakers");
+        hf.GetProperty("data").GetProperty("realisticHf").GetBoolean().ShouldBeTrue();
+        none.GetProperty("data").GetProperty("speaker").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task AlwaysOnTop_IsSet_AndToldToEveryUi()
+    {
+        var window = new FakeDesktopWindow();
+        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, window);
+        var events = new List<string>();
+        hub.Broadcast += events.Add;
+
+        var reply = await Send(hub, """{"type":"invoke","id":"1","cmd":"window_set_always_on_top","args":{"value":true}}""");
+
+        window.AlwaysOnTop.ShouldBeTrue();
+        reply.GetProperty("data").GetBoolean().ShouldBeTrue();
+        events.ShouldContain(e => e.Contains("\"window:always_on_top\"") && e.Contains("\"payload\":true"));
     }
 
     [Fact]

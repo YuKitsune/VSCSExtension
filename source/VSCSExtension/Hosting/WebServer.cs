@@ -54,6 +54,7 @@ sealed class WebServer : IDisposable
         _logger = logger;
         _ui = new EmbeddedUi(typeof(WebServer).Assembly);
         _hub.Broadcast += OnBroadcast;
+        _hub.Send += OnSend;
     }
 
     /// <summary>The address the UI is served at on this computer.</summary>
@@ -666,9 +667,22 @@ sealed class WebServer : IDisposable
         }
     }
 
+    // Client IDs are the Guids the clients are kept by, as given to the hub
+    void OnSend(IReadOnlyCollection<string> clientIds, string message)
+    {
+        foreach (var clientId in clientIds)
+        {
+            if (Guid.TryParseExact(clientId, "N", out var id) && _clients.TryGetValue(id, out var client))
+            {
+                _ = client.Send(message);
+            }
+        }
+    }
+
     public void Dispose()
     {
         _hub.Broadcast -= OnBroadcast;
+        _hub.Send -= OnSend;
         _stopping.Cancel();
         foreach (var client in _clients.Values)
         {

@@ -1,3 +1,4 @@
+using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Remote;
@@ -162,6 +163,19 @@ sealed class FakeDesktopWindow : IDesktopWindow
 
     public event Action<bool>? FullscreenChanged;
 
+    public bool AlwaysOnTop { get; private set; }
+
+    public event Action<bool>? AlwaysOnTopChanged;
+
+    public Task<bool> SetAlwaysOnTop(bool alwaysOnTop, CancellationToken cancellationToken)
+    {
+        AlwaysOnTop = alwaysOnTop;
+        AlwaysOnTopChanged?.Invoke(alwaysOnTop);
+        return Task.FromResult(AlwaysOnTop);
+    }
+
+    public Task<bool> IsAlwaysOnTop(CancellationToken cancellationToken) => Task.FromResult(AlwaysOnTop);
+
     public void RaiseFullscreenChanged(bool fullscreen)
     {
         Fullscreen = fullscreen;
@@ -196,4 +210,60 @@ sealed class FakeRemoteAccess : IRemoteAccess
 sealed class FakeLineColourProvider(LineColours? colours) : ILineColourProvider
 {
     public LineColours? GetLineColours() => colours;
+}
+
+sealed class FakeAudioSettings : IAudioSettings
+{
+    public AudioVolumes Volumes { get; private set; } = new(0.5, 0.5, 0.5, 0.5, 0.5);
+
+    public AudioDevices Devices { get; private set; } =
+        new([new("mic", "Microphone")], [new("headset", "Headset"), new("speakers", "Speakers")], "mic", "headset");
+
+    public event Action<double>? InputLevel;
+
+    public event EventHandler? DevicesChanged;
+
+    public void ChangeDevices(AudioDevices devices)
+    {
+        Devices = devices;
+        DevicesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public bool HasLevelListeners => InputLevel is not null;
+
+    public void RaiseLevel(double level) => InputLevel?.Invoke(level);
+
+    public Task<AudioVolumes> GetVolumes(CancellationToken cancellationToken) => Task.FromResult(Volumes);
+
+    public Task<AudioVolumes> SetVolume(VolumeKind kind, double position, CancellationToken cancellationToken)
+    {
+        Volumes = kind switch
+        {
+            VolumeKind.Radio => Volumes with { Radio = position },
+            VolumeKind.Microphone => Volumes with { Microphone = position },
+            VolumeKind.Coordination => Volumes with { Coordination = position },
+            VolumeKind.Tones => Volumes with { Tones = position },
+            _ => Volumes with { Alerts = position },
+        };
+        return Task.FromResult(Volumes);
+    }
+
+    public Task<AudioDevices> GetDevices(CancellationToken cancellationToken) => Task.FromResult(Devices);
+
+    public Task<AudioDevices> SetDevice(AudioDeviceKind kind, string id, CancellationToken cancellationToken)
+    {
+        Devices = kind switch
+        {
+            AudioDeviceKind.Input => Devices with { Input = id },
+            AudioDeviceKind.Output => Devices with { Output = id },
+            _ => Devices with { Speaker = id == "" ? null : id },
+        };
+        return Task.FromResult(Devices);
+    }
+
+    public Task<AudioDevices> SetRealisticHf(bool value, CancellationToken cancellationToken)
+    {
+        Devices = Devices with { RealisticHf = value };
+        return Task.FromResult(Devices);
+    }
 }

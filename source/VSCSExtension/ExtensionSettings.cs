@@ -35,6 +35,9 @@ public sealed class ExtensionSettings
     /// </summary>
     public double Zoom { get; set; } = DefaultZoom;
 
+    /// <summary>Keep the VSCS window above other windows (the settings' Always on Top key).</summary>
+    public bool AlwaysOnTop { get; set; }
+
     /// <summary>Smaller than the vacs client, so that the VSCS fits beside the radar on smaller screens.</summary>
     public const double DefaultZoom = 0.75;
 

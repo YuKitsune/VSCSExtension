@@ -20,17 +20,31 @@ sealed class VscsWindowController : IDesktopWindow
             if (_window is not null)
             {
                 _window.FullscreenChanged -= OnFullscreenChanged;
+                _window.AlwaysOnTopChanged -= OnAlwaysOnTopChanged;
             }
 
             _window = value;
             if (_window is not null)
             {
                 _window.FullscreenChanged += OnFullscreenChanged;
+                _window.AlwaysOnTopChanged += OnAlwaysOnTopChanged;
             }
         }
     }
 
     public event Action<bool>? FullscreenChanged;
+
+    public event Action<bool>? AlwaysOnTopChanged;
+
+    public Task<bool> SetAlwaysOnTop(bool alwaysOnTop, CancellationToken cancellationToken)
+    {
+        return VatSysThread.Run(() => GetWindow().SetAlwaysOnTop(alwaysOnTop));
+    }
+
+    public Task<bool> IsAlwaysOnTop(CancellationToken cancellationToken)
+    {
+        return VatSysThread.Run(() => _window is { IsDisposed: false, TopMost: true });
+    }
 
     public Task<double> ChangeZoom(ZoomChange change, CancellationToken cancellationToken)
     {
@@ -57,6 +71,11 @@ sealed class VscsWindowController : IDesktopWindow
         return _window is { IsDisposed: false } window
             ? window
             : throw new InvalidOperationException("The VSCS window is not open");
+    }
+
+    void OnAlwaysOnTopChanged(bool alwaysOnTop)
+    {
+        AlwaysOnTopChanged?.Invoke(alwaysOnTop);
     }
 
     void OnFullscreenChanged(bool fullscreen)

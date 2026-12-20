@@ -84,9 +84,18 @@ export type Command =
     | "window_get_zoom"
     | "window_set_fullscreen"
     | "window_get_fullscreen"
+    | "window_set_always_on_top"
+    | "window_get_always_on_top"
     | "remote_access_get"
     | "remote_access_enable"
     | "remote_access_disable"
+    | "audio_get_volumes"
+    | "audio_set_volume"
+    | "audio_get_devices"
+    | "audio_set_device"
+    | "audio_set_realistic_hf"
+    | "audio_meter_start"
+    | "audio_meter_stop"
     | "calls_clear";
 
 export type EventPayloads = {
@@ -97,7 +106,12 @@ export type EventPayloads = {
     "radio:transmitting": boolean;
     "radio:cross_coupled": boolean;
     "window:fullscreen": boolean;
+    "window:always_on_top": boolean;
     "calls:history": CallRecord[];
+    "audio:input_level": number;
+    "audio:volumes": AudioVolumes;
+    "audio:devices": AudioDevices;
+    remote_access: RemoteAccessInfo;
 };
 
 export type EventName = keyof EventPayloads;
@@ -108,6 +122,32 @@ export const sameLine = (a: LineKey, b: LineKey) => a.provider === b.provider &&
 export type RemoteAccessInfo = {
     enabled: boolean;
     urls: string[];
+};
+
+/** Every volume, as a slider's position from 0 (the bottom) to 1 (the top). */
+export type AudioVolumes = {
+    radio: number;
+    microphone: number;
+    coordination: number;
+    tones: number;
+    alerts: number;
+};
+
+export type VolumeKind = keyof AudioVolumes;
+
+export type AudioDeviceInfo = {id: string; name: string};
+
+/** The devices to choose from, and the IDs of those chosen. */
+export type AudioDevices = {
+    inputs: AudioDeviceInfo[];
+    outputs: AudioDeviceInfo[];
+    input?: string | null;
+    output?: string | null;
+    /** The output that is also a speaker (vatSys's additional device), if any. */
+    speaker?: string | null;
+    realisticHf: boolean;
+    /** Connected to the voice server: the speaker cannot be added or removed, nor realistic HF changed. */
+    locked: boolean;
 };
 
 /** The line keys' colours (#rrggbb), from the vatSys profile's Colours.xml. */
