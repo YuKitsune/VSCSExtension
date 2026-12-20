@@ -27,6 +27,8 @@ type VscsState = {
     activeTab: string | undefined;
     stations: RadioStation[];
     transmitting: boolean;
+    /** Cross-coupling (CPL): the frequencies with TX on are joined. */
+    crossCoupled: boolean;
     page: Page;
     /** The open menu, if any, over the page. */
     menu: Menu | undefined;
@@ -56,6 +58,7 @@ export const useVscsStore = create<VscsState>()(() => ({
     activeTab: undefined,
     stations: [],
     transmitting: false,
+    crossCoupled: true,
     page: "split",
     menu: undefined,
     lineColours: DEFAULT_LINE_COLOURS,
@@ -92,6 +95,8 @@ export const hangUpAll = () => run(() => transport.invoke("coordination_hangup_a
 
 export const setReceive = (station: RadioStation, value: boolean) =>
     run(() => transport.invoke("radio_set_rx", {id: station.id, value}));
+export const setCrossCoupled = (value: boolean) => run(() => transport.invoke("radio_set_cross_coupled", {value}));
+
 export const setTransmit = (station: RadioStation, value: boolean) =>
     run(() => transport.invoke("radio_set_tx", {id: station.id, value}));
 export const removeStation = (station: RadioStation) =>
@@ -150,6 +155,9 @@ export function connectToExtension() {
                     break;
                 case "radio:stations":
                     useVscsStore.setState({stations: payload as RadioStation[]});
+                    break;
+                case "radio:cross_coupled":
+                    useVscsStore.setState({crossCoupled: payload as boolean});
                     break;
                 case "radio:transmitting":
                     useVscsStore.setState({transmitting: payload as boolean});

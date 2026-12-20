@@ -77,7 +77,7 @@ camelCase strings.
 
 | Command | Args |
 |---|---|
-| `state_get` | none. Returns the session, lines, direct access tabs (`tabs`), stations, whether transmitting, and the line keys' colours from the vatSys profile (`lineColours`, null before the profile loads). |
+| `state_get` | none. Returns the session, lines, direct access tabs (`tabs`), stations, whether transmitting and cross-coupled, and the line keys' colours from the vatSys profile (`lineColours`, null before the profile loads). |
 | `coordination_call`, `coordination_answer`, `coordination_hangup` | `{provider, id}` |
 | `coordination_hangup_all` | none (the END key) |
 | `radio_set_rx`, `radio_set_tx` | `{id, value}`. TX on turns RX on; RX off turns TX off |
@@ -85,6 +85,7 @@ camelCase strings.
 | `radio_add` | `{name, group}`. Adds a station's frequencies (`Audio.LoadFrequency`, as vatSys's own add page); they arrive as a `radio:stations` event. Needs a VATSIM connection |
 | `radio_remove` | `{id}`. Removes a frequency (`Audio.RemoveFrequency`, as vatSys's own remove page) |
 | `radio_ptt` | `{value}`. Presses or releases push to talk for this UI. The extension transmits while any UI holds it, and a UI that disconnects lets go. vatSys has no public API for this, so it sets the private `Audio.Transmitting`, as vatSys's own PTT keys do; it never releases a transmission from the PTT key |
+| `radio_set_cross_coupled` | `{value}`. Turns cross-coupling (CPL) on or off: vatSys's `Audio.GroupFrequencies`, which makes vatSys cross-couple the frequencies with TX on in Audio for Voice. The extension turns it on when it starts |
 | `window_zoom` | `{change}`: `increase`, `decrease` or `reset`. Zooms the vatSys window; returns the new zoom |
 | `window_get_zoom` | none. Returns the vatSys window's zoom (the settings page shows it) |
 | `window_set_fullscreen` | `{value}`. Returns whether the vatSys window is full screen |
@@ -92,7 +93,7 @@ camelCase strings.
 | `remote_access_get` | none. Returns `{enabled, urls}`: whether other devices can open the UI, and its addresses with the access key |
 | `remote_access_enable` | none. Listens on the network, and returns `{enabled, urls}` |
 
-Events: `session`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `window:fullscreen`. Each carries the whole new value.
+Events: `session`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`. Each carries the whole new value.
 
 The `window_*` commands and event are for the UI in the vatSys window, which opens the page with `?desktop`. A UI in a browser zooms itself and uses the browser's full screen.
 

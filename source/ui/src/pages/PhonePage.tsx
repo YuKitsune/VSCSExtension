@@ -1,4 +1,5 @@
 import {clsx} from "clsx";
+import {type RefObject, useEffect, useRef, useState} from "react";
 import {useBlink} from "../lib/blink.ts";
 import {lineColors} from "../lib/call-state-colors.ts";
 import {pressLine, useVscsStore} from "../lib/store.ts";
@@ -6,15 +7,14 @@ import {type CoordinationLine, type DirectAccessTab, type LineType, sameLine} fr
 import Button from "../components/Button.tsx";
 import ButtonLabel from "../components/ButtonLabel.tsx";
 
-/** The width of a direct access key: narrower beside the frequencies, as in the vacs client's split view. */
-export const keyWidth = (split: boolean) => (split ? "5.5rem" : "6.25rem");
+/** The gap between keys, and around them (in rem): narrower beside the frequencies, as in the vacs client's split view. */
+const keyGap = (split: boolean) => (split ? 0.375 : 0.5);
 
-/** The gap between keys, and around them. */
-export const keyGap = (split: boolean) => (split ? "0.375rem" : "0.5rem");
+/** The space above and below the keys, in rem. */
+const PADDING_Y_REM = 0.75;
 
-/** The width the keys of a tab take, with their gaps, so the split page can make room for them. */
-export const tabWidth = (columns: number, split: boolean) =>
-    `calc(${keyWidth(split)} * ${columns} + ${keyGap(split)} * ${columns + 1})`;
+/** The size of a key until the page has been measured, in rem. */
+const FALLBACK_KEY_REM = 5.5;
 
 /** The chosen tab: the active one, or else the first. */
 export function useActiveTab(): DirectAccessTab | undefined {
@@ -23,12 +23,15 @@ export function useActiveTab(): DirectAccessTab | undefined {
 
 /**
  * The direct access keys of the chosen tab, as on a VACS direct access page, each at its cell of the tab's grid. Cells
- * without a key are left empty.
+ * without a key are left empty. The keys are square: the rows share the page's height, and each key is as wide as it
+ * is high.
  */
 function PhonePage({split = false}: {split?: boolean}) {
     const tab = useActiveTab();
     const lines = useVscsStore(state => state.lines);
     const linked = useVscsStore(state => state.linked);
+    const ref = useRef<HTMLDivElement>(null);
+    const height = useHeight(ref);
 
     if (tab === undefined) {
         return (
@@ -38,17 +41,20 @@ function PhonePage({split = false}: {split?: boolean}) {
         );
     }
 
-    const gap = keyGap(split);
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const gap = keyGap(split) * rem;
+    const fitted = (height - 2 * PADDING_Y_REM * rem - gap * (tab.rows - 1)) / tab.rows;
+    const size = height > 0 ? Math.max(Math.floor(fitted), 24) : FALLBACK_KEY_REM * rem;
 
     return (
-        <div className="w-full h-full overflow-auto scrollbar-none">
+        <div ref={ref} className="w-full h-full overflow-auto scrollbar-none">
             <div
-                className="w-min h-full grid"
+                className="w-min grid"
                 style={{
-                    gridTemplateRows: `repeat(${tab.rows}, minmax(0, 1fr))`,
-                    gridTemplateColumns: `repeat(${tab.columns}, ${keyWidth(split)})`,
-                    gap,
-                    padding: `0.75rem ${gap}`,
+                    gridTemplateRows: `repeat(${tab.rows}, ${size}px)`,
+                    gridTemplateColumns: `repeat(${tab.columns}, ${size}px)`,
+                    gap: `${gap}px`,
+                    padding: `${PADDING_Y_REM}rem ${gap}px`,
                 }}
             >
                 {tab.keys.map(key => {
@@ -68,6 +74,23 @@ function PhonePage({split = false}: {split?: boolean}) {
             </div>
         </div>
     );
+}
+
+// The element's height, following it as the window or the zoom changes. 0 until it has been measured. The element
+// only exists once there is a tab, so this looks again after each render.
+function useHeight(ref: RefObject<HTMLElement | null>) {
+    const [height, setHeight] = useState(0);
+
+    useEffect(() => {
+        const element = ref.current;
+        if (element === null) return;
+
+        const observer = new ResizeObserver(entries => setHeight(entries[0].contentRect.height));
+        observer.observe(element);
+        return () => observer.disconnect();
+    });
+
+    return height;
 }
 
 // Hotlines and coldlines show which they are by their colour, so only monitor lines are labelled

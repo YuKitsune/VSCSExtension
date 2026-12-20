@@ -56,6 +56,7 @@ export type StateSnapshot = {
     tabs: DirectAccessTab[];
     stations: RadioStation[];
     transmitting: boolean;
+    crossCoupled: boolean;
 };
 
 export type Command =
@@ -70,6 +71,7 @@ export type Command =
     | "radio_add"
     | "radio_remove"
     | "radio_ptt"
+    | "radio_set_cross_coupled"
     | "window_zoom"
     | "window_get_zoom"
     | "window_set_fullscreen"
@@ -83,6 +85,7 @@ export type EventPayloads = {
     "coordination:tabs": DirectAccessTab[];
     "radio:stations": RadioStation[];
     "radio:transmitting": boolean;
+    "radio:cross_coupled": boolean;
     "window:fullscreen": boolean;
 };
 

@@ -45,6 +45,18 @@ public interface IRadioProvider
     /// <summary>Raised when <see cref="Transmitting"/> changes.</summary>
     event EventHandler? TransmittingChanged;
 
+    /// <summary>
+    /// Cross-coupling (CPL): the frequencies the controller transmits on are joined, so what is said on one goes out on
+    /// all of them, pilots included.
+    /// </summary>
+    bool CrossCoupled { get; }
+
+    /// <summary>Raised when <see cref="CrossCoupled"/> changes.</summary>
+    event EventHandler? CrossCoupledChanged;
+
+    /// <summary>Turns cross-coupling on or off.</summary>
+    Task SetCrossCoupled(bool crossCoupled, CancellationToken cancellationToken);
+
     /// <summary>Turns receiving on or off. Turning it off also turns transmitting off.</summary>
     Task SetReceive(string stationId, bool receive, CancellationToken cancellationToken);
 

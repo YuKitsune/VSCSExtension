@@ -11,7 +11,7 @@ import FunctionKeys from "./components/FunctionKeys.tsx";
 import InfoGrid from "./components/InfoGrid.tsx";
 import {useBlink} from "./lib/blink.ts";
 import {getCallStateColors} from "./lib/call-state-colors.ts";
-import {connectToExtension, goToPage, hangUpAll, useVscsStore} from "./lib/store.ts";
+import {connectToExtension, goToPage, hangUpAll, setCrossCoupled, useVscsStore} from "./lib/store.ts";
 import {useWakeLock} from "./lib/wake-lock.ts";
 import {useBrowserZoom} from "./lib/zoom.ts";
 import PhonePage from "./pages/PhonePage.tsx";
@@ -65,9 +65,7 @@ function App() {
                 <div className="h-20 w-full p-2 pl-4 flex flex-row justify-between">
                     <div className="h-full flex flex-row gap-3">
                         <RadioButton />
-                        <Button color="cyan" className="text-lg text-gray-500" disabled>
-                            CPL
-                        </Button>
+                        <CplButton />
                         <PhoneButton />
                         <PttButton />
                     </div>
@@ -129,6 +127,26 @@ function PhoneButton() {
             onClick={() => goToPage("phone")}
         >
             Phone
+        </Button>
+    );
+}
+
+
+// Cross-coupling: the frequencies with TX on are joined, so what is said on one goes out on all of them. On by default.
+// Blue while on, as the vacs client shows a key that is turned on.
+function CplButton() {
+    const crossCoupled = useVscsStore(state => state.crossCoupled);
+    const linked = useVscsStore(state => state.linked);
+
+    return (
+        <Button
+            color={crossCoupled ? "blue" : "cyan"}
+            className={clsx("text-lg", !linked && "text-gray-500")}
+            disabled={!linked}
+            title={crossCoupled ? "Cross-coupling is on: press to turn it off" : "Cross-coupling is off: press to turn it on"}
+            onClick={() => void setCrossCoupled(!crossCoupled)}
+        >
+            CPL
         </Button>
     );
 }

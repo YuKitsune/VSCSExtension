@@ -7,6 +7,9 @@ import RemoveFrequencyDialog from "../components/RemoveFrequencyDialog.tsx";
 import {setReceive, setTransmit, useVscsStore} from "../lib/store.ts";
 import type {RadioStation} from "../lib/types.ts";
 
+/** With this many frequencies, the Add tile goes: the split page has room for two columns of them. */
+export const MAX_FREQUENCIES = 8;
+
 /**
  * The VSCS frequencies as VACS frequency objects, down each column from the top and then into the next. Narrower
  * beside the direct access keys (split), as in the vacs client.
@@ -35,7 +38,9 @@ function RadioPage({split = false}: {split?: boolean}) {
                         onSelect={() => setRemoving(station)}
                     />
                 ))}
-                <AddFrequencyTile split={split} onClick={() => setAdding(true)} />
+                {stations.length < MAX_FREQUENCIES && (
+                    <AddFrequencyTile split={split} onClick={() => setAdding(true)} />
+                )}
             </div>
             {stations.length === 0 && (
                 <div className="absolute inset-0 pointer-events-none p-1 flex flex-col justify-center items-center text-slate-600 text-center">

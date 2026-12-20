@@ -58,6 +58,39 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
         
         Refresh();
         OnTransmittingChanged(null, EventArgs.Empty);
+
+        // Cross-coupling is on by default, whatever vatSys started with
+        try
+        {
+            ApplyCrossCoupled(true);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Cannot turn on cross-coupling");
+        }
+    }
+
+    // vatSys's cross-coupling is Audio.GroupFrequencies (the Group key of its VSCS setup page): while it is on, vatSys
+    // tells Audio for Voice to cross-couple the transceivers of the frequencies with TX on. vatSys raises no event when
+    // it changes, so this keeps its own copy, read from any thread.
+    public bool CrossCoupled => Volatile.Read(ref _crossCoupled);
+
+    bool _crossCoupled;
+
+    public event EventHandler? CrossCoupledChanged;
+
+    public Task SetCrossCoupled(bool crossCoupled, CancellationToken cancellationToken)
+    {
+        return VatSysThread.Run(() => ApplyCrossCoupled(crossCoupled));
+    }
+
+    // Call on vatSys's UI thread. Setting it makes vatSys send the cross-couple group to Audio for Voice.
+    void ApplyCrossCoupled(bool crossCoupled)
+    {
+        Audio.GroupFrequencies = crossCoupled;
+        Volatile.Write(ref _crossCoupled, Audio.GroupFrequencies);
+        logger.LogInformation("Cross-coupling is {State}", _crossCoupled ? "on" : "off");
+        CrossCoupledChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public IReadOnlyList<RadioStation> GetStations()
