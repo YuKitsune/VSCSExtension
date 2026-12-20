@@ -1,0 +1,8 @@
+{
+    "name": "VSCS",
+    "short_name": "VSCS",
+    "display": "standalone",
+    "orientation": "landscape",
+    "background_color": "#6b7280",
+    "theme_color": "#d1d5db"
+}

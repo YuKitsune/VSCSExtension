@@ -27,6 +27,9 @@ partial class Build
             .SetOutputDirectory(ExtensionBuildOutputDirectory)
             .SetProperty("VatSysExePath", vatSysExePath)
 
+            // Embeds the web UI that BuildFrontend built
+            .SetProperty("UiDirectory", FrontendBuildOutputDirectory)
+
             // Do not set the assembly version. The SDK makes it from the version. If the build or the project sets it,
             // the XAML compiler adds it to the pack URIs of the views, and WPF can read the XAML of another build that
             // has the same assembly version (for example, two debug builds). The file version cannot have a pre-release

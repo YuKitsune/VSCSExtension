@@ -1,0 +1,164 @@
+using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Radio;
+using VSCSExtension.Core.Remote;
+using VSCSExtension.Core.Session;
+
+namespace VSCSExtension.Tests;
+
+sealed class FakeCoordinationProvider(string id) : ICoordinationProvider
+{
+    public string Id { get; } = id;
+
+    public List<CoordinationLine> Lines { get; } = [];
+
+    public List<string> Calls { get; } = [];
+
+    public bool Fail { get; set; }
+
+    public IReadOnlyList<CoordinationLine> GetLines() =>
+        Fail ? throw new InvalidOperationException("Provider failed") : Lines.ToList();
+
+    public event EventHandler? LinesChanged;
+
+    public CoordinationLine AddLine(string lineId, LineState state = LineState.Idle, LineType type = LineType.Coldline)
+    {
+        var line = new CoordinationLine(new LineKey(Id, lineId), [lineId], lineId, type, state, true);
+        Lines.Add(line);
+        return line;
+    }
+
+    public void RaiseLinesChanged() => LinesChanged?.Invoke(this, EventArgs.Empty);
+
+    public Task Call(string lineId, CancellationToken cancellationToken)
+    {
+        Calls.Add($"call {lineId}");
+        return Task.CompletedTask;
+    }
+
+    public Task Answer(string lineId, CancellationToken cancellationToken)
+    {
+        Calls.Add($"answer {lineId}");
+        return Task.CompletedTask;
+    }
+
+    public Task HangUp(string lineId, CancellationToken cancellationToken)
+    {
+        Calls.Add($"hangup {lineId}");
+        return Task.CompletedTask;
+    }
+}
+
+sealed class FakeRadioProvider : IRadioProvider
+{
+    public List<RadioStation> Stations { get; } = [];
+
+    public IReadOnlyList<RadioStation> GetStations() => Stations.ToList();
+
+    public bool Transmitting { get; set; }
+
+    public event EventHandler? StationsChanged;
+
+    public event EventHandler? TransmittingChanged;
+
+    public void RaiseStationsChanged() => StationsChanged?.Invoke(this, EventArgs.Empty);
+
+    public void RaiseTransmittingChanged() => TransmittingChanged?.Invoke(this, EventArgs.Empty);
+
+    public Task SetReceive(string stationId, bool receive, CancellationToken cancellationToken)
+    {
+        Replace(stationId, s => s with { Receive = receive });
+        return Task.CompletedTask;
+    }
+
+    public Task SetTransmit(string stationId, bool transmit, CancellationToken cancellationToken)
+    {
+        Replace(stationId, s => s with { Transmit = transmit });
+        return Task.CompletedTask;
+    }
+
+    void Replace(string stationId, Func<RadioStation, RadioStation> change)
+    {
+        var index = Stations.FindIndex(s => s.Id == stationId);
+        if (index < 0) throw new KeyNotFoundException(stationId);
+        Stations[index] = change(Stations[index]);
+    }
+}
+
+sealed class FakeSessionProvider : ISessionProvider
+{
+    public SessionInfo Session { get; set; } = new(true, "ML-BIK_CTR");
+
+    public SessionInfo GetSession() => Session;
+
+    public event EventHandler? SessionChanged;
+
+    public void RaiseSessionChanged() => SessionChanged?.Invoke(this, EventArgs.Empty);
+}
+
+sealed class FakeDesktopWindow : IDesktopWindow
+{
+    public double Zoom { get; private set; } = 1;
+    public bool Fullscreen { get; private set; }
+
+    public Task<double> ChangeZoom(ZoomChange change, CancellationToken cancellationToken)
+    {
+        Zoom = change switch
+        {
+            ZoomChange.Increase => Zoom + 0.05,
+            ZoomChange.Decrease => Zoom - 0.05,
+            _ => 1,
+        };
+        return Task.FromResult(Zoom);
+    }
+
+    public Task<bool> SetFullscreen(bool fullscreen, CancellationToken cancellationToken)
+    {
+        Fullscreen = fullscreen;
+        return Task.FromResult(Fullscreen);
+    }
+
+    public int Drags { get; private set; }
+
+    public Task BeginDrag(CancellationToken cancellationToken)
+    {
+        Drags++;
+        return Task.CompletedTask;
+    }
+
+    public List<WindowEdge> Resizes { get; } = [];
+
+    public Task BeginResize(WindowEdge edge, CancellationToken cancellationToken)
+    {
+        Resizes.Add(edge);
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> IsFullscreen(CancellationToken cancellationToken) => Task.FromResult(Fullscreen);
+
+    public event Action<bool>? FullscreenChanged;
+
+    public void RaiseFullscreenChanged(bool fullscreen)
+    {
+        Fullscreen = fullscreen;
+        FullscreenChanged?.Invoke(fullscreen);
+    }
+}
+
+sealed class FakeRemoteAccess : IRemoteAccess
+{
+    public bool Enabled { get; private set; }
+
+    public RemoteAccessInfo GetInfo() =>
+        new(Enabled, Enabled ? ["http://192.168.1.2:9610/?key=k"] : []);
+
+    public Task<RemoteAccessInfo> Enable(CancellationToken cancellationToken)
+    {
+        Enabled = true;
+        return Task.FromResult(GetInfo());
+    }
+}
+
+sealed class FakeLineColourProvider(LineColours? colours) : ILineColourProvider
+{
+    public LineColours? GetLineColours() => colours;
+}

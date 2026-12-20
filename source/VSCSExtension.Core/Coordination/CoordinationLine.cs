@@ -1,0 +1,78 @@
+namespace VSCSExtension.Core.Coordination;
+
+/// <summary>
+/// How a line behaves when it is called.
+/// </summary>
+public enum LineType
+{
+    /// <summary>
+    /// The voice path opens as soon as the caller activates the line. The reciever need not answer.
+    /// </summary>
+    Hotline,
+
+    /// <summary>
+    /// The line rings until the called controller answers it.
+    /// </summary>
+    Coldline,
+
+    /// <summary>
+    /// This controller can listen to the other end.
+    /// </summary>
+    MonitorIn,
+
+    /// <summary>
+    /// The other end can listen to this controller.
+    /// </summary>
+    MonitorOut
+}
+
+/// <summary>
+/// The state of a line, from this controller's point of view.
+/// </summary>
+public enum LineState
+{
+    /// <summary>
+    /// No call on the line.
+    /// </summary>
+    Idle,
+
+    /// <summary>
+    /// The other end is calling this controller, and the call has not been answered.
+    /// </summary>
+    Incoming,
+
+    /// <summary>
+    /// This controller is calling the other end, and the call has not been answered.
+    /// </summary>
+    Outgoing,
+
+    /// <summary>
+    /// The voice path is open.
+    /// </summary>
+    Connected
+}
+
+/// <summary>
+/// The address of a line: the provider that owns it, and the provider's own ID for it.
+/// </summary>
+public readonly record struct LineKey(string Provider, string Id)
+{
+    public override string ToString() => $"{Provider}/{Id}";
+}
+
+/// <summary>
+/// A coordination line, as one <see cref="ICoordinationProvider"/> reports it.
+/// </summary>
+/// <param name="Key">The address of the line. Unique among all the providers' lines.</param>
+/// <param name="Label">The text on the line's key, one entry for each row.</param>
+/// <param name="Callsign">The callsign at the other end, if one is known (for example, if the controller is online).</param>
+/// <param name="Type">How the line behaves when it is called.</param>
+/// <param name="State">The state of the line.</param>
+/// <param name="Available">False when the line cannot be called now, for example because nobody is at the other end.</param>
+public sealed record CoordinationLine(
+    LineKey Key,
+    IReadOnlyList<string> Label,
+    string? Callsign,
+    LineType Type,
+    LineState State,
+    bool Available);

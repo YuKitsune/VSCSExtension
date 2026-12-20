@@ -47,6 +47,7 @@
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
+        <PackageReference Include="System.Net.WebSockets.WebSocketProtocol" Version="5.1.3" />
         <PackageReference Include="VatSysExtensions.Core" Version="0.6.0" />
         <PackageReference Include="VatSysExtensions.Hosting" Version="0.6.0" />
         <PackageReference Include="VatSysExtensions.Messaging" Version="0.6.0" />
@@ -71,6 +72,33 @@
         <Reference Include="System.Windows.Forms" />
         <Reference Include="WindowsBase" />
         <Reference Include="WindowsFormsIntegration" />
+    </ItemGroup>
+
+    <!-- The Chromium browser that vatSys ships. The VSCS window shows the web UI in it. -->
+    <PropertyGroup>
+        <VatSysBinDirectory>$([System.IO.Path]::GetDirectoryName('$(VatSysExePath)'))</VatSysBinDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+        <Reference Include="CefSharp">
+            <HintPath>$(VatSysBinDirectory)\CefSharp.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="CefSharp.Core">
+            <HintPath>$(VatSysBinDirectory)\CefSharp.Core.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="CefSharp.WinForms">
+            <HintPath>$(VatSysBinDirectory)\CefSharp.WinForms.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+    </ItemGroup>
+
+    <!--
+        The web UI. The Fallout build (the BuildFrontend target) builds it, and passes its directory in UiDirectory.
+        Other builds have no UI, and the web server shows a page that says so.
+    -->
+    <ItemGroup Condition="'$(UiDirectory)' != ''">
+        <EmbeddedResource Include="$(UiDirectory)\**\*" LogicalName="ui/%(RecursiveDir)%(Filename)%(Extension)" />
     </ItemGroup>
 
 </Project>

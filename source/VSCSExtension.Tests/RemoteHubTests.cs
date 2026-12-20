@@ -1,0 +1,207 @@
+using System.Text.Json;
+using Shouldly;
+using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Radio;
+using VSCSExtension.Core.Remote;
+
+namespace VSCSExtension.Tests;
+
+public class RemoteHubTests
+{
+    readonly FakeCoordinationProvider _vatSys = new("vatsys");
+    readonly FakeRadioProvider _radio = new();
+    readonly FakeSessionProvider _session = new();
+
+    RemoteHub CreateHub() => new(new CoordinationService([_vatSys]), _radio, _session);
+
+    static async Task<JsonElement> Send(RemoteHub hub, string message)
+    {
+        var reply = await hub.HandleMessage(message, CancellationToken.None);
+        reply.ShouldNotBeNull();
+        return JsonDocument.Parse(reply).RootElement;
+    }
+
+    [Fact]
+    public async Task Ping_IsAnsweredWithPong()
+    {
+        using var hub = CreateHub();
+
+        var reply = await Send(hub, """{"type":"ping"}""");
+
+        reply.GetProperty("type").GetString().ShouldBe("pong");
+    }
+
+    [Fact]
+    public async Task GetState_ReturnsTheSessionLinesAndStations()
+    {
+        _vatSys.AddLine("BN-ISA_CTR", LineState.Incoming, LineType.Hotline);
+        _radio.Stations.Add(new RadioStation("1", "ML-BIK_CTR", 132_200_000, true, true, false, []));
+        _radio.Transmitting = true;
+        using var hub = CreateHub();
+
+        var reply = await Send(hub, """{"type":"invoke","id":"7","cmd":"state_get"}""");
+
+        reply.GetProperty("id").GetString().ShouldBe("7");
+        reply.GetProperty("ok").GetBoolean().ShouldBeTrue();
+        var data = reply.GetProperty("data");
+        data.GetProperty("session").GetProperty("callsign").GetString().ShouldBe("ML-BIK_CTR");
+        var line = data.GetProperty("lines")[0];
+        line.GetProperty("key").GetProperty("provider").GetString().ShouldBe("vatsys");
+        line.GetProperty("key").GetProperty("id").GetString().ShouldBe("BN-ISA_CTR");
+        line.GetProperty("type").GetString().ShouldBe("hotline");
+        line.GetProperty("state").GetString().ShouldBe("incoming");
+        data.GetProperty("stations")[0].GetProperty("frequency").GetUInt32().ShouldBe(132_200_000u);
+        data.GetProperty("transmitting").GetBoolean().ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task CoordinationCommands_GoToTheProvider()
+    {
+        using var hub = CreateHub();
+
+        await Send(hub, """{"type":"invoke","id":"1","cmd":"coordination_call","args":{"provider":"vatsys","id":"a"}}""");
+        await Send(hub, """{"type":"invoke","id":"2","cmd":"coordination_answer","args":{"provider":"vatsys","id":"b"}}""");
+        await Send(hub, """{"type":"invoke","id":"3","cmd":"coordination_hangup","args":{"provider":"vatsys","id":"c"}}""");
+
+        _vatSys.Calls.ShouldBe(["call a", "answer b", "hangup c"]);
+    }
+
+    [Fact]
+    public async Task RadioCommands_ChangeTheStation()
+    {
+        _radio.Stations.Add(new RadioStation("1", "ML-BIK_CTR", 132_200_000, false, false, false, []));
+        using var hub = CreateHub();
+
+        await Send(hub, """{"type":"invoke","id":"1","cmd":"radio_set_rx","args":{"id":"1","value":true}}""");
+        await Send(hub, """{"type":"invoke","id":"2","cmd":"radio_set_tx","args":{"id":"1","value":true}}""");
+
+        _radio.Stations[0].Receive.ShouldBeTrue();
+        _radio.Stations[0].Transmit.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task AFailedCommand_IsAnsweredWithAnError()
+    {
+        using var hub = CreateHub();
+
+        var unknown = await Send(hub, """{"type":"invoke","id":"1","cmd":"nope"}""");
+        var missingArgs = await Send(hub, """{"type":"invoke","id":"2","cmd":"coordination_call"}""");
+
+        unknown.GetProperty("ok").GetBoolean().ShouldBeFalse();
+        unknown.GetProperty("error").GetString().ShouldNotBeNullOrEmpty();
+        missingArgs.GetProperty("ok").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task AnInvalidMessage_HasNoReply()
+    {
+        using var hub = CreateHub();
+
+        (await hub.HandleMessage("not json", CancellationToken.None)).ShouldBeNull();
+        (await hub.HandleMessage("""{"type":"unknown"}""", CancellationToken.None)).ShouldBeNull();
+    }
+
+    [Fact]
+    public void Changes_AreBroadcastAsEvents()
+    {
+        _vatSys.AddLine("a", LineState.Connected);
+        using var hub = CreateHub();
+        var events = new List<JsonElement>();
+        hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement);
+
+        _vatSys.RaiseLinesChanged();
+        _radio.RaiseStationsChanged();
+        _radio.RaiseTransmittingChanged();
+        _session.RaiseSessionChanged();
+
+        events.Select(e => e.GetProperty("name").GetString()).ShouldBe(
+            ["coordination:lines", "radio:stations", "radio:transmitting", "session"]);
+        events.ShouldAllBe(e => e.GetProperty("type").GetString() == "event");
+        events[0].GetProperty("payload")[0].GetProperty("state").GetString().ShouldBe("connected");
+    }
+
+    [Fact]
+    public void Dispose_StopsTheBroadcasts()
+    {
+        var hub = CreateHub();
+        var broadcasts = 0;
+        hub.Broadcast += _ => broadcasts++;
+
+        hub.Dispose();
+        _vatSys.RaiseLinesChanged();
+
+        broadcasts.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task WindowCommands_GoToTheDesktopWindow()
+    {
+        var window = new FakeDesktopWindow();
+        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, window);
+
+        var zoom = await Send(hub, """{"type":"invoke","id":"1","cmd":"window_zoom","args":{"change":"decrease"}}""");
+        var fullscreen = await Send(hub, """{"type":"invoke","id":"2","cmd":"window_set_fullscreen","args":{"value":true}}""");
+        var isFullscreen = await Send(hub, """{"type":"invoke","id":"3","cmd":"window_get_fullscreen"}""");
+        await Send(hub, """{"type":"invoke","id":"4","cmd":"window_drag"}""");
+        await Send(hub, """{"type":"invoke","id":"5","cmd":"window_resize","args":{"edge":"bottom-right"}}""");
+
+        zoom.GetProperty("data").GetDouble().ShouldBe(0.95, 0.0001);
+        fullscreen.GetProperty("data").GetBoolean().ShouldBeTrue();
+        isFullscreen.GetProperty("data").GetBoolean().ShouldBeTrue();
+        window.Drags.ShouldBe(1);
+        window.Resizes.ShouldBe([WindowEdge.BottomRight]);
+    }
+
+    [Fact]
+    public void FullscreenChanged_IsBroadcast()
+    {
+        var window = new FakeDesktopWindow();
+        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, window);
+        var sent = new List<string>();
+        hub.Broadcast += sent.Add;
+
+        window.RaiseFullscreenChanged(true);
+
+        var message = JsonDocument.Parse(sent.ShouldHaveSingleItem()).RootElement;
+        message.GetProperty("name").GetString().ShouldBe("window:fullscreen");
+        message.GetProperty("payload").GetBoolean().ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task WindowCommands_FailWithoutADesktopWindow()
+    {
+        using var hub = CreateHub();
+
+        var reply = await Send(hub, """{"type":"invoke","id":"1","cmd":"window_zoom","args":{"change":"increase"}}""");
+
+        reply.GetProperty("ok").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RemoteAccessCommands_GoToRemoteAccess()
+    {
+        var remoteAccess = new FakeRemoteAccess();
+        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, remoteAccess: remoteAccess);
+
+        var before = await Send(hub, """{"type":"invoke","id":"1","cmd":"remote_access_get"}""");
+        var after = await Send(hub, """{"type":"invoke","id":"2","cmd":"remote_access_enable"}""");
+
+        before.GetProperty("data").GetProperty("enabled").GetBoolean().ShouldBeFalse();
+        after.GetProperty("data").GetProperty("enabled").GetBoolean().ShouldBeTrue();
+        after.GetProperty("data").GetProperty("urls")[0].GetString().ShouldBe("http://192.168.1.2:9610/?key=k");
+    }
+
+    [Fact]
+    public async Task GetState_IncludesTheLineColours()
+    {
+        var colours = new LineColours("#ebeb00", "#00eb00", "#00ebeb", "#5b447a");
+        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session,
+            lineColours: new FakeLineColourProvider(colours));
+
+        var reply = await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}""");
+
+        var data = reply.GetProperty("data").GetProperty("lineColours");
+        data.GetProperty("hotline").GetString().ShouldBe("#ebeb00");
+        data.GetProperty("openColdline").GetString().ShouldBe("#5b447a");
+    }
+}

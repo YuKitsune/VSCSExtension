@@ -1,0 +1,132 @@
+# VSCS Extension: Architecture
+
+A vatSys extension that replaces vatSys's VSCS window with a web UI modelled on the
+[vacs](https://github.com/vacs-project/vacs) client. It drives vatSys's own VSCS: its frequencies, and its hotlines,
+coldlines, and monitor lines. It needs no server, and it sends nothing to the VATSIM network itself.
+
+## Decisions
+
+| # | Decision |
+|---|----------|
+| 1 | The UI is a web app served by an HTTP server inside the extension. |
+| 2 | The UI looks and works like the vacs client. |
+| 3 | React, Vite, TypeScript, and Tailwind CSS 3. The Fallout build builds the UI (the `BuildFrontend` target, which `Compile` depends on) and embeds it into the extension and plugin assemblies. Other builds (for example, from an IDE) have no UI, and serve a page that says so. |
+| 4 | The UI is shown in a vatSys window, in the CefSharp browser that vatSys ships. It can also be opened from any browser. |
+| 5 | vatSys's VSCS window is hidden while ours is open, and comes back when ours closes. |
+| 6 | Coordination uses vatSys's own lines, through vatSys's public plugin API. vatSys sets up the calls and carries the audio. |
+| 7 | Coordination is behind `ICoordinationProvider`, so another calling system (for example, our own WebRTC calls) can be added or swapped in later. |
+| 8 | Extensions may not send PDUs over the VATSIM network, so no signaling over FSD. |
+| 9 | Frequency recording and Say Again will come from [Say-Again](https://github.com/Verbjimtim/Say-Again) (MIT, © Verbjimtim). |
+
+We considered integrating with vacs itself (its network and WebRTC calls). We did not, because vacs has one kind of
+call, which rings until it is answered, like a coldline. It has no hotlines.
+
+## Components
+
+```
+┌──────────────────────────── vatSys process ─────────────────────────────┐
+│                                                                         │
+│  VSCSExtension (net472, ILRepacked)                                     │
+│  ├─ Extension.cs          wiring, menu item, opens/closes the window    │
+│  ├─ VatSys/                                                             │
+│  │   ├─ VatSysCoordinationProvider   Audio.VSCSLines, Call/Answer/HangUp│
+│  │   ├─ VatSysRadioProvider          Audio.VSCSFrequencies, Rx/Tx, PTT  │
+│  │   ├─ VatSysSessionProvider        Network.IsConnected, Callsign      │
+│  │   ├─ BuiltInVscsWindow            hides/restores MMI.VSCSWindow      │
+│  │   └─ VatSysThread                 runs code on vatSys's UI thread    │
+│  ├─ Hosting/                                                            │
+│  │   ├─ WebServer       sockets: embedded UI + WebSocket at /ws         │
+│  │   └─ EmbeddedUi      the ui/* resources                              │
+│  └─ Windows/VscsBrowserWindow   frameless Form + ChromiumWebBrowser     │
+│                                                                         │
+│  VSCSExtension.Core (net472 + net10.0, no vatSys references, tested)    │
+│  ├─ Coordination/   ICoordinationProvider, CoordinationService          │
+│  ├─ Radio/          IRadioProvider, RadioStation                        │
+│  ├─ Session/        ISessionProvider                                    │
+│  └─ Remote/         RemoteHub: the UI protocol, without the transport   │
+└─────────────────────────────────────────────────────────────────────────┘
+        ▲ http://localhost:9610/  (ws://localhost:9610/ws)
+        │
+  source/ui (React + Vite + TS), in the vatSys window or any browser
+```
+
+## Coordination providers
+
+`CoordinationService` puts the lines of every registered `ICoordinationProvider` together, and sends each command to
+the provider that owns the line. A line is addressed by its `LineKey`: the provider's ID and the provider's own ID for
+the line. The UI only talks to the service, so it does not change when a provider is added.
+
+To add a calling system:
+
+1. Implement `ICoordinationProvider` with a new, stable `Id`. Report its lines with `LineType` (hotline, coldline,
+   monitor in or out) and `LineState` (idle, incoming, outgoing, connected), and raise `LinesChanged` when they change.
+2. Register it in `Extension.ConfigureExtension` as another `ICoordinationProvider`.
+
+To replace vatSys's lines, remove the registration of `VatSysCoordinationProvider`.
+
+## UI protocol
+
+One WebSocket at `/ws`, modelled on the vacs client's remote-control protocol. The JSON uses camelCase, and enums are
+camelCase strings.
+
+| Direction | Message |
+|---|---|
+| UI → extension | `{"type":"invoke","id":"1","cmd":"<command>","args":{...}}` and `{"type":"ping"}` |
+| Extension → UI | `{"type":"response","id":"1","ok":true,"data":...}`, `{"type":"response","id":"1","ok":false,"error":"..."}`, `{"type":"pong"}` |
+| Extension → UI | `{"type":"event","name":"<event>","payload":...}` whenever something changes |
+
+| Command | Args |
+|---|---|
+| `state_get` | none. Returns the session, lines, stations, whether transmitting, and the line keys' colours from the vatSys profile (`lineColours`, null before the profile loads). |
+| `coordination_call`, `coordination_answer`, `coordination_hangup` | `{provider, id}` |
+| `coordination_hangup_all` | none (the END key) |
+| `radio_set_rx`, `radio_set_tx` | `{id, value}` |
+| `window_zoom` | `{change}`: `increase`, `decrease` or `reset`. Zooms the vatSys window; returns the new zoom |
+| `window_set_fullscreen` | `{value}`. Returns whether the vatSys window is full screen |
+| `window_get_fullscreen` | none |
+| `window_drag` | none. Moves the vatSys window (which has no title bar) with the mouse while the button is down; the top bar sends it when pressed |
+| `window_resize` | `{edge}`: `left`, `right`, `top`, `bottom`, `top-left`, `top-right`, `bottom-left` or `bottom-right`. Resizes the vatSys window (which has no frame) by that edge while the button is down; the UI's invisible edges send it when pressed |
+| `remote_access_get` | none. Returns `{enabled, urls}`: whether other devices can open the UI, and its addresses with the access key |
+| `remote_access_enable` | none. Listens on the network, and returns `{enabled, urls}` |
+
+Events: `session`, `coordination:lines`, `radio:stations`, `radio:transmitting`, `window:fullscreen`. Each carries the whole new value.
+
+The `window_*` commands and event are for the UI in the vatSys window, which opens the page with `?desktop`. A UI in a browser zooms itself and uses the browser's full screen.
+
+The server only accepts WebSockets from its own pages (the Origin check), so that another website open in a browser on
+the same computer cannot control the VSCS. A WebSocket from another device must also carry the access key (`?key=`),
+which the QR code's address gives it; the UI keeps the key in local storage.
+
+The QR code button (on this computer only) turns on access from the network: the server then listens on every
+network, not only on this computer. The server is a small HTTP and WebSocket server on plain sockets (with Microsoft's
+`System.Net.WebSockets.WebSocketProtocol` for the WebSocket), not HttpListener. HttpListener hands the listening to
+Windows' HTTP service, which needs an administrator to reserve the URL, and whose connections the firewall attributes
+to the System process. Our sockets belong to `vatsys.exe`, so the firewall rule vatSys already has lets devices in,
+and nothing in Windows is changed. Without such a rule, Windows asks about vatSys, as it does for any program.
+
+## Settings
+
+`VSCSExtension.json` in the vatSys Files folder:
+
+| Setting | Default | |
+|---|---|---|
+| `Port` | 9610 | vacs uses 9600 |
+| `AllowRemoteAccess` | false | Serve to other devices on the network. The QR code button turns it on, after setting up Windows. |
+| `AccessKey` | random | The secret other devices need, carried by the QR code. Delete it to make a new one. |
+| `OpenOnStart` | true | Open our VSCS, and hide vatSys's, when vatSys starts |
+
+## Constraints
+
+- **Chromium 94.** vatSys ships CefSharp 94, so the UI is built for `chrome94`, and uses Tailwind CSS 3 (Tailwind 4
+  needs Chrome 111 or later).
+- **vatSys's UI thread.** vatSys raises its events there, and its lines, frequencies, and windows must only be used
+  from there. `VatSysThread` marshals the commands that arrive on the web server's threads.
+- **Internals.** Everything is vatSys's public plugin API, except hiding the VSCS window (`MMI.VSCSWindow`, found by
+  reflection). If a vatSys update changes it, the window is left alone.
+
+## Next
+
+1. Say Again: port the recorder and playback from Say-Again, and wire them to the PLAY BACK and SAY AGAIN keys.
+2. More of the vacs UI: settings, the dial pad and telephone directory, split view.
+3. If vatSys's lines are not enough (calls outside the profile, conferences), add our own calling system as a second
+   coordination provider.

@@ -1,0 +1,99 @@
+/* From the vacs client (styles/main.css and styles/info-grid.css), for Tailwind 3. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+    font-display: swap;
+    font-family: "Noto Sans Mono";
+    font-style: normal;
+    font-weight: 100 900;
+    src: url("./assets/fonts/NotoSansMono-VariableFont_wdth,wght.ttf") format("truetype");
+}
+
+@layer base {
+    /* VACS uses Tailwind 4, where a border is the colour of the text unless set. Tailwind 3 makes it gray-200. */
+    *,
+    ::before,
+    ::after {
+        border-color: currentColor;
+    }
+
+    html,
+    body,
+    #root {
+        height: 100%;
+    }
+
+    body {
+        @apply bg-gray-500 select-none overscroll-none;
+        font-family: "Noto Sans Mono", monospace;
+        font-synthesis: none;
+    }
+}
+
+@layer utilities {
+    .scrollbar-none {
+        scrollbar-width: none;
+    }
+
+    .scrollbar-none::-webkit-scrollbar {
+        display: none;
+    }
+
+    /* The frequency objects draw their gray keys' dark edge lighter */
+    .override-gray .border-r-gray-700 {
+        border-right-color: theme("colors.gray.600");
+    }
+
+    .override-gray .border-b-gray-700 {
+        border-bottom-color: theme("colors.gray.600");
+    }
+
+    .override-gray .outline-gray-700 {
+        outline-color: theme("colors.gray.600");
+    }
+}
+
+.info-grid-cell {
+    border-right: 1px solid gray;
+    border-bottom: 1px solid gray;
+    padding: 0 0.5rem;
+    font-weight: 600;
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Remove right border from last column cells */
+.info-grid-cell:nth-child(3n) {
+    border-right: none;
+}
+
+/* Remove bottom border from last row cells */
+.info-grid-cell:nth-last-child(-n + 3) {
+    border-bottom: none;
+}
+
+/* A button in any colour (Button's customColor), with the same bevel as the others: light at the top and left, dark at
+   the bottom and right, swapped while pressed. */
+.btn-custom {
+    background-color: var(--btn-bg);
+    border-top-color: var(--btn-light);
+    border-left-color: var(--btn-light);
+    border-right-color: var(--btn-dark);
+    border-bottom-color: var(--btn-dark);
+}
+
+.btn-custom:active:not(:disabled) {
+    border-top-color: var(--btn-dark);
+    border-left-color: var(--btn-dark);
+    border-right-color: var(--btn-light);
+    border-bottom-color: var(--btn-light);
+}
+
+.btn-custom-disabled {
+    border-width: 1px !important;
+    border-color: var(--btn-dark) !important;
+}

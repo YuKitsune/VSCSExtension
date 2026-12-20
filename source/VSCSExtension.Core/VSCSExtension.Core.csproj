@@ -9,12 +9,16 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <!-- MediatR 13 and later have a commercial license. 12.5.0 is the last version under Apache-2.0. -->
-        <PackageReference Include="MediatR" Version="[12.5.0]" />
         <PackageReference Include="Polyfill" Version="11.4.5">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
+    </ItemGroup>
+
+    <!-- .NET Framework has no System.Text.Json. ILRepack merges this copy into the extension assembly, so it does not
+         conflict with the older copy that vatSys loads. -->
+    <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
+        <PackageReference Include="System.Text.Json" Version="10.0.16" />
     </ItemGroup>
 
 </Project>

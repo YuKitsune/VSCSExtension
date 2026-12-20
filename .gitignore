@@ -148,3 +148,6 @@ npm-debug.log
 
 # Debugging 
 logs/
+# Web UI
+node_modules/
+source/ui/dist/

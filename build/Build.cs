@@ -86,6 +86,7 @@ partial class Build : FalloutBuild
     readonly DateTime BuildTime = DateTime.UtcNow;
 
     Target Compile => _ => _
+        .DependsOn(BuildFrontend)
         .Executes(async () =>
         {
             Assert.True(
