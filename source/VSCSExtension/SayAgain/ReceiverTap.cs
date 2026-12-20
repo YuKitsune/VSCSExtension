@@ -24,7 +24,6 @@ internal sealed class ReceiverTap : ISampleProvider
 {
     private readonly ClipRecorder recorder;
     private readonly Func<bool>? isTransmitting;
-    private readonly Func<bool> catchOverYou;
     private readonly Func<string?>? ownCallsign;
     private readonly Action<uint, string>? onOverYou;
     private volatile bool detached;
@@ -34,18 +33,15 @@ internal sealed class ReceiverTap : ISampleProvider
     private volatile bool calledOver;  // someone is calling on it right now, over your transmission
 
     /// <param name="isTransmitting">True while you're transmitting; null leaves AFV's mute alone.</param>
-    /// <param name="catchOverYou">Whether to catch calls over you (the setting), checked as each transmission starts.</param>
     /// <param name="ownCallsign">Your callsign: never counted as a call over you.</param>
     /// <param name="onOverYou">A station started calling on this frequency while you were transmitting
     /// (frequency, their callsign). Once per transmission; raised on the audio thread.</param>
     public ReceiverTap(ReceiverSampleProvider receiver, Action<RawRecording> onComplete, Action<uint> onRxStart,
-                       Func<bool>? isTransmitting = null, Func<bool>? catchOverYou = null,
-                       Func<string?>? ownCallsign = null, Action<uint, string>? onOverYou = null)
+                       Func<bool>? isTransmitting = null, Func<string?>? ownCallsign = null, Action<uint, string>? onOverYou = null)
     {
         Receiver = receiver;
         recorder = new ClipRecorder(onComplete, onRxStart);
         this.isTransmitting = isTransmitting;
-        this.catchOverYou = catchOverYou ?? (() => true);
         this.ownCallsign = ownCallsign;
         this.onOverYou = onOverYou;
         receiver.ReceivingCallsignsChanged += Receiver_ReceivingCallsignsChanged;
@@ -83,9 +79,9 @@ internal sealed class ReceiverTap : ISampleProvider
         try
         {
             bool tx = isTransmitting();
-            // Once silencing, keep it up until you stop transmitting (even if the setting changes meanwhile):
-            // the receiver is un-muted, so stopping early would let the call through over your transmission.
-            if (tx && Receiver.Mute && (silencing || catchOverYou()))
+            // Once silencing, keep it up until you stop transmitting: the receiver is un-muted, so stopping early would
+            // let the call through over your transmission.
+            if (tx && Receiver.Mute)
             {
                 // AFV muted this receiver for your transmission. Silence it ourselves so its packets still arrive.
                 if (!silencing) reported = false;

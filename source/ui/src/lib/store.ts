@@ -142,6 +142,7 @@ export const playNext = (id?: number) => run(() => transport.invoke("sayagain_ne
 export const stopPlayback = () => run(() => transport.invoke("sayagain_stop"));
 export const skip = (seconds: number) => run(() => transport.invoke("sayagain_skip", {seconds}));
 export const setAfk = (value: boolean) => run(() => transport.invoke("sayagain_set_afk", {value}));
+export const deleteAllCalls = () => run(() => transport.invoke("sayagain_delete_all"));
 
 /** Changes Say Again's settings: shown at once, then as the extension applied them (in range). */
 export function changeSayAgainSettings(change: Partial<SayAgainSettings>) {

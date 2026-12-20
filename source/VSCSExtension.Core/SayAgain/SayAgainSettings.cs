@@ -65,16 +65,6 @@ public sealed class SayAgainSettings
     public TimeSpan? HandoffRepeat() =>
         HandoffRepeatSeconds <= RepeatOff ? null : TimeSpan.FromSeconds(HandoffRepeatSeconds);
 
-    /// <summary>Alert volume (handoff and Blocked tones), 0-100 percent of the vatSys alert volume.</summary>
-    public int HandoffVolumePercent { get; set; } = 100;
-
-    /// <summary>
-    /// Blocked: catch a station calling on your frequency while you transmit (Audio for VATSIM otherwise drops it
-    /// unheard) and keep the call for replay. On by default. Off leaves Audio for VATSIM untouched, and with it
-    /// <see cref="OverYouUi"/> and <see cref="OverYouTone"/>.
-    /// </summary>
-    public bool OverYouAlert { get; set; } = true;
-
     /// <summary>Blocked UI: BLOCKED on the SAY AGAIN key and the blocked frequency flashing red. On by default.</summary>
     public bool OverYouUi { get; set; } = true;
 
@@ -95,7 +85,6 @@ public sealed class SayAgainSettings
         VolumePercent = Math.Max(0, Math.Min(200, VolumePercent));
         SpeedPercent = Math.Max(100, Math.Min(200, SpeedPercent));
         MediaResumeSeconds = Math.Max(1, Math.Min(ResumeNever, MediaResumeSeconds));
-        HandoffVolumePercent = Math.Max(0, Math.Min(100, HandoffVolumePercent));
         HandoffRepeatSeconds = Math.Max(RepeatOff, Math.Min(10, HandoffRepeatSeconds));
         DuckPercent = Math.Max(10, Math.Min(100, (int)Math.Round(DuckPercent / 10.0, MidpointRounding.AwayFromZero) * 10));
         ReplayBinding ??= "";

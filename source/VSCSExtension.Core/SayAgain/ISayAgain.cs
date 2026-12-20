@@ -62,6 +62,9 @@ public interface ISayAgain
     /// <summary>Clears BLOCKED from the SAY AGAIN key.</summary>
     void DismissBlocked();
 
+    /// <summary>PLAY BACK's DELETE ALL: stops any replay, and deletes every call kept, frequency and line.</summary>
+    void DeleteAll();
+
     /// <summary>
     /// Raised regularly, about five times a second, and when something changes. <see cref="GetState"/> may or may not
     /// return something new: compare it with the last one sent.

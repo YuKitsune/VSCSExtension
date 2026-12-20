@@ -146,7 +146,6 @@ sealed class VatSysSayAgain : ISayAgainRadio
             Service.Finalizer,
             Service.Player,
             isTransmitting: () => Audio.Transmitting,
-            catchOverYou: () => Service.Settings.OverYouAlert,
             ownCallsign: () => Network.Callsign);
         _hook.RxStarted += OnRxStarted;
         _hook.OverYou += OnOverYou;

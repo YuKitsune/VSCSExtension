@@ -62,15 +62,17 @@ function App() {
                         <CallQueue />
                     </div>
                     {/* A menu covers the panels and their filters, as in the vacs client */}
-                    {menu !== undefined && (
+                    {(menu === "settings" || menu === "telephone") && (
                         <div className="absolute inset-y-0 left-1 right-[6.25rem] z-30 flex">
-                            {menu === "settings" ? (
-                                <SettingsPage />
-                            ) : menu === "playback" ? (
+                            {menu === "settings" ? <SettingsPage /> : <TelephonePage />}
+                        </div>
+                    )}
+                    {/* PLAY BACK is a window over the panels, which stay usable around it */}
+                    {menu === "playback" && (
+                        <div className="absolute inset-y-0 left-1 right-[6.25rem] z-30 flex justify-center items-start pointer-events-none">
+                            <div className="w-[46rem] max-w-full h-[36rem] max-h-full flex pointer-events-auto shadow-lg">
                                 <PlaybackPage />
-                            ) : (
-                                <TelephonePage />
-                            )}
+                            </div>
                         </div>
                     )}
                 </div>

@@ -108,6 +108,7 @@ export type Command =
     | "sayagain_skip"
     | "sayagain_set_afk"
     | "sayagain_dismiss_blocked"
+    | "sayagain_delete_all"
     | "sayagain_set_settings";
 
 export type EventPayloads = {
@@ -287,10 +288,6 @@ export type SayAgainSettings = {
     handoffAlert: boolean;
     /** 3-10, or REPEAT_OFF. */
     handoffRepeatSeconds: number;
-    /** 0-100. */
-    handoffVolumePercent: number;
-    /** Blocked: catch a station calling over the controller, and keep the call. */
-    overYouAlert: boolean;
     /** BLOCKED on the SAY AGAIN key, and the frequency flashing red. */
     overYouUi: boolean;
     overYouTone: boolean;

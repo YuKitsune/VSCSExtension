@@ -278,6 +278,14 @@ public sealed class SayAgainService : ISayAgain, IDisposable
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    public void DeleteAll()
+    {
+        Playlist.Stop();
+        Store.Clear();
+        CoordStore.Clear();
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     Clip? Find(long? callId)
     {
         if (callId is not { } id) return null;
@@ -385,9 +393,9 @@ public sealed class SayAgainService : ISayAgain, IDisposable
 
     static bool Replaying(ReplayPlayer player) => player.PlayingClip is not null && !player.IsPaused;
 
-    static bool ShowOverYou(SayAgainSettings settings) => settings.OverYouAlert && settings.OverYouUi;
+    static bool ShowOverYou(SayAgainSettings settings) => settings.OverYouUi;
 
-    static bool ToneOverYou(SayAgainSettings settings) => settings.OverYouAlert && settings.OverYouTone;
+    static bool ToneOverYou(SayAgainSettings settings) => settings.OverYouTone;
 
     // ------------------------------------------------------------------ what the UI shows
 
@@ -544,7 +552,6 @@ public sealed class SayAgainService : ISayAgain, IDisposable
         CoordStore.Retention = TimeSpan.FromMinutes(settings.CoordRetentionMinutes);
         Player.Volume = CoordPlayer.Volume = settings.VolumePercent / 100f;
         Player.Speed = CoordPlayer.Speed = settings.SpeedPercent / 100f;
-        Alerts.Volume = settings.HandoffVolumePercent / 100f;
     }
 
     void Save(SayAgainSettings settings)

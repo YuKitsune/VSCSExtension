@@ -5,16 +5,24 @@ const HEADER_REM = 2;
 const ROW_REM = 2.75;
 
 /**
- * A list as the vacs client's (components/ui/List.tsx): a header, rows with lines between them, the chosen row in
- * blue, and arrow keys down the right that move the rows a step at a time. As many rows as fit show; the rest of the
- * space is empty rows. The page never scrolls.
+ * A list as the vacs client's (components/ui/List.tsx): a header (if given), rows with lines between them, the chosen
+ * row in blue, and arrow keys down the right that move the rows a step at a time. As many rows as fit show, stretched to
+ * fill the height; the rest are empty rows. The page never scrolls. The lines are each cell's right and bottom borders,
+ * not gaps between the cells: Chromium rounds a border to whole screen pixels, so at any zoom or display scale every
+ * line is as thick as the others, where a 1px gap comes out thicker for some rows and gone for some columns.
  */
 function List<T>(props: {
     items: T[];
     /** The chosen row, or rows: an index, or a test of each row's index (for lists that choose several). */
     selected: number | ((index: number) => boolean);
     onSelect: (index: number) => void;
-    header: {title: string; className?: string}[];
+    /** A double press on a row, such as to play it. */
+    onActivate?: (index: number) => void;
+    /** A row's background, when it is not chosen, in place of the usual. */
+    background?: (item: T) => string | undefined;
+    /** A row to bring into view when it changes, such as the one playing. */
+    reveal?: number;
+    header?: {title: string; className?: string}[];
     /** The width of each column, as CSS grid tracks. */
     columns: string[];
     /** The cells of a row, one for each column. */
@@ -35,30 +43,43 @@ function List<T>(props: {
     }, []);
 
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const rows = Math.max(1, Math.floor((height - HEADER_REM * rem) / (ROW_REM * rem + 1)));
+    const headerRem = props.header === undefined ? 0 : HEADER_REM;
+    const rows = Math.max(1, Math.floor((height - headerRem * rem) / (ROW_REM * rem)));
+
+    const reveal = props.reveal;
+    useEffect(() => {
+        if (reveal === undefined || reveal < 0) return;
+        setOffset(current => (reveal < current ? reveal : reveal >= current + rows ? reveal - rows + 1 : current));
+    }, [reveal, rows]);
+
     const maxOffset = Math.max(0, props.items.length - rows);
     const start = Math.min(offset, maxOffset);
 
-    const cell = (selected: boolean, empty: boolean) =>
+    const cell = (selected: boolean, item: T | undefined) =>
         clsx(
-            "px-1 flex items-center font-semibold min-w-0",
-            selected && !empty ? "bg-blue-700 text-white" : "bg-yellow-50",
+            "px-1 flex items-center font-semibold min-w-0 border-r border-b border-gray-500",
+            selected && item !== undefined
+                ? "bg-blue-700 text-white"
+                : ((item !== undefined ? props.background?.(item) : undefined) ?? "bg-yellow-50"),
         );
 
     return (
-        <div className={clsx("flex flex-row gap-px bg-gray-500 border border-gray-500", props.className)}>
+        <div className={clsx("flex flex-row border-l border-t border-gray-500", props.className)}>
             <div
                 ref={ref}
-                className="flex-1 min-w-0 h-full grid gap-px content-start overflow-hidden"
+                className="flex-1 min-w-0 h-full grid overflow-hidden"
                 style={{
                     gridTemplateColumns: props.columns.join(" "),
-                    gridTemplateRows: `${HEADER_REM}rem repeat(${rows}, ${ROW_REM}rem)`,
+                    gridTemplateRows: `${props.header === undefined ? "" : `${HEADER_REM}rem `}repeat(${rows}, minmax(0, 1fr))`,
                 }}
             >
-                {props.header.map((h, index) => (
+                {props.header?.map((h, index) => (
                     <div
                         key={index}
-                        className={clsx("bg-gray-300 flex justify-center items-center font-bold", h.className)}
+                        className={clsx(
+                            "bg-gray-300 flex justify-center items-center font-bold border-r border-b border-gray-500",
+                            h.className,
+                        )}
                     >
                         {h.title}
                     </div>
@@ -72,17 +93,22 @@ function List<T>(props: {
                     return cells.map((content, column) => (
                         <div
                             key={`${n}/${column}`}
-                            className={cell(selected, item === undefined)}
+                            className={cell(selected, item)}
                             onClick={item === undefined ? undefined : () => props.onSelect(index)}
+                            onDoubleClick={
+                                item === undefined || props.onActivate === undefined
+                                    ? undefined
+                                    : () => props.onActivate?.(index)
+                            }
                         >
                             {content}
                         </div>
                     ));
                 })}
             </div>
-            <div className="w-16 h-full shrink-0 flex flex-col gap-px">
+            <div className="w-16 h-full shrink-0 flex flex-col border-r border-b border-gray-500">
                 <ArrowKey direction="up" enabled={start > 0} onClick={() => setOffset(Math.max(0, start - 1))} />
-                <div className="flex-1 bg-gray-300" />
+                <div className="flex-1 bg-gray-300 border-y border-gray-500" />
                 <ArrowKey
                     direction="down"
                     enabled={start < maxOffset}

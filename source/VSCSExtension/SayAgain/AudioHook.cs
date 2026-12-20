@@ -24,23 +24,20 @@ internal sealed class AudioHook : IDisposable
     private readonly Dictionary<ReceiverSampleProvider, ReceiverTap> taps = new Dictionary<ReceiverSampleProvider, ReceiverTap>();
     private readonly object tickLock = new object();
     private readonly Func<bool>? isTransmitting;
-    private readonly Func<bool>? catchOverYou;
     private readonly Func<string?>? ownCallsign;
     private Timer? timer;
     private SoundcardSampleProvider? current;
 
     /// <param name="isTransmitting">True while you're transmitting (vatSys PTT). Null: calls over you aren't caught.</param>
-    /// <param name="catchOverYou">The setting for catching calls over you.</param>
     /// <param name="ownCallsign">Your callsign.</param>
     public AudioHook(Func<SoundcardSampleProvider?> getSoundcard, ClipStore store, ClipFinalizer finalizer, ReplayPlayer player,
-                     Func<bool>? isTransmitting = null, Func<bool>? catchOverYou = null, Func<string?>? ownCallsign = null)
+                     Func<bool>? isTransmitting = null, Func<string?>? ownCallsign = null)
     {
         this.getSoundcard = getSoundcard;
         this.store = store;
         this.finalizer = finalizer;
         this.player = player;
         this.isTransmitting = isTransmitting;
-        this.catchOverYou = catchOverYou;
         this.ownCallsign = ownCallsign;
     }
 
@@ -110,7 +107,7 @@ internal sealed class AudioHook : IDisposable
                 switch (sources[i])
                 {
                     case ReceiverSampleProvider receiver:
-                        var tap = new ReceiverTap(receiver, finalizer.Enqueue, OnRxStart, isTransmitting, catchOverYou, ownCallsign, OnOverYou);
+                        var tap = new ReceiverTap(receiver, finalizer.Enqueue, OnRxStart, isTransmitting, ownCallsign, OnOverYou);
                         sources[i] = tap;
                         taps[receiver] = tap;
                         break;

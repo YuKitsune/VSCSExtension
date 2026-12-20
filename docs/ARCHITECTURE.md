@@ -118,8 +118,9 @@ camelCase strings.
 | `sayagain_previous`, `sayagain_next` | `{id?}`. Plays the call one older or one newer than the one playing (or `id`) |
 | `sayagain_stop` | none |
 | `sayagain_skip` | `{seconds}`. Moves the call playing back (negative) or forward |
-| `sayagain_set_afk` | `{value}`. The DIV key: AFK on or off, which also marks the PLAY BACK list |
+| `sayagain_set_afk` | `{value}`. The AFK key: AFK on or off, which also marks the PLAY BACK list |
 | `sayagain_dismiss_blocked` | none. Clears BLOCKED from the SAY AGAIN key |
+| `sayagain_delete_all` | none. PLAY BACK's DELETE ALL: stops any replay and deletes every call kept |
 | `sayagain_set_settings` | `{settings}`. Applies and saves Say Again's settings, and returns them as applied (in range). The keybinds in it are ignored: they are set in vatSys's Keyboard window |
 
 Events: `session`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`, `window:always_on_top`, `calls:history`, `audio:volumes` and `audio:devices` (after any UI changes them, and the devices after vatSys's `Audio.DevicesChanged`), `remote_access` (after it is turned on or off), `sayagain:state` (sent only when it changes, checked about every 200 ms), `sayagain:calls` (the PLAY BACK list of recordings, newest first) and `sayagain:settings`. Each carries the whole new value, so every UI's settings follow the others. `audio:input_level` (a number, 0 to 1) goes only to the UIs metering.
@@ -219,10 +220,12 @@ lines in memory, so a call can be heard again.
   and plays tones through `IAlertOutput`.
 - **Extension** (`VSCSExtension/SayAgain`): `VatSysSayAgain` implements `ISayAgainRadio`, hooks vatSys, and undoes every
   hook in `Stop`. `VatSysBridge` holds the reflection into vatSys, Audio for VATSIM and Mumble.
-- **UI**: the SAY AGAIN, PLAY BACK and DIV keys (`FunctionKeys.tsx`), the PLAY BACK list (`PlaybackPage.tsx`, a page
-  of the rows that fit at a time, with keys for newer and older pages), the red flash on a blocked frequency
-  (`RadioPage.tsx`), and the settings' Say Again tab (`SayAgainSettingsSection.tsx`), shown after the others only with
-  Say Again.
+- **UI**: the SAY AGAIN, PLAY BACK and AFK keys (`FunctionKeys.tsx`), the PLAY BACK window (`PlaybackPage.tsx`: each
+  record's type (Rx, Tx, or Ph for a line call), start time and ID (the frequency, the other party, or CONF), in the
+  call list's table (`List.tsx`), and Play, Play continuous, Stop and DELETE ALL, which asks first), the red flash
+  on a blocked frequency (`RadioPage.tsx`), and the settings' Play Back, Alerts and Effects tabs
+  (`settings/PlayBackSettings.tsx`, `AlertSettings.tsx`, `EffectsSettings.tsx`), shown after the others only with Say
+  Again.
 
 What it hooks, none of it public API:
 

@@ -156,6 +156,9 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Clears BLOCKED from the SAY AGAIN key. No args.</summary>
         public const string SayAgainDismissBlocked = "sayagain_dismiss_blocked";
 
+        /// <summary>PLAY BACK's DELETE ALL: stops any replay and deletes every call kept. No args.</summary>
+        public const string SayAgainDeleteAll = "sayagain_delete_all";
+
         /// <summary>
         /// Applies and saves Say Again's settings. Args: <c>{settings}</c>, a <see cref="SayAgainSettings"/>. Returns the
         /// settings as applied.
@@ -507,6 +510,10 @@ public sealed class RemoteHub : IDisposable
 
             case Commands.SayAgainDismissBlocked:
                 GetSayAgain().DismissBlocked();
+                return null;
+
+            case Commands.SayAgainDeleteAll:
+                GetSayAgain().DeleteAll();
                 return null;
 
             case Commands.SayAgainSetSettings:

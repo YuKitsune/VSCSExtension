@@ -4,7 +4,7 @@ import wrenchAndDriver from "../assets/wrench-and-driver.svg";
 import {closeMenu, openMenu, pressSayAgain, setAfk, useVscsStore} from "../lib/store.ts";
 import Button from "./Button.tsx";
 
-// The top row of keys from the vacs client (components/FunctionKeys.tsx). The settings key, and Say Again's DIV, PLAY
+// The top row of keys from the vacs client (components/FunctionKeys.tsx). The settings key, and Say Again's AFK, PLAY
 // BACK and SAY AGAIN keys work: the other functions do not exist for vatSys lines yet, so their keys are shown
 // disabled, as VACS shows the ones it does not have.
 function FunctionKeys() {
@@ -31,7 +31,7 @@ function FunctionKeys() {
             <Button color="cyan" className="text-slate-400" disabled>
                 TRANS
             </Button>
-            <DivKey />
+            <AfkKey />
             <PlayBackKey />
             <SayAgainKey />
             <Button color="cyan" className="text-slate-400" disabled>
@@ -53,7 +53,7 @@ function FunctionKeys() {
 }
 
 // AFK (away from keyboard): blue while on. Turning it on and off marks the PLAY BACK list ("Away from Keyboard 0402Z").
-function DivKey() {
+function AfkKey() {
     const sayAgain = useVscsStore(state => state.sayAgain);
     const usable = sayAgain?.available === true;
     const afk = sayAgain?.afk === true;
@@ -66,15 +66,7 @@ function DivKey() {
             title={afk ? "Away from keyboard: press when you are back" : "Press when you are away from the keyboard"}
             onClick={() => void setAfk(!afk)}
         >
-            {afk ? (
-                <p>
-                    DIV
-                    <br />
-                    AFK
-                </p>
-            ) : (
-                "DIV"
-            )}
+            AFK
         </Button>
     );
 }

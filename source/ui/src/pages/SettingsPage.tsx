@@ -1,9 +1,11 @@
 import {useState} from "react";
 import CloseButton from "../components/CloseButton.tsx";
-import SayAgainSettingsSection from "../components/SayAgainSettingsSection.tsx";
 import TabButton from "../components/TabButton.tsx";
+import AlertSettings from "../components/settings/AlertSettings.tsx";
 import AudioSettings from "../components/settings/AudioSettings.tsx";
 import DisplaySettings from "../components/settings/DisplaySettings.tsx";
+import EffectsSettings from "../components/settings/EffectsSettings.tsx";
+import PlayBackSettings from "../components/settings/PlayBackSettings.tsx";
 import RemoteControlSettings from "../components/settings/RemoteControlSettings.tsx";
 import {isDesktopWindow, useVscsStore} from "../lib/store.ts";
 
@@ -11,7 +13,14 @@ import {isDesktopWindow, useVscsStore} from "../lib/store.ts";
 // from the network is for the computer running vatSys to decide.
 const onThisComputer = isDesktopWindow || ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
 
-type SettingsTab = "audio" | "display" | "remote" | "sayAgain";
+type SettingsTab = "audio" | "display" | "remote" | "playBack" | "alerts" | "effects";
+
+/** Say Again's settings: shown only with Say Again. */
+const SAY_AGAIN_TABS: {id: SettingsTab; label: string}[] = [
+    {id: "playBack", label: "Play Back"},
+    {id: "alerts", label: "Alerts"},
+    {id: "effects", label: "Effects"},
+];
 
 const TABS: {id: SettingsTab; label: string}[] = [
     {id: "audio", label: "Audio"},
@@ -21,12 +30,12 @@ const TABS: {id: SettingsTab; label: string}[] = [
 
 // The settings menu, over the main area, styled as the vacs client's (pages/SettingsPage.tsx): a blue frame with the
 // title, the chosen tab's settings on grey, and the tabs along the bottom (as the direct access tabs, joined to the
-// page above them) with the close key on the right. With Say Again, its settings have a tab of their own.
+// page above them) with the close key on the right. With Say Again, its settings have three tabs of their own.
 function SettingsPage() {
     const hasSayAgain = useVscsStore(state => state.sayAgainSettings !== undefined);
     const [chosen, setTab] = useState<SettingsTab>("audio");
-    const tab = chosen === "sayAgain" && !hasSayAgain ? "audio" : chosen;
-    const tabs = hasSayAgain ? [...TABS, {id: "sayAgain" as const, label: "Say Again"}] : TABS;
+    const tab = !hasSayAgain && SAY_AGAIN_TABS.some(t => t.id === chosen) ? "audio" : chosen;
+    const tabs = hasSayAgain ? [...TABS, ...SAY_AGAIN_TABS] : TABS;
 
     return (
         <div className="h-full w-full bg-blue-700 px-2 pb-2 flex flex-col rounded-sm">
@@ -37,8 +46,12 @@ function SettingsPage() {
                         <AudioSettings />
                     ) : tab === "display" ? (
                         <DisplaySettings />
-                    ) : tab === "sayAgain" ? (
-                        <SayAgainSettingsSection />
+                    ) : tab === "playBack" ? (
+                        <PlayBackSettings />
+                    ) : tab === "alerts" ? (
+                        <AlertSettings />
+                    ) : tab === "effects" ? (
+                        <EffectsSettings />
                     ) : (
                         <RemoteControlSettings />
                     )}
