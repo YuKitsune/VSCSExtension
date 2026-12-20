@@ -12,12 +12,16 @@ import type {
     LineKey,
     RadioStation,
     RemoteAccessInfo,
+    SayAgainRow,
+    SayAgainSettings,
+    SayAgainState,
     SessionInfo,
     StateSnapshot,
 } from "./types.ts";
 
-/** A menu shown over the main area, as in the vacs client. */
-export type Menu = "settings" | "telephone";
+/** A menu shown over the main area, as in the vacs client: the settings, the telephone page, or Say Again's PLAY
+ * BACK list. */
+export type Menu = "settings" | "telephone" | "playback";
 
 type VscsState = {
     /** The WebSocket to the extension is open and the state has loaded. */
@@ -55,6 +59,11 @@ type VscsState = {
     volumes: AudioVolumes | undefined;
     audioDevices: AudioDevices | undefined;
     remoteAccess: RemoteAccessInfo | undefined;
+    /** Say Again's state, or undefined if the extension has no Say Again. */
+    sayAgain: SayAgainState | undefined;
+    /** The PLAY BACK list, newest first. */
+    sayAgainCalls: SayAgainRow[];
+    sayAgainSettings: SayAgainSettings | undefined;
 };
 
 /** The colours of vatSys's own profile, until the extension sends the profile's (or if it has none). */
@@ -85,6 +94,9 @@ export const useVscsStore = create<VscsState>()(() => ({
     volumes: undefined,
     audioDevices: undefined,
     remoteAccess: undefined,
+    sayAgain: undefined,
+    sayAgainCalls: [],
+    sayAgainSettings: undefined,
 }));
 
 /** The UI is in the vatSys window (?desktop), not a browser. */
@@ -119,6 +131,37 @@ export const setTransmit = (station: RadioStation, value: boolean) =>
     run(() => transport.invoke("radio_set_tx", {id: station.id, value}));
 export const removeStation = (station: RadioStation) => run(() => transport.invoke("radio_remove", {id: station.id}));
 
+// Say Again. The SAY AGAIN key plays the newest call from someone else on a frequency; pressed again, it pauses, then
+// resumes. The PLAY BACK keys act on the chosen call (id), or without one on what is playing, or the newest call.
+export const pressSayAgain = () => run(() => transport.invoke("sayagain_press"));
+export const playPause = (id?: number) => run(() => transport.invoke("sayagain_play_pause", {id: id ?? null}));
+export const playContinuous = (id?: number) =>
+    run(() => transport.invoke("sayagain_play_continuous", {id: id ?? null}));
+export const playPrevious = (id?: number) => run(() => transport.invoke("sayagain_previous", {id: id ?? null}));
+export const playNext = (id?: number) => run(() => transport.invoke("sayagain_next", {id: id ?? null}));
+export const stopPlayback = () => run(() => transport.invoke("sayagain_stop"));
+export const skip = (seconds: number) => run(() => transport.invoke("sayagain_skip", {seconds}));
+export const setAfk = (value: boolean) => run(() => transport.invoke("sayagain_set_afk", {value}));
+
+/** Changes Say Again's settings: shown at once, then as the extension applied them (in range). */
+export function changeSayAgainSettings(change: Partial<SayAgainSettings>) {
+    const current = useVscsStore.getState().sayAgainSettings;
+    if (current === undefined) return;
+
+    const settings = {...current, ...change};
+    useVscsStore.setState({sayAgainSettings: settings});
+    return run(async () => {
+        try {
+            useVscsStore.setState({
+                sayAgainSettings: await transport.invoke<SayAgainSettings>("sayagain_set_settings", {settings}),
+            });
+        } catch (e) {
+            useVscsStore.setState({sayAgainSettings: current});
+            throw e;
+        }
+    });
+}
+
 // Choosing a tab or a filter closes the menu over the keys, as in the vacs client
 export const chooseTab = (id: string) => useVscsStore.setState({activeTab: id, menu: undefined});
 
@@ -144,10 +187,15 @@ export function connectToExtension() {
     transport.start({
         onOpen: async () => {
             try {
-                const snapshot = await transport.invoke<StateSnapshot & {lineColours: LineColours | null}>("state_get");
+                const {sayAgain, ...snapshot} = await transport.invoke<
+                    StateSnapshot & {lineColours: LineColours | null}
+                >("state_get");
                 useVscsStore.setState({
                     ...snapshot,
                     lineColours: snapshot.lineColours ?? DEFAULT_LINE_COLOURS,
+                    sayAgain: sayAgain?.state,
+                    sayAgainCalls: sayAgain?.calls ?? [],
+                    sayAgainSettings: sayAgain?.settings,
                     linked: true,
                 });
                 if (isDesktopWindow) {
@@ -199,6 +247,15 @@ export function connectToExtension() {
                     break;
                 case "radio:transmitting":
                     useVscsStore.setState({transmitting: payload as boolean});
+                    break;
+                case "sayagain:state":
+                    useVscsStore.setState({sayAgain: payload as SayAgainState});
+                    break;
+                case "sayagain:calls":
+                    useVscsStore.setState({sayAgainCalls: payload as SayAgainRow[]});
+                    break;
+                case "sayagain:settings":
+                    useVscsStore.setState({sayAgainSettings: payload as SayAgainSettings});
                     break;
                 case "window:fullscreen":
                     // Only about the vatSys window. A browser follows its own full screen.

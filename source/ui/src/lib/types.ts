@@ -65,6 +65,8 @@ export type StateSnapshot = {
     transmitting: boolean;
     crossCoupled: boolean;
     calls: CallRecord[];
+    /** Say Again, if the extension has it. */
+    sayAgain: SayAgainSnapshot | null;
 };
 
 export type Command =
@@ -96,7 +98,17 @@ export type Command =
     | "audio_set_realistic_hf"
     | "audio_meter_start"
     | "audio_meter_stop"
-    | "calls_clear";
+    | "calls_clear"
+    | "sayagain_press"
+    | "sayagain_play_pause"
+    | "sayagain_play_continuous"
+    | "sayagain_previous"
+    | "sayagain_next"
+    | "sayagain_stop"
+    | "sayagain_skip"
+    | "sayagain_set_afk"
+    | "sayagain_dismiss_blocked"
+    | "sayagain_set_settings";
 
 export type EventPayloads = {
     session: SessionInfo;
@@ -112,6 +124,9 @@ export type EventPayloads = {
     "audio:volumes": AudioVolumes;
     "audio:devices": AudioDevices;
     remote_access: RemoteAccessInfo;
+    "sayagain:state": SayAgainState;
+    "sayagain:calls": SayAgainRow[];
+    "sayagain:settings": SayAgainSettings;
 };
 
 export type EventName = keyof EventPayloads;
@@ -184,4 +199,113 @@ export type CallRecord = {
     answered: boolean;
     /** The call is over. */
     ended: boolean;
+};
+
+// Say Again (VSCSExtension.Core/SayAgain/SayAgainState.cs and SayAgainSettings.cs). Times are UTC, as ISO strings.
+
+/** Received on a frequency, the controller's own transmission, or a hotline or coldline call. */
+export type CallDirection = "rx" | "tx" | "coord";
+
+/** One recorded call in the PLAY BACK list. The audio stays in the extension. */
+export type SayAgainCall = {
+    id: number;
+    direction: CallDirection;
+    /** For a line call: "Hotline" or "Coldline", if known. */
+    line: string | null;
+    startUtc: string;
+    endUtc: string;
+    /** 0 for a line call where nobody spoke. */
+    durationSeconds: number;
+    /** Who called; for a line call, who the line was with. */
+    callsigns: string[];
+    /** In Hz; 0 for a line call. */
+    frequencyHz: number;
+    /** More than one station transmitted at once. */
+    blocked: boolean;
+    /** It came in while the controller was transmitting. */
+    overYou: boolean;
+    /** A line call where nobody spoke: listed, with nothing to play. */
+    silent: boolean;
+};
+
+/** A call, or an AFK marker ("Away from Keyboard 0402Z", "Back at Keyboard 0431Z"). */
+export type SayAgainRow =
+    | {kind: "call"; call: SayAgainCall; atUtc: null}
+    | {kind: "away" | "back"; call: null; atUtc: string};
+
+/** The call being replayed. */
+export type SayAgainPlayback = {
+    callId: number;
+    /** "QFA123", "You", or a line call's controllers. */
+    who: string;
+    /** "118.500", or "Hotline" / "Coldline" / "Coord". */
+    where: string;
+    paused: boolean;
+    continuous: boolean;
+    positionSeconds: number;
+    lengthSeconds: number;
+};
+
+export type SayAgainState = {
+    available: boolean;
+    disabledReason: string | null;
+    playback: SayAgainPlayback | null;
+    /** Who called over the controller, while the SAY AGAIN key shows BLOCKED. */
+    blocked: {callsign: string; where: string} | null;
+    /** In Hz: the frequencies being called on over the controller right now, which flash red. */
+    blockedFrequencies: number[];
+    /** The newest call from someone else on a frequency. */
+    lastTx: {who: string; where: string; endUtc: string} | null;
+    /** The pilot selected on the radar. */
+    selectedPilot: {callsign: string; name: string | null} | null;
+    highlightSelectedPilot: boolean;
+    afk: boolean;
+    /** What Say Again is hooked into. */
+    status: string[];
+};
+
+export type SayAgainSettings = {
+    /** The keybinds, set in vatSys's Keyboard window. Changes from the UI are ignored. */
+    replayBinding: string;
+    coordReplayBinding: string;
+    /** 1-5. */
+    retentionMinutes: number;
+    /** 1-10. */
+    coordRetentionMinutes: number;
+    stopOnNewCall: boolean;
+    highlightSelectedPilot: boolean;
+    /** 0-200. */
+    volumePercent: number;
+    /** 100-200. */
+    speedPercent: number;
+    pauseMedia: boolean;
+    /** 1-5, or RESUME_NEVER. */
+    mediaResumeSeconds: number;
+    duckDiscord: boolean;
+    /** 10-100, in tens. */
+    duckPercent: number;
+    handoffAlert: boolean;
+    /** 3-10, or REPEAT_OFF. */
+    handoffRepeatSeconds: number;
+    /** 0-100. */
+    handoffVolumePercent: number;
+    /** Blocked: catch a station calling over the controller, and keep the call. */
+    overYouAlert: boolean;
+    /** BLOCKED on the SAY AGAIN key, and the frequency flashing red. */
+    overYouUi: boolean;
+    overYouTone: boolean;
+    /** The tone as soon as the controller is blocked, rather than at PTT release. */
+    overYouToneDuring: boolean;
+};
+
+/** mediaResumeSeconds for "never resume". */
+export const RESUME_NEVER = 6;
+
+/** handoffRepeatSeconds for "don't repeat". */
+export const REPEAT_OFF = 2;
+
+export type SayAgainSnapshot = {
+    state: SayAgainState;
+    calls: SayAgainRow[];
+    settings: SayAgainSettings;
 };

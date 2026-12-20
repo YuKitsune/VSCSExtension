@@ -15,6 +15,7 @@ import {closeMenu, connectToExtension, hangUpAll, openMenu, setCrossCoupled, use
 import {useWakeLock} from "./lib/wake-lock.ts";
 import {useBrowserZoom} from "./lib/zoom.ts";
 import PhonePage from "./pages/PhonePage.tsx";
+import PlaybackPage from "./pages/PlaybackPage.tsx";
 import RadioPage, {useRadioPanelWidth} from "./pages/RadioPage.tsx";
 import SettingsPage from "./pages/SettingsPage.tsx";
 import TelephonePage from "./pages/TelephonePage.tsx";
@@ -63,7 +64,13 @@ function App() {
                     {/* A menu covers the panels and their filters, as in the vacs client */}
                     {menu !== undefined && (
                         <div className="absolute inset-y-0 left-1 right-[6.25rem] z-30 flex">
-                            {menu === "settings" ? <SettingsPage /> : <TelephonePage />}
+                            {menu === "settings" ? (
+                                <SettingsPage />
+                            ) : menu === "playback" ? (
+                                <PlaybackPage />
+                            ) : (
+                                <TelephonePage />
+                            )}
                         </div>
                     )}
                 </div>

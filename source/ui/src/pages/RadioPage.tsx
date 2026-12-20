@@ -4,11 +4,14 @@ import speaker from "../assets/speaker.svg";
 import AddFrequencyDialog from "../components/AddFrequencyDialog.tsx";
 import Button from "../components/Button.tsx";
 import RemoveFrequencyDialog from "../components/RemoveFrequencyDialog.tsx";
+import {useBlockedFlash} from "../lib/blink.ts";
 import {setReceive, setTransmit, useVscsStore} from "../lib/store.ts";
 import type {RadioStation} from "../lib/types.ts";
 
 /** With this many frequencies, the Add tile goes: the radio panel has room for two columns of them. */
 export const MAX_FREQUENCIES = 8;
+
+const NONE: number[] = [];
 
 /**
  * The VSCS frequencies as VACS frequency objects, down each column from the top and then into the next. Narrower
@@ -17,6 +20,9 @@ export const MAX_FREQUENCIES = 8;
 function RadioPage({split = false}: {split?: boolean}) {
     const stations = useVscsStore(state => state.stations);
     const transmitting = useVscsStore(state => state.transmitting);
+    // Say Again: a frequency where a station is calling over the controller flashes red
+    const blockedFrequencies = useVscsStore(state => state.sayAgain?.blockedFrequencies ?? NONE);
+    const flash = useBlockedFlash();
     const [adding, setAdding] = useState(false);
     const [removing, setRemoving] = useState<RadioStation | undefined>();
 
@@ -29,6 +35,7 @@ function RadioPage({split = false}: {split?: boolean}) {
                         key={station.id}
                         station={station}
                         transmitting={transmitting}
+                        blockedFlash={flash && blockedFrequencies.includes(station.frequency)}
                         split={split}
                         onSelect={() => setRemoving(station)}
                     />
@@ -69,8 +76,15 @@ function AddFrequencyTile({split, onClick}: {split: boolean; onClick: () => void
 }
 
 // From the vacs client (components/radio/FrequencyObject.tsx), without the callsign of who is transmitting. Pressing the
-// name (onSelect) offers to remove the frequency.
-function FrequencyObject(props: {station: RadioStation; transmitting: boolean; split: boolean; onSelect: () => void}) {
+// name (onSelect) offers to remove the frequency. The name flashes red (blockedFlash) while a station calls over the
+// controller on it.
+function FrequencyObject(props: {
+    station: RadioStation;
+    transmitting: boolean;
+    blockedFlash: boolean;
+    split: boolean;
+    onSelect: () => void;
+}) {
     const {station, transmitting} = props;
     // Observers may listen, but not transmit
     const observer = useVscsStore(state => state.session.connected && !state.session.canTransmit);
@@ -89,7 +103,11 @@ function FrequencyObject(props: {station: RadioStation; transmitting: boolean; s
                     color="gray"
                     title="Remove the frequency"
                     onClick={props.onSelect}
-                    className="h-full w-full !outline-0 rounded-tr-none rounded-br-none rounded-tl-md rounded-bl-md flex flex-col justify-center items-center font-semibold"
+                    className={clsx(
+                        "h-full w-full !outline-0 rounded-tr-none rounded-br-none rounded-tl-md rounded-bl-md flex flex-col justify-center items-center font-semibold",
+                        // Only the colour changes, so the key keeps its size as it flashes
+                        props.blockedFlash && "!bg-red-500",
+                    )}
                 >
                     <div className="flex-1 min-h-0 flex flex-col justify-center">
                         <p className={clsx("leading-5", callsignTextSize(station.name.length))}>{station.name}</p>

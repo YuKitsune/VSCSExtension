@@ -11,10 +11,23 @@ export function useBlink(): boolean {
     const ringing = useVscsStore(state =>
         state.lines.some(line => line.state === "incoming" || line.state === "outgoing"),
     );
+    return useBlinkWhile(ringing);
+}
+
+/**
+ * Say Again's BLOCKED flash: on while a station is calling over the controller, for the frequency it is calling on
+ * (the radio page's frequency objects).
+ */
+export function useBlockedFlash(): boolean {
+    const blocked = useVscsStore(state => (state.sayAgain?.blockedFrequencies.length ?? 0) > 0);
+    return useBlinkWhile(blocked);
+}
+
+function useBlinkWhile(active: boolean): boolean {
     const [blink, setBlink] = useState(false);
 
     useEffect(() => {
-        if (!ringing) {
+        if (!active) {
             setBlink(false);
             return;
         }
@@ -22,7 +35,7 @@ export function useBlink(): boolean {
         setBlink(true);
         const interval = window.setInterval(() => setBlink(b => !b), BLINK_INTERVAL_MS);
         return () => window.clearInterval(interval);
-    }, [ringing]);
+    }, [active]);
 
     return blink;
 }
