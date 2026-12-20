@@ -11,7 +11,8 @@ const ROW_REM = 2.75;
  */
 function List<T>(props: {
     items: T[];
-    selected: number;
+    /** The chosen row, or rows: an index, or a test of each row's index (for lists that choose several). */
+    selected: number | ((index: number) => boolean);
     onSelect: (index: number) => void;
     header: {title: string; className?: string}[];
     /** The width of each column, as CSS grid tracks. */
@@ -65,7 +66,8 @@ function List<T>(props: {
                 {Array.from({length: rows}, (_, n) => {
                     const index = start + n;
                     const item = props.items[index];
-                    const selected = index === props.selected;
+                    const selected =
+                        typeof props.selected === "function" ? props.selected(index) : index === props.selected;
                     const cells = item === undefined ? props.columns.map(() => null) : props.row(item);
                     return cells.map((content, column) => (
                         <div

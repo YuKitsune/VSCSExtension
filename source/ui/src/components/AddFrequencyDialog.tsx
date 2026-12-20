@@ -1,30 +1,27 @@
-import {type RefObject, useEffect, useRef, useState} from "react";
+import {useEffect, useState} from "react";
 import {createPortal} from "react-dom";
 import {useVscsStore} from "../lib/store.ts";
 import {transport} from "../lib/transport.ts";
 import type {StationOption} from "../lib/types.ts";
 import Button from "./Button.tsx";
+import List from "./telephone/List.tsx";
 
-// A station's key: 8.5rem by 3.5rem, 0.25rem apart
+// A station's key: 8.5rem by 3.5rem
 const KEY_WIDTH_REM = 8.5;
 const KEY_HEIGHT_REM = 3.5;
-const GAP_REM = 0.25;
 
-// Adds a station's frequencies to the VSCS: the controller's own position's stations first, then every AFV station in
-// range, or the profile's other sectors (from Sectors.xml), each a key with its frequency. Any number can be chosen,
-// and are added together. Nothing to type, so a tablet's keyboard does not come up. The lists are paged, as the page
-// does not scroll.
+// Adds a station's frequencies to the VSCS: the controller's own position's stations first, as keys with their
+// frequencies, then every AFV station in range, or the profile's other sectors (from Sectors.xml), in a list as the
+// telephone's call list. Any number can be chosen, and are added together. Nothing to type, so a tablet's keyboard does
+// not come up. The list moves with its arrow keys, as the page does not scroll.
 function AddFrequencyDialog(props: {onClose: () => void}) {
     const [options, setOptions] = useState<StationOption[] | undefined>();
     // The stations chosen to add, in the order they were chosen
     const [chosen, setChosen] = useState<string[]>([]);
-    const [page, setPage] = useState(0);
     // The list the grid shows: AFV's stations in range, or the profile's other sectors (undefined: the default)
     const [shownList, setShownList] = useState<"inRange" | "profile" | undefined>();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | undefined>();
-    const grid = useRef<HTMLDivElement>(null);
-    const size = useSize(grid);
 
     // Asked once the UI is linked to the extension (again, if the link drops while open)
     const linked = useVscsStore(state => state.linked);
@@ -75,13 +72,8 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
     const list = shownList ?? (inRange.length === 0 && profile.length > 0 ? "profile" : "inRange");
     const listed = list === "profile" ? profile : inRange;
 
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const columns = Math.max(1, Math.floor((size.width + GAP_REM * rem) / ((KEY_WIDTH_REM + GAP_REM) * rem)));
-    const rows = Math.max(1, Math.floor((size.height + GAP_REM * rem) / ((KEY_HEIGHT_REM + GAP_REM) * rem)));
-    const perPage = columns * rows;
-    const pages = Math.max(1, Math.ceil(listed.length / perPage));
-    const current = Math.min(page, pages - 1);
-    const shown = listed.slice(current * perPage, (current + 1) * perPage);
+    const frequency = (option: StationOption) =>
+        option.frequency !== null ? (option.frequency / 1_000_000).toFixed(3) : "---.---";
 
     const key = (option: StationOption) => (
         <Button
@@ -95,7 +87,7 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
         >
             <p className="w-full truncate leading-5 font-semibold">{option.positionId ?? option.callsign}</p>
             <p className="w-full truncate leading-4 text-sm font-normal">
-                {option.frequency !== null ? (option.frequency / 1_000_000).toFixed(3) : "---.---"}
+                {frequency(option)}
                 {option.positionId !== null && <span className="text-xs"> {option.callsign}</span>}
             </p>
         </Button>
@@ -126,39 +118,36 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
                                 <ListButton
                                     label={`In range (${inRange.length})`}
                                     active={list === "inRange"}
-                                    onClick={() => {
-                                        setShownList("inRange");
-                                        setPage(0);
-                                    }}
+                                    onClick={() => setShownList("inRange")}
                                 />
                                 <ListButton
                                     label={`Profile (${profile.length})`}
                                     active={list === "profile"}
-                                    onClick={() => {
-                                        setShownList("profile");
-                                        setPage(0);
-                                    }}
+                                    onClick={() => setShownList("profile")}
                                 />
                             </div>
-                            <div ref={grid} className="grow min-h-0 overflow-hidden">
-                                {listed.length === 0 ? (
-                                    <p className="text-sm">
-                                        {list === "inRange"
-                                            ? "None. Connect to VATSIM, with Audio for Voice, to see the stations in range."
-                                            : "None. The profile has no other sectors with a frequency."}
-                                    </p>
-                                ) : (
-                                    <div
-                                        className="grid content-start"
-                                        style={{
-                                            gridTemplateColumns: `repeat(${columns}, ${KEY_WIDTH_REM}rem)`,
-                                            gap: `${GAP_REM}rem`,
-                                        }}
-                                    >
-                                        {shown.map(key)}
-                                    </div>
-                                )}
-                            </div>
+                            {listed.length === 0 ? (
+                                <p className="grow text-sm">
+                                    {list === "inRange"
+                                        ? "None. Connect to VATSIM, with Audio for Voice, to see the stations in range."
+                                        : "None. The profile has no other sectors with a frequency."}
+                                </p>
+                            ) : (
+                                <List
+                                    key={list}
+                                    className="w-full grow min-h-0"
+                                    items={listed}
+                                    selected={index => chosen.includes(listed[index].callsign)}
+                                    onSelect={index => !busy && toggle(listed[index].callsign)}
+                                    header={[{title: "Position"}, {title: "Callsign"}, {title: "Frequency"}]}
+                                    columns={["1fr", "2fr", "1fr"]}
+                                    row={o => [
+                                        <p className="truncate">{o.positionId ?? ""}</p>,
+                                        <p className="truncate">{o.callsign}</p>,
+                                        <p className="truncate">{frequency(o)}</p>,
+                                    ]}
+                                />
+                            )}
                         </div>
                     </>
                 )}
@@ -169,33 +158,7 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
                     <Button color="gray" className="h-full w-32" onClick={props.onClose}>
                         Cancel
                     </Button>
-                    <div className="grow flex flex-row justify-center items-center gap-2">
-                        {pages > 1 && (
-                            <>
-                                <Button
-                                    color="gray"
-                                    className="h-full w-16"
-                                    disabled={current === 0}
-                                    title="Previous page"
-                                    onClick={() => setPage(current - 1)}
-                                >
-                                    ◀
-                                </Button>
-                                <span className="w-20 text-center font-semibold">
-                                    {current + 1}/{pages}
-                                </span>
-                                <Button
-                                    color="gray"
-                                    className="h-full w-16"
-                                    disabled={current === pages - 1}
-                                    title="Next page"
-                                    onClick={() => setPage(current + 1)}
-                                >
-                                    ▶
-                                </Button>
-                            </>
-                        )}
-                    </div>
+                    <div className="grow" />
                     <Button
                         color="green"
                         className="h-full w-32 text-white"
@@ -222,27 +185,6 @@ function ListButton(props: {label: string; active: boolean; onClick: () => void}
             {props.label}
         </Button>
     );
-}
-
-// The element's size, following it as the window or the zoom changes. 0 until it has been measured. The element only
-// exists once the stations have loaded, so this looks again after each render.
-function useSize(ref: RefObject<HTMLElement | null>) {
-    const [width, setWidth] = useState(0);
-    const [height, setHeight] = useState(0);
-
-    useEffect(() => {
-        const element = ref.current;
-        if (element === null) return;
-
-        const observer = new ResizeObserver(entries => {
-            setWidth(entries[0].contentRect.width);
-            setHeight(entries[0].contentRect.height);
-        });
-        observer.observe(element);
-        return () => observer.disconnect();
-    });
-
-    return {width, height};
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
