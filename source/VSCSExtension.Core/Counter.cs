@@ -1,4 +1,4 @@
-namespace MyExtension.Core;
+namespace VSCSExtension.Core;
 
 /// <summary>
 /// An example of state that the extension keeps. Replace it with the state of your extension.

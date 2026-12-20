@@ -1,9 +1,9 @@
-using MyExtension.Core;
-using MyExtension.Core.Contracts;
-using MyExtension.Core.Handlers;
+using VSCSExtension.Core;
+using VSCSExtension.Core.Contracts;
+using VSCSExtension.Core.Handlers;
 using Shouldly;
 
-namespace MyExtension.Tests;
+namespace VSCSExtension.Tests;
 
 public class CounterTests
 {

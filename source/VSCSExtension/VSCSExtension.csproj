@@ -33,7 +33,7 @@
         <DefineConstants>$(DefineConstants);PLUGIN</DefineConstants>
 
         <!-- The plugin assembly has the Plugin suffix, so that it is not confused with the extension assembly. -->
-        <AssemblyName>MyPlugin</AssemblyName>
+        <AssemblyName>VSCSPlugin</AssemblyName>
     </PropertyGroup>
 
     <ItemGroup>
@@ -55,7 +55,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\MyExtension.Core\MyExtension.Core.csproj" />
+        <ProjectReference Include="..\VSCSExtension.Core\VSCSExtension.Core.csproj" />
     </ItemGroup>
 
     <!-- This is the only project that references vatSys -->

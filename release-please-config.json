@@ -9,7 +9,7 @@
       "extra-files": [
         {
           "type": "json",
-          "path": "source/MyExtension/extension.json",
+          "path": "source/VSCSExtension/extension.json",
           "jsonpath": "$.version"
         }
       ]

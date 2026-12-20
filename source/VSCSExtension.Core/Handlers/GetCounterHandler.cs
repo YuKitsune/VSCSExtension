@@ -1,7 +1,7 @@
 using MediatR;
-using MyExtension.Core.Contracts;
+using VSCSExtension.Core.Contracts;
 
-namespace MyExtension.Core.Handlers;
+namespace VSCSExtension.Core.Handlers;
 
 public class GetCounterHandler(Counter counter) : IRequestHandler<GetCounterRequest, int>
 {

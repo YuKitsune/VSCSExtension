@@ -1,10 +1,10 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediatR;
-using MyExtension.Core.Contracts;
+using VSCSExtension.Core.Contracts;
 using VatSysExtensions.Core;
 
-namespace MyExtension.ViewModels;
+namespace VSCSExtension.ViewModels;
 
 public partial class CounterViewModel : ObservableObject
 {

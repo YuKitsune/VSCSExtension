@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/Solution Files/">
+    <File Path="..\README.md" />
+  </Folder>
+  <Project Path="../build/_build.csproj" />
+  <Project Path="VSCSExtension.Core/VSCSExtension.Core.csproj" />
+  <Project Path="VSCSExtension.Tests/VSCSExtension.Tests.csproj" />
+  <Project Path="VSCSExtension/VSCSExtension.csproj" />
+</Solution>

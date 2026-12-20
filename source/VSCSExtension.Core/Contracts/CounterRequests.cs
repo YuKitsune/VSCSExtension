@@ -1,6 +1,6 @@
 using MediatR;
 
-namespace MyExtension.Core.Contracts;
+namespace VSCSExtension.Core.Contracts;
 
 /// <summary>
 /// Adds one to the counter. The response is the new value of the counter.

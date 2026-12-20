@@ -1,7 +1,7 @@
 @echo off
 SETLOCAL ENABLEDELAYEDEXPANSION
 
-echo MyPlugin DLL Unblock Utility
+echo VSCSPlugin DLL Unblock Utility
 echo ===================================
 echo.
 echo This script will unblock all DLL files in the current directory and subdirectories.
@@ -17,8 +17,8 @@ for /r %%F in ("*.dll") do (
 if %dllCount% equ 0 (
     echo No DLL files found in the current directory or subdirectories.
     echo.
-    echo Make sure you have placed this script in the same folder as the MyPlugin DLLs.
-    echo Expected location: Documents\vatSys Files\Profiles\[ProfileName]\Plugins\MyPlugin\
+    echo Make sure you have placed this script in the same folder as the VSCSPlugin DLLs.
+    echo Expected location: Documents\vatSys Files\Profiles\[ProfileName]\Plugins\VSCSPlugin\
     goto :end
 )
 

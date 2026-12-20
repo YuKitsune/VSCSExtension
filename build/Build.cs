@@ -67,7 +67,7 @@ partial class Build : FalloutBuild
 
     // The release files are {ReleaseName}Extension.{version}.vsext and {ReleaseName}Plugin.{version}.zip.
     // The Bootstrap target sets the name to the project name without an Extension or Plugin suffix.
-    const string ReleaseName = "My";
+    const string ReleaseName = "VSCS";
 
     // ILRepack does not merge these assemblies into the extension assembly
     static readonly string[] RepackExcludedAssemblyFileNames =
@@ -76,8 +76,8 @@ partial class Build : FalloutBuild
         // "0Harmony.dll",
     ];
 
-    AbsolutePath ExtensionProjectPath => RootDirectory / "source" / "MyExtension" / "MyExtension.csproj";
-    AbsolutePath TestsProjectPath => RootDirectory / "source" / "MyExtension.Tests" / "MyExtension.Tests.csproj";
+    AbsolutePath ExtensionProjectPath => RootDirectory / "source" / "VSCSExtension" / "VSCSExtension.csproj";
+    AbsolutePath TestsProjectPath => RootDirectory / "source" / "VSCSExtension.Tests" / "VSCSExtension.Tests.csproj";
 
     // release-please keeps the release version in this file
     AbsolutePath VersionFilePath => RootDirectory / "version.txt";

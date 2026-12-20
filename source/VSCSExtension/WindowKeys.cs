@@ -1,4 +1,4 @@
-namespace MyExtension;
+namespace VSCSExtension;
 
 public static class WindowKeys
 {
