@@ -69,10 +69,12 @@ public readonly record struct LineKey(string Provider, string Id)
 /// <param name="Type">How the line behaves when it is called.</param>
 /// <param name="State">The state of the line.</param>
 /// <param name="Available">False when the line cannot be called now, for example because nobody is at the other end.</param>
+/// <param name="Facility">The kind of position at the other end, which the direct access filters go by.</param>
 public sealed record CoordinationLine(
     LineKey Key,
     IReadOnlyList<string> Label,
     string? Callsign,
     LineType Type,
     LineState State,
-    bool Available);
+    bool Available,
+    Facility Facility = Facility.Unknown);

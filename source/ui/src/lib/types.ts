@@ -9,6 +9,10 @@ export type LineKey = {
     id: string;
 };
 
+/** The kind of position at the other end of a line: en route (CTR, FSS, RDO), terminal (APP, DEP, FMP), aerodrome
+ * (TWR, GND, DEL, RMP) or an ATIS. */
+export type Facility = "unknown" | "enroute" | "terminal" | "aerodrome" | "atis";
+
 export type CoordinationLine = {
     key: LineKey;
     label: string[];
@@ -16,6 +20,7 @@ export type CoordinationLine = {
     type: LineType;
     state: LineState;
     available: boolean;
+    facility: Facility;
 };
 
 export type RadioStation = {
@@ -57,6 +62,7 @@ export type StateSnapshot = {
     stations: RadioStation[];
     transmitting: boolean;
     crossCoupled: boolean;
+    calls: CallRecord[];
 };
 
 export type Command =
@@ -77,7 +83,8 @@ export type Command =
     | "window_set_fullscreen"
     | "window_get_fullscreen"
     | "remote_access_get"
-    | "remote_access_enable";
+    | "remote_access_enable"
+    | "calls_clear";
 
 export type EventPayloads = {
     session: SessionInfo;
@@ -87,6 +94,7 @@ export type EventPayloads = {
     "radio:transmitting": boolean;
     "radio:cross_coupled": boolean;
     "window:fullscreen": boolean;
+    "calls:history": CallRecord[];
 };
 
 export type EventName = keyof EventPayloads;
@@ -113,4 +121,20 @@ export type StationOption = {
     callsign: string;
     /** Its position ID, e.g. "SAN", if it has one. */
     positionId: string | null;
+};
+
+/** A call in the history, as the telephone page's call list shows it. */
+export type CallRecord = {
+    id: number;
+    line: LineKey;
+    /** The position at the other end, as its key shows it. */
+    name: string;
+    callsign: string | null;
+    direction: "incoming" | "outgoing";
+    /** When the call started, as an ISO 8601 time. */
+    time: string;
+    /** The voice path opened. */
+    answered: boolean;
+    /** The call is over. */
+    ended: boolean;
 };

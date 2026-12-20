@@ -34,8 +34,8 @@ public interface IDirectAccessLayout
 }
 
 /// <summary>
-/// One tab of each page of vatSys's own VSCS: COORD for the hotlines and coldlines, and MONITOR for the monitor
-/// lines, in the order vatSys has them. A page with no lines has no tab.
+/// A single COORD tab with all of vatSys's lines, in the order vatSys has them. With no lines there is no tab. More
+/// tabs, each with its own keys, will come from the config file.
 /// </summary>
 public sealed class VatSysPagesLayout : IDirectAccessLayout
 {
@@ -47,19 +47,8 @@ public sealed class VatSysPagesLayout : IDirectAccessLayout
 
     public IReadOnlyList<DirectAccessTab> GetTabs(IReadOnlyList<CoordinationLine> lines)
     {
-        var tabs = new List<DirectAccessTab>();
-        Add("coord", "COORD", l => l.Type is LineType.Hotline or LineType.Coldline);
-        Add("monitor", "MONITOR", l => l.Type is LineType.MonitorIn or LineType.MonitorOut);
-        return tabs;
-
-        void Add(string id, string label, Func<CoordinationLine, bool> onPage)
-        {
-            var keys = lines.Where(onPage).Select(l => new DirectAccessKey(l.Key)).ToList();
-            if (keys.Count > 0)
-            {
-                tabs.Add(new DirectAccessTab(id, label, Rows, Columns, keys));
-            }
-        }
+        var keys = lines.Select(l => new DirectAccessKey(l.Key)).ToList();
+        return keys.Count > 0 ? [new DirectAccessTab("coord", "COORD", Rows, Columns, keys)] : [];
     }
 }
 

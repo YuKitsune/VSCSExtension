@@ -1,5 +1,5 @@
 import {clsx} from "clsx";
-import {useState} from "react";
+import {type RefObject, useEffect, useRef, useState} from "react";
 import speaker from "../assets/speaker.svg";
 import AddFrequencyDialog from "../components/AddFrequencyDialog.tsx";
 import Button from "../components/Button.tsx";
@@ -7,7 +7,7 @@ import RemoveFrequencyDialog from "../components/RemoveFrequencyDialog.tsx";
 import {setReceive, setTransmit, useVscsStore} from "../lib/store.ts";
 import type {RadioStation} from "../lib/types.ts";
 
-/** With this many frequencies, the Add tile goes: the split page has room for two columns of them. */
+/** With this many frequencies, the Add tile goes: the radio panel has room for two columns of them. */
 export const MAX_FREQUENCIES = 8;
 
 /**
@@ -21,13 +21,8 @@ function RadioPage({split = false}: {split?: boolean}) {
     const [removing, setRemoving] = useState<RadioStation | undefined>();
 
     return (
-        // Down each column from the top, then on into the next column, scrolling sideways past the last
-        <div
-            className="relative w-full h-full overflow-x-auto overflow-y-hidden scrollbar-none"
-            onWheel={e => {
-                e.currentTarget.scrollLeft += e.deltaY;
-            }}
-        >
+        // Down each column from the top, then on into the next column. The VSCS does not scroll.
+        <div className="relative w-full h-full overflow-hidden">
             <div className="h-full w-max p-1.5 flex flex-col flex-wrap content-start gap-2">
                 {stations.map(station => (
                     <FrequencyObject
@@ -140,6 +135,45 @@ function callsignTextSize(length: number): string {
     if (length === 8) return "";
     if (length === 9) return "text-sm";
     return "text-xs";
+}
+
+// The panel's layout (split): frequency objects 10rem wide and 6.188rem high, 0.5rem apart, inside 0.375rem of
+// padding and the frame's borders (1px and 2px).
+const OBJECT_WIDTH_REM = 10;
+const OBJECT_HEIGHT_REM = 6.188;
+const GAP_REM = 0.5;
+const PADDING_REM = 0.375;
+const BORDERS_PX = 3;
+const MAX_COLUMNS = 2;
+
+/**
+ * The radio panel's width: as many columns as its items (the frequencies, and the Add tile) need at the height of the
+ * element in the ref, up to two. The element must be as high as the panel.
+ */
+export function useRadioPanelWidth(): {ref: RefObject<HTMLDivElement | null>; width: string} {
+    const stations = useVscsStore(state => state.stations);
+    const ref = useRef<HTMLDivElement>(null);
+    const [height, setHeight] = useState(0);
+
+    useEffect(() => {
+        const element = ref.current;
+        if (element === null) return;
+
+        const observer = new ResizeObserver(entries => setHeight(entries[0].contentRect.height));
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, []);
+
+    const items = stations.length + (stations.length < MAX_FREQUENCIES ? 1 : 0);
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const space = height - BORDERS_PX - 2 * PADDING_REM * rem + GAP_REM * rem;
+    const perColumn = height > 0 ? Math.max(1, Math.floor(space / ((OBJECT_HEIGHT_REM + GAP_REM) * rem))) : 4;
+    const count = Math.min(MAX_COLUMNS, Math.max(1, Math.ceil(items / perColumn)));
+
+    const width =
+        `calc(${count} * ${OBJECT_WIDTH_REM}rem + ${count - 1} * ${GAP_REM}rem` +
+        ` + ${2 * PADDING_REM}rem + ${BORDERS_PX}px)`;
+    return {ref, width};
 }
 
 export default RadioPage;

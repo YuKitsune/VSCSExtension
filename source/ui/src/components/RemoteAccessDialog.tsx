@@ -1,3 +1,4 @@
+import {createPortal} from "react-dom";
 import {useEffect, useState} from "react";
 import {transport} from "../lib/transport.ts";
 import type {RemoteAccessInfo} from "../lib/types.ts";
@@ -33,14 +34,15 @@ function RemoteAccessDialog(props: {onClose: () => void}) {
 
     const url = info?.urls[selected];
 
-    return (
+    // In the page body, so no panel's stacking can put anything over it
+    return createPortal(
         <div
             data-no-drag
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
             onClick={props.onClose}
         >
             <div
-                className="w-[30rem] max-w-[95vw] max-h-[95vh] overflow-auto flex flex-col gap-3 p-4 bg-gray-300 border-2 border-gray-700 rounded-md"
+                className="w-[30rem] max-w-[95vw] max-h-[95vh] overflow-hidden flex flex-col gap-3 p-4 bg-gray-300 border-2 border-gray-700 rounded-md"
                 onClick={e => e.stopPropagation()}
             >
                 <p className="text-lg font-bold">Open on another device</p>
@@ -53,7 +55,12 @@ function RemoteAccessDialog(props: {onClose: () => void}) {
                             To open the VSCS on a tablet or another computer, allow it on your network first. If Windows
                             asks whether vatSys may use the network, allow it.
                         </p>
-                        <Button color="cyan" className="h-14 w-full text-lg" onClick={() => void enable()} disabled={busy}>
+                        <Button
+                            color="cyan"
+                            className="h-14 w-full text-lg"
+                            onClick={() => void enable()}
+                            disabled={busy}
+                        >
                             {busy ? "Allowing..." : "Allow on my network"}
                         </Button>
                     </>
@@ -106,7 +113,8 @@ function RemoteAccessDialog(props: {onClose: () => void}) {
                     Close
                 </Button>
             </div>
-        </div>
+        </div>,
+        document.body,
     );
 }
 

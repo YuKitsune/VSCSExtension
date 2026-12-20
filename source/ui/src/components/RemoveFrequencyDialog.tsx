@@ -1,3 +1,4 @@
+import {createPortal} from "react-dom";
 import {useState} from "react";
 import {removeStation, useVscsStore} from "../lib/store.ts";
 import type {RadioStation} from "../lib/types.ts";
@@ -18,7 +19,8 @@ function RemoveFrequencyDialog({station, onClose}: {station: RadioStation; onClo
         }
     };
 
-    return (
+    // In the page body, so no panel's stacking can put anything over it
+    return createPortal(
         <div
             className="z-50 fixed inset-0 flex justify-center items-center bg-[rgba(0,0,0,0.5)]"
             onClick={busy ? undefined : onClose}
@@ -43,7 +45,8 @@ function RemoveFrequencyDialog({station, onClose}: {station: RadioStation; onClo
                     <p className="w-full text-center text-sm font-semibold">TX is selected on this frequency.</p>
                 )}
             </div>
-        </div>
+        </div>,
+        document.body,
     );
 }
 

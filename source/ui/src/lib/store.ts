@@ -1,6 +1,8 @@
 import {create} from "zustand";
+import type {Filter} from "./filters.ts";
 import {transport} from "./transport.ts";
 import type {
+    CallRecord,
     CoordinationLine,
     DirectAccessTab,
     LineColours,
@@ -10,11 +12,8 @@ import type {
     StateSnapshot,
 } from "./types.ts";
 
-/** Split: the frequencies on the left and the direct access keys on the right, the default. Phone: only the keys. */
-export type Page = "split" | "phone";
-
 /** A menu shown over the main area, as in the vacs client. */
-export type Menu = "settings";
+export type Menu = "settings" | "telephone";
 
 type VscsState = {
     /** The WebSocket to the extension is open and the state has loaded. */
@@ -29,8 +28,11 @@ type VscsState = {
     transmitting: boolean;
     /** Cross-coupling (CPL): the frequencies with TX on are joined. */
     crossCoupled: boolean;
-    page: Page;
-    /** The open menu, if any, over the page. */
+    /** The calls of this session, newest first. */
+    calls: CallRecord[];
+    /** The direct access filter (the tabs down the right of the keys): which kinds of position show. */
+    filter: Filter;
+    /** The open menu, if any, over the panels. */
     menu: Menu | undefined;
     /** The line keys' colours, from the vatSys profile. */
     lineColours: LineColours;
@@ -59,7 +61,8 @@ export const useVscsStore = create<VscsState>()(() => ({
     stations: [],
     transmitting: false,
     crossCoupled: true,
-    page: "split",
+    calls: [],
+    filter: "all",
     menu: undefined,
     lineColours: DEFAULT_LINE_COLOURS,
     zoom: 1,
@@ -69,9 +72,6 @@ export const useVscsStore = create<VscsState>()(() => ({
 
 /** The UI is in the vatSys window (?desktop), not a browser. */
 export const isDesktopWindow = new URLSearchParams(window.location.search).has("desktop");
-
-// As in the vacs client, going to a page closes the menu over it
-export const goToPage = (page: Page) => useVscsStore.setState({page, menu: undefined});
 
 export const openMenu = (menu: Menu) => useVscsStore.setState({menu});
 
@@ -89,6 +89,7 @@ async function run(action: () => Promise<unknown>) {
 }
 
 export const call = (key: LineKey) => run(() => transport.invoke("coordination_call", {...key}));
+export const clearCalls = () => run(() => transport.invoke("calls_clear"));
 export const answer = (key: LineKey) => run(() => transport.invoke("coordination_answer", {...key}));
 export const hangUp = (key: LineKey) => run(() => transport.invoke("coordination_hangup", {...key}));
 export const hangUpAll = () => run(() => transport.invoke("coordination_hangup_all"));
@@ -99,11 +100,12 @@ export const setCrossCoupled = (value: boolean) => run(() => transport.invoke("r
 
 export const setTransmit = (station: RadioStation, value: boolean) =>
     run(() => transport.invoke("radio_set_tx", {id: station.id, value}));
-export const removeStation = (station: RadioStation) =>
-    run(() => transport.invoke("radio_remove", {id: station.id}));
+export const removeStation = (station: RadioStation) => run(() => transport.invoke("radio_remove", {id: station.id}));
 
-// Both pages show the keys; choosing a tab closes the menu over them, as in the vacs client
+// Choosing a tab or a filter closes the menu over the keys, as in the vacs client
 export const chooseTab = (id: string) => useVscsStore.setState({activeTab: id, menu: undefined});
+
+export const chooseFilter = (filter: Filter) => useVscsStore.setState({filter, menu: undefined});
 
 /**
  * What pressing a line's key does, like a VACS direct access key: call an idle line, answer an incoming call, and
@@ -155,6 +157,9 @@ export function connectToExtension() {
                     break;
                 case "radio:stations":
                     useVscsStore.setState({stations: payload as RadioStation[]});
+                    break;
+                case "calls:history":
+                    useVscsStore.setState({calls: payload as CallRecord[]});
                     break;
                 case "radio:cross_coupled":
                     useVscsStore.setState({crossCoupled: payload as boolean});

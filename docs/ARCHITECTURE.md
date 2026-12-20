@@ -59,7 +59,9 @@ the line. The UI only talks to the service, so it does not change when a provide
 To add a calling system:
 
 1. Implement `ICoordinationProvider` with a new, stable `Id`. Report its lines with `LineType` (hotline, coldline,
-   monitor in or out) and `LineState` (idle, incoming, outgoing, connected), and raise `LinesChanged` when they change.
+   monitor in or out), `LineState` (idle, incoming, outgoing, connected) and `Facility` (en route, terminal,
+   aerodrome, ATIS, or unknown; `Facilities.FromCallsign` reads it from a callsign's suffix), and raise
+   `LinesChanged` when they change.
 2. Register it in `Extension.ConfigureExtension` as another `ICoordinationProvider`.
 
 To replace vatSys's lines, remove the registration of `VatSysCoordinationProvider`.
@@ -77,7 +79,7 @@ camelCase strings.
 
 | Command | Args |
 |---|---|
-| `state_get` | none. Returns the session, lines, direct access tabs (`tabs`), stations, whether transmitting and cross-coupled, and the line keys' colours from the vatSys profile (`lineColours`, null before the profile loads). |
+| `state_get` | none. Returns the session, lines, direct access tabs (`tabs`), stations, whether transmitting and cross-coupled, the call history (`calls`), and the line keys' colours from the vatSys profile (`lineColours`, null before the profile loads). |
 | `coordination_call`, `coordination_answer`, `coordination_hangup` | `{provider, id}` |
 | `coordination_hangup_all` | none (the END key) |
 | `radio_set_rx`, `radio_set_tx` | `{id, value}`. TX on turns RX on; RX off turns TX off |
@@ -92,8 +94,9 @@ camelCase strings.
 | `window_get_fullscreen` | none |
 | `remote_access_get` | none. Returns `{enabled, urls}`: whether other devices can open the UI, and its addresses with the access key |
 | `remote_access_enable` | none. Listens on the network, and returns `{enabled, urls}` |
+| `calls_clear` | none. Forgets the call history. The history (`CallHistory`, Core) is worked out from the lines' states as they change: ringing in is an incoming call, ringing out an outgoing one, and either is answered once it connects. A line that connects at once is outgoing if a UI called it in the last 10 seconds. It keeps the last 100 calls while the extension runs |
 
-Events: `session`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`. Each carries the whole new value.
+Events: `session`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`, `calls:history`. Each carries the whole new value.
 
 The `window_*` commands and event are for the UI in the vatSys window, which opens the page with `?desktop`. A UI in a browser zooms itself and uses the browser's full screen.
 
@@ -141,8 +144,14 @@ The direct access keys are paged by tabs. An `IDirectAccessLayout` (Core) arrang
 grid of rows by columns, and keys that each name a line and, optionally, a fixed cell. `DirectAccessPlacement.Place`
 then gives every key its cell: it drops keys for lines that are not there and keys outside the grid or on a taken
 cell, fills the free cells down each column and then across, and continues a full tab on more tabs ("COORD 2"). The
-UI only draws the cells it is sent.
+UI takes the keys in that order (down each column of the grid, then across) and flows them, as fixed-size squares,
+into as many rows and columns as fit its panel; when they do not all fit, the last cell is a key to the next page.
 
-The default layout, `VatSysPagesLayout`, makes a tab of each page of vatSys's own VSCS: COORD for the hotlines and
-coldlines and MONITOR for the monitor lines, each a 6 by 5 grid. A layout from the config file, with fixed positions
-per tab, can replace it through `CoordinationService`'s constructor without changing the UI.
+The default layout, `VatSysPagesLayout`, puts all of vatSys's lines on a single COORD tab, a 6 by 5 grid. A layout
+from the config file, with its own tabs and fixed positions on each, can replace it through `CoordinationService`'s
+constructor without changing the UI.
+
+The UI shows the tabs along the bottom of the keys, and filters down their right: ALL, ENR (CTR, FSS, RDO), TCU (APP,
+DEP, FMP), AD (TWR, GND, DEL, RMP) and ATIS, which go by each line's `facility`. Under a filter, the UI shows only the
+matching keys of the chosen tab. The radio panel beside the keys has a single
+Radio tab for now.

@@ -1,15 +1,15 @@
 import {type ReactNode, useEffect, useState} from "react";
 import Button from "../components/Button.tsx";
+import CloseButton from "../components/CloseButton.tsx";
 import RemoteAccessDialog from "../components/RemoteAccessDialog.tsx";
-import {closeMenu, isDesktopWindow, useVscsStore} from "../lib/store.ts";
+import {isDesktopWindow, useVscsStore} from "../lib/store.ts";
 import {transport} from "../lib/transport.ts";
 import {WAKE_LOCK_TEXT, useWakeLockStatus} from "../lib/wake-lock.ts";
 import {canToggleFullscreen, resetZoom, toggleFullscreen, zoomIn, zoomOut} from "../lib/zoom.ts";
 
 // Only this computer offers the QR code: a device that scanned it has no need of it, and turning on access from the
 // network is for the computer running vatSys to decide.
-const onThisComputer =
-    isDesktopWindow || ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+const onThisComputer = isDesktopWindow || ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
 
 // The settings menu, over the main area, styled as the vacs client's (pages/SettingsPage.tsx): a blue frame with the
 // title, sections with headings on grey, and the keys along the bottom. In the vatSys window the zoom and full screen
@@ -32,20 +32,35 @@ function SettingsPage() {
     return (
         <div className="h-full w-full bg-blue-700 px-2 pb-2 flex flex-col rounded-sm">
             <p className="w-full text-white bg-blue-700 font-semibold text-center">Settings</p>
-            <div className="w-full grow min-h-0 rounded-b-sm bg-[#B5BBC6] flex flex-col overflow-auto">
+            <div className="w-full grow min-h-0 rounded-b-sm bg-[#B5BBC6] flex flex-col overflow-hidden">
                 <div className="w-full grow border-b-2 border-zinc-200 flex flex-row">
                     <div className="h-full grow flex flex-col border-r-2 border-zinc-200">
                         <SectionHeading>Display</SectionHeading>
                         <div className="px-3 py-3 flex flex-col gap-3">
                             <div className="flex flex-row items-center gap-3 [&>button]:h-16">
-                                <Button color="gray" className="w-16 text-2xl" title="Zoom out (Ctrl -)" onClick={() => void zoomOut()}>
+                                <Button
+                                    color="gray"
+                                    className="w-16 text-2xl"
+                                    title="Zoom out (Ctrl -)"
+                                    onClick={() => void zoomOut()}
+                                >
                                     −
                                 </Button>
                                 <p className="w-16 text-center text-lg font-semibold">{Math.round(zoom * 100)}%</p>
-                                <Button color="gray" className="w-16 text-2xl" title="Zoom in (Ctrl +)" onClick={() => void zoomIn()}>
+                                <Button
+                                    color="gray"
+                                    className="w-16 text-2xl"
+                                    title="Zoom in (Ctrl +)"
+                                    onClick={() => void zoomIn()}
+                                >
                                     +
                                 </Button>
-                                <Button color="gray" className="w-20 text-sm" title="Reset zoom (Ctrl 0)" onClick={() => void resetZoom()}>
+                                <Button
+                                    color="gray"
+                                    className="w-20 text-sm"
+                                    title="Reset zoom (Ctrl 0)"
+                                    onClick={() => void resetZoom()}
+                                >
                                     <p>
                                         Reset
                                         <br />
@@ -108,19 +123,6 @@ function SettingsPage() {
 
 function SectionHeading({children}: {children: ReactNode}) {
     return <p className="w-full text-center border-b-2 border-zinc-200 uppercase font-semibold">{children}</p>;
-}
-
-// The vacs client's close key: a boxed cross
-function CloseButton() {
-    return (
-        <Button color="gray" className="w-[4.5rem] h-full" title="Close" onClick={closeMenu}>
-            <svg width="26" height="26" viewBox="0 0 128 128" fill="none" className="w-full">
-                <rect x="4" y="4" width="120" height="120" stroke="black" strokeWidth="14" />
-                <path d="M98 30L30 98" stroke="black" strokeWidth="12" />
-                <path d="M30 30L98 98" stroke="black" strokeWidth="12" />
-            </svg>
-        </Button>
-    );
 }
 
 export default SettingsPage;

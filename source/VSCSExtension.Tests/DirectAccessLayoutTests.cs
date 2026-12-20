@@ -8,7 +8,7 @@ public class DirectAccessLayoutTests
     readonly FakeCoordinationProvider _vatSys = new("vatsys");
 
     [Fact]
-    public void VatSysPages_MakeATabOfEachPageThatHasLines()
+    public void VatSysLayout_PutsAllTheLinesOnOneCoordTab()
     {
         _vatSys.AddLine("hot", type: LineType.Hotline);
         _vatSys.AddLine("cold", type: LineType.Coldline);
@@ -17,9 +17,8 @@ public class DirectAccessLayoutTests
 
         var tabs = service.GetTabs();
 
-        tabs.Select(t => t.Label).ShouldBe(["COORD", "MONITOR"]);
-        tabs[0].Keys.Select(k => (k.Line.Id, k.Row, k.Column)).ShouldBe([("hot", 0, 0), ("cold", 1, 0)]);
-        tabs[1].Keys.Select(k => k.Line.Id).ShouldBe(["mon"]);
+        tabs.Select(t => t.Label).ShouldBe(["COORD"]);
+        tabs[0].Keys.Select(k => (k.Line.Id, k.Row, k.Column)).ShouldBe([("hot", 0, 0), ("cold", 1, 0), ("mon", 2, 0)]);
     }
 
     [Fact]
@@ -82,4 +81,23 @@ public class DirectAccessLayoutTests
 
     static IReadOnlyList<CoordinationLine> Lines(params string[] ids) =>
         ids.Select(id => new CoordinationLine(Key(id), [id], id, LineType.Coldline, LineState.Idle, true)).ToList();
+
+    [Theory]
+    [InlineData("BN-SS_CTR", Facility.Enroute)]
+    [InlineData("ML_FSS", Facility.Enroute)]
+    [InlineData("SY-N_APP", Facility.Terminal)]
+    [InlineData("SY_DEP", Facility.Terminal)]
+    [InlineData("ML-FMP", Facility.Terminal)]
+    [InlineData("BN_TWR", Facility.Aerodrome)]
+    [InlineData("sy_gnd", Facility.Aerodrome)]
+    [InlineData("SY_DEL", Facility.Aerodrome)]
+    [InlineData("SY_RMP", Facility.Aerodrome)]
+    [InlineData("YBBN_ATIS", Facility.Atis)]
+    [InlineData("BN_OBS", Facility.Unknown)]
+    [InlineData("SDY", Facility.Unknown)]
+    [InlineData(null, Facility.Unknown)]
+    public void Facilities_ComeFromTheCallsignSuffix(string? callsign, Facility facility)
+    {
+        Facilities.FromCallsign(callsign).ShouldBe(facility);
+    }
 }

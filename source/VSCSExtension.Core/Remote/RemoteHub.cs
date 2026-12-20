@@ -81,6 +81,9 @@ public sealed class RemoteHub : IDisposable
 
         /// <summary>Allows access from the network. Returns a <see cref="RemoteAccessInfo"/>. No args.</summary>
         public const string RemoteAccessEnable = "remote_access_enable";
+
+        /// <summary>Forgets the call history.</summary>
+        public const string ClearCallHistory = "calls_clear";
     }
 
     public static class Events
@@ -105,6 +108,9 @@ public sealed class RemoteHub : IDisposable
 
         /// <summary>Payload: true while the vatSys window is full screen.</summary>
         public const string WindowFullscreen = "window:fullscreen";
+
+        /// <summary>The call history, newest first.</summary>
+        public const string CallHistory = "calls:history";
     }
 
     /// <summary>Everything the UI shows. The UI asks for it when it connects, then follows the events.</summary>
@@ -115,6 +121,7 @@ public sealed class RemoteHub : IDisposable
         IReadOnlyList<RadioStation> Stations,
         bool Transmitting,
         bool CrossCoupled,
+        IReadOnlyList<CallRecord> Calls,
         LineColours? LineColours);
 
     public static readonly JsonSerializerOptions JsonOptions = new()
@@ -130,6 +137,7 @@ public sealed class RemoteHub : IDisposable
     readonly IDesktopWindow? _window;
     readonly IRemoteAccess? _remoteAccess;
     readonly ILineColourProvider? _lineColours;
+    readonly CallHistory _calls;
 
     // The UIs holding push to talk down. The controller transmits while any does.
     readonly HashSet<string> _pushToTalkHolders = new(StringComparer.Ordinal);
@@ -141,7 +149,8 @@ public sealed class RemoteHub : IDisposable
         ISessionProvider session,
         IDesktopWindow? window = null,
         IRemoteAccess? remoteAccess = null,
-        ILineColourProvider? lineColours = null)
+        ILineColourProvider? lineColours = null,
+        Func<DateTimeOffset>? now = null)
     {
         _coordination = coordination;
         _radio = radio;
@@ -149,6 +158,9 @@ public sealed class RemoteHub : IDisposable
         _window = window;
         _remoteAccess = remoteAccess;
         _lineColours = lineColours;
+        _calls = new CallHistory(now);
+        _calls.Update(_coordination.GetLines());
+        _calls.Changed += OnCallsChanged;
 
         _coordination.LinesChanged += OnLinesChanged;
         _radio.StationsChanged += OnStationsChanged;
@@ -223,7 +235,9 @@ public sealed class RemoteHub : IDisposable
                 return GetState();
 
             case Commands.Call:
-                await _coordination.Call(GetLineKey(args), cancellationToken);
+                var dialled = GetLineKey(args);
+                _calls.NoteDialled(dialled);
+                await _coordination.Call(dialled, cancellationToken);
                 return null;
 
             case Commands.Answer:
@@ -280,6 +294,10 @@ public sealed class RemoteHub : IDisposable
             case Commands.RemoteAccessGet:
                 return GetRemoteAccess().GetInfo();
 
+            case Commands.ClearCallHistory:
+                _calls.Clear();
+                return null;
+
             case Commands.RemoteAccessEnable:
                 return await GetRemoteAccess().Enable(cancellationToken);
 
@@ -298,6 +316,7 @@ public sealed class RemoteHub : IDisposable
             _radio.GetStations(),
             _radio.Transmitting,
             _radio.CrossCoupled,
+            _calls.GetCalls(),
             _lineColours?.GetLineColours());
     }
 
@@ -337,7 +356,10 @@ public sealed class RemoteHub : IDisposable
         var lines = _coordination.GetLines();
         Emit(Events.Lines, lines);
         Emit(Events.Tabs, _coordination.GetTabs(lines));
+        _calls.Update(lines);
     }
+
+    void OnCallsChanged(object? sender, EventArgs e) => Emit(Events.CallHistory, _calls.GetCalls());
 
     void OnStationsChanged(object? sender, EventArgs e) => Emit(Events.Stations, _radio.GetStations());
 
@@ -392,6 +414,7 @@ public sealed class RemoteHub : IDisposable
     public void Dispose()
     {
         _coordination.LinesChanged -= OnLinesChanged;
+        _calls.Changed -= OnCallsChanged;
         _radio.StationsChanged -= OnStationsChanged;
         _radio.TransmittingChanged -= OnTransmittingChanged;
         _radio.CrossCoupledChanged -= OnCrossCoupledChanged;

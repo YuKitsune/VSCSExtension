@@ -1,3 +1,4 @@
+import {createPortal} from "react-dom";
 import {type FormEvent, useEffect, useState} from "react";
 import {transport} from "../lib/transport.ts";
 import type {StationOption} from "../lib/types.ts";
@@ -38,10 +39,11 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
         void add(name);
     };
 
-    return (
+    // In the page body, so no panel's stacking can put anything over it
+    return createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={props.onClose}>
             <form
-                className="w-[30rem] max-w-[95vw] max-h-[95vh] overflow-auto flex flex-col gap-3 p-4 bg-gray-300 border-2 border-gray-700 rounded-md"
+                className="w-[30rem] max-w-[95vw] max-h-[95vh] overflow-hidden flex flex-col gap-3 p-4 bg-gray-300 border-2 border-gray-700 rounded-md"
                 onClick={e => e.stopPropagation()}
                 onSubmit={submit}
             >
@@ -112,7 +114,8 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
                     </Button>
                 </div>
             </form>
-        </div>
+        </div>,
+        document.body,
     );
 }
 

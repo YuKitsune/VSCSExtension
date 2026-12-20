@@ -19,10 +19,12 @@
         border-color: currentColor;
     }
 
+    /* The VSCS fills the window and never scrolls, nor bounces on a tablet */
     html,
     body,
     #root {
         height: 100%;
+        overflow: hidden;
     }
 
     body {
@@ -33,14 +35,6 @@
 }
 
 @layer utilities {
-    .scrollbar-none {
-        scrollbar-width: none;
-    }
-
-    .scrollbar-none::-webkit-scrollbar {
-        display: none;
-    }
-
     /* The frequency objects draw their gray keys' dark edge lighter */
     .override-gray .border-r-gray-700 {
         border-right-color: theme("colors.gray.600");

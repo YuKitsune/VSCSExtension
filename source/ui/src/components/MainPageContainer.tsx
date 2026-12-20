@@ -7,7 +7,7 @@ function MainPageContainer(props: {children: ReactNode; width?: string; classNam
     return (
         <div
             className={clsx(
-                "relative h-full shrink-0 bg-[#B5BBC6] border-l border-t border-r-2 border-b-2 border-gray-700 rounded-sm flex flex-row",
+                "relative z-10 h-full shrink-0 bg-[#B5BBC6] border-l border-t border-r-2 border-b-2 border-gray-700 rounded-sm flex flex-row",
                 props.width === undefined && "flex-1 min-w-0",
                 props.className,
             )}

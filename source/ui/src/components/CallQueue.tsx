@@ -20,7 +20,7 @@ function CallQueue() {
     const incoming = lines.filter(l => l.state === "incoming");
 
     return (
-        <div className="flex flex-col-reverse gap-2.5 pt-3 pr-px overflow-y-auto [&>button]:shrink-0 scrollbar-none">
+        <div className="flex flex-col-reverse gap-2.5 pt-3 pr-px overflow-hidden [&>button]:shrink-0">
             {/* Call Display */}
             {current !== undefined ? (
                 <QueueButton line={current} blink={blink} softDisabled />

@@ -279,4 +279,24 @@ public class RemoteHubTests
         changed.GetProperty("name").GetString().ShouldBe("radio:cross_coupled");
         changed.GetProperty("payload").GetBoolean().ShouldBeFalse();
     }
+
+    [Fact]
+    public async Task CallHistory_FollowsTheLines_AndClears()
+    {
+        _vatSys.AddLine("SDY");
+        using var hub = CreateHub();
+        var events = new List<JsonElement>();
+        hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement);
+
+        await Send(hub, """{"type":"invoke","id":"1","cmd":"coordination_call","args":{"provider":"vatsys","id":"SDY"}}""");
+        _vatSys.Lines[0] = _vatSys.Lines[0] with { State = LineState.Outgoing };
+        _vatSys.RaiseLinesChanged();
+        var state = await Send(hub, """{"type":"invoke","id":"2","cmd":"state_get"}""");
+        await Send(hub, """{"type":"invoke","id":"3","cmd":"calls_clear"}""");
+
+        var call = state.GetProperty("data").GetProperty("calls").EnumerateArray().ShouldHaveSingleItem();
+        call.GetProperty("direction").GetString().ShouldBe("outgoing");
+        events.Last(e => e.GetProperty("name").GetString() == "calls:history")
+            .GetProperty("payload").GetArrayLength().ShouldBe(0);
+    }
 }

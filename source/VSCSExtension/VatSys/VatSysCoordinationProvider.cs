@@ -133,17 +133,32 @@ sealed class VatSysCoordinationProvider(ILogger<VatSysCoordinationProvider> logg
             }
 
             var linesById = new Dictionary<string, VSCSLine>(StringComparer.Ordinal);
-            var snapshot = new List<CoordinationLine>();
+            var found = new List<(VSCSLine Line, CoordinationLine Coordination)>();
             foreach (var line in Audio.VSCSLines.ToArray())
             {
                 if (line is null || line.Type == VSCSLineTypes.None)
                     continue;
 
+                // IDs in vatSys's own order, so they do not change with the sorting below
                 var id = UniqueId(linesById, $"{line.Type}:{line.Name}");
                 linesById.Add(id, line);
                 line.StateChanged += OnLineStateChanged;
-                snapshot.Add(ToLine(id, line));
+                found.Add((line, ToLine(id, line)));
             }
+
+            // The order of vatSys's own VSCS (VSCSControlDX.PaintCoordPage): the hotlines, then the coldlines, each
+            // sorted by the text of their keys. Then the monitor lines, which vatSys has on a page of their own, sorted
+            // the same way.
+            var snapshot = found
+                .OrderBy(f => f.Line.Type switch
+                {
+                    VSCSLineTypes.Hotline => 0,
+                    VSCSLineTypes.Coldline => 1,
+                    _ => 2
+                })
+                .ThenBy(f => KeyText(f.Line), StringComparer.CurrentCulture)
+                .Select(f => f.Coordination)
+                .ToList();
 
             _linesById = linesById;
             lock (_gate)
@@ -194,7 +209,31 @@ sealed class VatSysCoordinationProvider(ILogger<VatSysCoordinationProvider> logg
             callsign,
             ToType(line.Type),
             ToState(line.State),
-            Available: callsign is not null || line.External);
+            Available: callsign is not null || line.External,
+            Facility: FacilityOf(line, callsign));
+    }
+
+    // The text vatSys sorts its keys by (VSCSControlDX.GetLineButtonText): the sector's name in capitals, or else the
+    // line's name, with its underscores as line breaks
+    static string KeyText(VSCSLine line)
+    {
+        return line.Sector is { } sector
+            ? (sector.Name ?? string.Empty).ToUpperInvariant()
+            : (line.Name ?? string.Empty).Replace('_', '\n');
+    }
+
+    // The kind of position at the other end, from the callsign of the line's sector in the profile (BN-SS_CTR), else
+    // the line's name, else whoever is online there
+    static Facility FacilityOf(VSCSLine line, string? callsign)
+    {
+        foreach (var candidate in new[] { line.Sector?.Callsign, line.Name, callsign })
+        {
+            var facility = Facilities.FromCallsign(candidate);
+            if (facility != Facility.Unknown)
+                return facility;
+        }
+
+        return Facility.Unknown;
     }
 
     static LineType ToType(VSCSLineTypes type) => type switch

@@ -3,25 +3,28 @@ import {useEffect} from "react";
 import telephone from "./assets/telephone.svg";
 import Button from "./components/Button.tsx";
 import CallQueue from "./components/CallQueue.tsx";
-import DirectAccessTabs from "./components/DirectAccessTabs.tsx";
-import MainPageContainer from "./components/MainPageContainer.tsx";
-import PttButton from "./components/PttButton.tsx";
 import Clock from "./components/Clock.tsx";
+import DirectAccessTabs from "./components/DirectAccessTabs.tsx";
+import FilterTabs from "./components/FilterTabs.tsx";
 import FunctionKeys from "./components/FunctionKeys.tsx";
 import InfoGrid from "./components/InfoGrid.tsx";
-import {useBlink} from "./lib/blink.ts";
-import {getCallStateColors} from "./lib/call-state-colors.ts";
-import {connectToExtension, goToPage, hangUpAll, setCrossCoupled, useVscsStore} from "./lib/store.ts";
+import MainPageContainer from "./components/MainPageContainer.tsx";
+import PttButton from "./components/PttButton.tsx";
+import RadioTabs from "./components/RadioTabs.tsx";
+import {closeMenu, connectToExtension, hangUpAll, openMenu, setCrossCoupled, useVscsStore} from "./lib/store.ts";
 import {useWakeLock} from "./lib/wake-lock.ts";
 import {useBrowserZoom} from "./lib/zoom.ts";
 import PhonePage from "./pages/PhonePage.tsx";
-import SplitPage from "./pages/SplitPage.tsx";
+import RadioPage, {useRadioPanelWidth} from "./pages/RadioPage.tsx";
 import SettingsPage from "./pages/SettingsPage.tsx";
+import TelephonePage from "./pages/TelephonePage.tsx";
 
-// The layout of the vacs client's main window (App.tsx), with its untabbed profile layout.
+// The layout of the vacs client's main window (App.tsx), with its tabbed profile layout: the radio panel on the left
+// and the direct access keys beside it, each with its tabs along the bottom, the filters down the right of the keys,
+// and the calls on the far right.
 function App() {
-    const page = useVscsStore(state => state.page);
     const menu = useVscsStore(state => state.menu);
+    const radio = useRadioPanelWidth();
 
     useEffect(() => connectToExtension(), []);
     useBrowserZoom();
@@ -36,42 +39,53 @@ function App() {
             <div className="w-full h-[calc(100%-2rem)] flex flex-col">
                 {/* Top Button Row */}
                 <FunctionKeys />
-                <div className="flex flex-row w-full h-[calc(100%-10rem)] pl-1">
-                    {/* Main Area */}
-                    <div className="relative h-full w-[calc(100%-6rem)] shrink-0 rounded-sm flex flex-row">
-                        {menu === "settings" ? (
-                            <SettingsPage />
-                        ) : page === "split" ? (
-                            <SplitPage />
-                        ) : (
-                            <MainPageContainer>
-                                <PhonePage />
-                            </MainPageContainer>
-                        )}
-                    </div>
+                {/* The panels. Their height sets the radio panel's columns. */}
+                <div ref={radio.ref} className="relative flex flex-row w-full h-[calc(100%-10rem)] pl-1 gap-1">
+                    <MainPageContainer width={radio.width}>
+                        <RadioPage split />
+                    </MainPageContainer>
+                    <MainPageContainer>
+                        <PhonePage />
+                    </MainPageContainer>
+                    <FilterTabs />
                     {/* Right Button Row */}
-                    <div className="w-24 h-full px-2 pb-6 flex flex-col justify-between">
+                    <div className="w-24 h-full shrink-0 px-2 pb-6 flex flex-col justify-between overflow-hidden">
                         <Button
-                            color={page === "phone" ? "blue" : "cyan"}
+                            color={menu === "telephone" ? "blue" : "cyan"}
                             className="h-16 shrink-0 flex justify-center items-center"
-                            onClick={() => goToPage("phone")}
+                            title="Telephone: the directory and the call list"
+                            onClick={() => (menu === "telephone" ? closeMenu() : openMenu("telephone"))}
                         >
                             <img src={telephone} alt="Telephone" className="h-[4.5rem] w-[4.5rem]" draggable={false} />
                         </Button>
                         <CallQueue />
                     </div>
+                    {/* A menu covers the panels and their filters, as in the vacs client */}
+                    {menu !== undefined && (
+                        <div className="absolute inset-y-0 left-1 right-[6.25rem] z-30 flex">
+                            {menu === "settings" ? <SettingsPage /> : <TelephonePage />}
+                        </div>
+                    )}
                 </div>
-                {/* Bottom Button Row */}
-                <div className="h-20 w-full p-2 pl-4 flex flex-row justify-between">
-                    <div className="h-full flex flex-row gap-3">
-                        <RadioButton />
-                        <CplButton />
-                        <PhoneButton />
-                        <PttButton />
+                {/* Bottom Row: each panel's tabs under it, then END under the filters and the calls */}
+                <div className="h-20 w-full py-2 pl-1 flex flex-row gap-1">
+                    <div className="h-full shrink-0" style={{width: radio.width}}>
+                        <RadioTabs />
                     </div>
-                    <div className="h-full flex flex-row gap-5">
+                    <div className="h-full flex-1 min-w-0 pr-2 flex flex-row justify-between gap-3">
                         <DirectAccessTabs />
-                        <Button color="cyan" className="text-xl w-44 px-10" onClick={() => void hangUpAll()}>
+                        <div className="h-full flex flex-row gap-3">
+                            <CplButton />
+                            <PttButton />
+                        </div>
+                    </div>
+                    <div className="h-full w-[12.25rem] shrink-0 pr-2 flex">
+                        {/* As in the vacs client, END closes the telephone page first */}
+                        <Button
+                            color="cyan"
+                            className="text-xl w-full"
+                            onClick={() => (menu === "telephone" ? closeMenu() : void hangUpAll())}
+                        >
                             END
                         </Button>
                     </div>
@@ -80,57 +94,6 @@ function App() {
         </div>
     );
 }
-
-// From the vacs client (components/ui/RadioButton.tsx): its colour shows the radio's state. As there, it goes to the
-// split page, where the frequencies are.
-function RadioButton() {
-    const stations = useVscsStore(state => state.stations);
-    const transmitting = useVscsStore(state => state.transmitting);
-    // Reachable without frequencies too, so the first one can be added there
-    const linked = useVscsStore(state => state.linked);
-
-    const receivingAny = stations.some(s => s.receive);
-    const color = transmitting || stations.some(s => s.receiving) ? "cornflower" : receivingAny ? "emerald" : "gray";
-
-    return (
-        <Button
-            color={color}
-            disabled={!linked}
-            className={clsx("text-lg w-36", !linked && "text-gray-500")}
-            onClick={() => goToPage("split")}
-        >
-            Radio
-        </Button>
-    );
-}
-
-// From the vacs client (components/ui/PhoneButton.tsx): its colour shows the state of the calls.
-function PhoneButton() {
-    const blink = useBlink();
-    const lines = useVscsStore(state => state.lines);
-
-    const {color, highlight} = getCallStateColors({
-        inCall: lines.some(l => l.state === "connected"),
-        isCalling: lines.some(l => l.state === "incoming"),
-        beingCalled: lines.some(l => l.state === "outgoing"),
-        isRejected: false,
-        isError: false,
-        prio: lines.some(l => l.type === "hotline" && l.state !== "idle"),
-        blink,
-    });
-
-    return (
-        <Button
-            color={color}
-            highlight={highlight}
-            className="min-h-16 text-lg w-36"
-            onClick={() => goToPage("phone")}
-        >
-            Phone
-        </Button>
-    );
-}
-
 
 // Cross-coupling: the frequencies with TX on are joined, so what is said on one goes out on all of them. On by default.
 // Blue while on, as the vacs client shows a key that is turned on.
@@ -143,7 +106,11 @@ function CplButton() {
             color={crossCoupled ? "blue" : "cyan"}
             className={clsx("text-lg", !linked && "text-gray-500")}
             disabled={!linked}
-            title={crossCoupled ? "Cross-coupling is on: press to turn it off" : "Cross-coupling is off: press to turn it on"}
+            title={
+                crossCoupled
+                    ? "Cross-coupling is on: press to turn it off"
+                    : "Cross-coupling is off: press to turn it on"
+            }
             onClick={() => void setCrossCoupled(!crossCoupled)}
         >
             CPL
