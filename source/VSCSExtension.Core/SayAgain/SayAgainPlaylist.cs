@@ -4,8 +4,7 @@ namespace VSCSExtension.Core.SayAgain;
 
 /// <summary>
 /// What the PLAY BACK page's keys do: frequency and coord calls in one list, newest first (the list's order).
-/// Previous steps down the list (older), Next steps up it (newer), Play/Pause pauses or carries on. A call that
-/// finishes just stops, unless it was started with continuous play, which carries on into the next newer call.
+/// Play/Pause plays the call picked, or pauses or carries on. A call that finishes just stops, unless it was started with continuous play, which carries on into the next newer call.
 /// The replay keys are separate (see <see cref="ReplayController"/>).
 /// </summary>
 /// <remarks>Thread-safe: the web UI's commands arrive on the web server's threads.</remarks>
@@ -87,40 +86,6 @@ public sealed class SayAgainPlaylist
             }
 
             Play(selected ?? Current ?? Items().FirstOrDefault(c => c.IsPlayable), continuously);
-        }
-    }
-
-    /// <summary>One call older (down the list). From nothing, the newest call.</summary>
-    public void Previous(Clip? selected) => Step(selected, +1);
-
-    /// <summary>One call newer (up the list). Stays on the newest.</summary>
-    public void Next(Clip? selected) => Step(selected, -1);
-
-    void Step(Clip? selected, int direction)
-    {
-        lock (sync)
-        {
-            var items = Items();
-            if (items.Count == 0) return;
-            var from = Current ?? selected;
-            var at = from is null ? -1 : items.IndexOf(from);
-            // Silent line calls are listed but have nothing to play: step over them
-            if (at < 0)
-            {
-                at = -1;
-                direction = +1;
-            }
-
-            var next = at + direction;
-            while (next >= 0 && next < items.Count && !items[next].IsPlayable) next += direction;
-            if (next < 0 || next >= items.Count)
-            {
-                // At the end: replay the current one
-                if (at >= 0) Play(items[at], continuous);
-                return;
-            }
-
-            Play(items[next], continuous);
         }
     }
 

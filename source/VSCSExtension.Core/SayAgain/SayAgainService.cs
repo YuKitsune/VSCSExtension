@@ -252,21 +252,9 @@ public sealed class SayAgainService : ISayAgain, IDisposable
 
     public void PlayContinuous(long? callId) => Playlist.PlayContinuous(Find(callId));
 
-    public void Previous(long? callId) => Playlist.Previous(Find(callId));
-
-    public void Next(long? callId) => Playlist.Next(Find(callId));
-
     public void Stop()
     {
         Playlist.Stop();
-        StateChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    public void Skip(double seconds)
-    {
-        var player = Player.IsPlaying ? Player : CoordPlayer.IsPlaying ? CoordPlayer : null;
-        if (player is null) return;
-        player.Seek(player.Time.Position + seconds);
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 

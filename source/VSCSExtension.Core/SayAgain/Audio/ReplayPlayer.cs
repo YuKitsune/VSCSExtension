@@ -112,21 +112,6 @@ public sealed class ReplayPlayer : ISampleProvider
         if (changed) PausedChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>
-    /// Moves the clip playing (or paused) on or back by <paramref name="seconds"/> of what is heard, staying inside it.
-    /// Does nothing if nothing is loaded.
-    /// </summary>
-    public void Seek(double seconds)
-    {
-        lock (sync)
-        {
-            if (pcm is null) return;
-            var moved = position + (long)Math.Round(seconds * AudioFormat.SampleRate);
-            // Fast forward stops just short of the end, so the clip does not finish under the controller's finger
-            position = (int)Math.Max(0, Math.Min(pcm.Length - 1, moved));
-        }
-    }
-
     public void Stop()
     {
         bool was;

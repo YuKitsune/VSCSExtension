@@ -137,10 +137,7 @@ export const pressSayAgain = () => run(() => transport.invoke("sayagain_press"))
 export const playPause = (id?: number) => run(() => transport.invoke("sayagain_play_pause", {id: id ?? null}));
 export const playContinuous = (id?: number) =>
     run(() => transport.invoke("sayagain_play_continuous", {id: id ?? null}));
-export const playPrevious = (id?: number) => run(() => transport.invoke("sayagain_previous", {id: id ?? null}));
-export const playNext = (id?: number) => run(() => transport.invoke("sayagain_next", {id: id ?? null}));
 export const stopPlayback = () => run(() => transport.invoke("sayagain_stop"));
-export const skip = (seconds: number) => run(() => transport.invoke("sayagain_skip", {seconds}));
 export const setAfk = (value: boolean) => run(() => transport.invoke("sayagain_set_afk", {value}));
 export const deleteAllCalls = () => run(() => transport.invoke("sayagain_delete_all"));
 

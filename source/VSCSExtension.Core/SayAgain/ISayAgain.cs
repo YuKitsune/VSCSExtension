@@ -41,17 +41,8 @@ public interface ISayAgain
     /// <summary>As <see cref="PlayPause"/>, but each call carries on into the next newer one.</summary>
     void PlayContinuous(long? callId);
 
-    /// <summary>Plays the call older than the one playing (or than <paramref name="callId"/>).</summary>
-    void Previous(long? callId);
-
-    /// <summary>Plays the call newer than the one playing (or than <paramref name="callId"/>).</summary>
-    void Next(long? callId);
-
     /// <summary>Stops any replay, frequency or line, and continuous play.</summary>
     void Stop();
-
-    /// <summary>Moves the replay by <paramref name="seconds"/> of what is heard: negative rewinds, positive goes forward.</summary>
-    void Skip(double seconds);
 
     /// <summary>
     /// Turns AFK on or off. While AFK is on, calls are kept until the usual time after AFK goes off, and vatSys's

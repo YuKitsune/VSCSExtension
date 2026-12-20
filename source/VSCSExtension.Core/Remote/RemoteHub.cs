@@ -138,17 +138,8 @@ public sealed class RemoteHub : IDisposable
         /// <summary>As <see cref="SayAgainPlayPause"/>, carrying on into the newer calls. Args: <c>{id?}</c>.</summary>
         public const string SayAgainPlayContinuous = "sayagain_play_continuous";
 
-        /// <summary>Plays the next older call. Args: <c>{id?}</c>.</summary>
-        public const string SayAgainPrevious = "sayagain_previous";
-
-        /// <summary>Plays the next newer call. Args: <c>{id?}</c>.</summary>
-        public const string SayAgainNext = "sayagain_next";
-
         /// <summary>Stops the replay. No args.</summary>
         public const string SayAgainStop = "sayagain_stop";
-
-        /// <summary>Rewinds (negative) or goes forward in the replay. Args: <c>{seconds}</c>.</summary>
-        public const string SayAgainSkip = "sayagain_skip";
 
         /// <summary>Turns AFK on or off. Args: <c>{value}</c>.</summary>
         public const string SayAgainSetAfk = "sayagain_set_afk";
@@ -488,20 +479,8 @@ public sealed class RemoteHub : IDisposable
                 GetSayAgain().PlayContinuous(GetOptionalLong(args, "id"));
                 return null;
 
-            case Commands.SayAgainPrevious:
-                GetSayAgain().Previous(GetOptionalLong(args, "id"));
-                return null;
-
-            case Commands.SayAgainNext:
-                GetSayAgain().Next(GetOptionalLong(args, "id"));
-                return null;
-
             case Commands.SayAgainStop:
                 GetSayAgain().Stop();
-                return null;
-
-            case Commands.SayAgainSkip:
-                GetSayAgain().Skip(GetNumber(args, "seconds"));
                 return null;
 
             case Commands.SayAgainSetAfk:
