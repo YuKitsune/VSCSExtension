@@ -1,4 +1,3 @@
-using System.Windows.Forms;
 using VSCSExtension.Core.Remote;
 using VSCSExtension.VatSys;
 
@@ -43,24 +42,9 @@ sealed class VscsWindowController : IDesktopWindow
         return VatSysThread.Run(() => GetWindow().SetFullscreen(fullscreen));
     }
 
-    public Task BeginDrag(CancellationToken cancellationToken)
+    public Task<double> GetZoom(CancellationToken cancellationToken)
     {
-        // Windows' move loop runs until the button is let go, so start it after the reply goes, not before
-        return VatSysThread.Run(() =>
-        {
-            var window = GetWindow();
-            window.BeginInvoke(new MethodInvoker(window.BeginDrag));
-        });
-    }
-
-    public Task BeginResize(WindowEdge edge, CancellationToken cancellationToken)
-    {
-        // As BeginDrag: the resize loop runs until the button is let go
-        return VatSysThread.Run(() =>
-        {
-            var window = GetWindow();
-            window.BeginInvoke(new MethodInvoker(() => window.BeginResize(edge)));
-        });
+        return VatSysThread.Run(() => GetWindow().Zoom);
     }
 
     public Task<bool> IsFullscreen(CancellationToken cancellationToken)

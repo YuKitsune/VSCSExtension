@@ -29,7 +29,7 @@ export const resetZoom = () => changeZoom("reset");
 async function changeZoom(change: ZoomChange) {
     if (isDesktopWindow) {
         try {
-            await transport.invoke<number>("window_zoom", {change});
+            useVscsStore.setState({zoom: await transport.invoke<number>("window_zoom", {change})});
         } catch (e) {
             setError(e);
         }
@@ -53,6 +53,7 @@ async function changeZoom(change: ZoomChange) {
     const value = zoom.toFixed(2);
     localStorage.setItem(STORAGE_KEY, value);
     document.documentElement.style.setProperty("zoom", value);
+    useVscsStore.setState({zoom: parseFloat(value)});
 }
 
 export async function toggleFullscreen() {
@@ -80,6 +81,7 @@ export function useBrowserZoom() {
         const stored = localStorage.getItem(STORAGE_KEY);
         if (stored !== null) {
             document.documentElement.style.setProperty("zoom", stored);
+            useVscsStore.setState({zoom: parseFloat(stored)});
         }
 
         const onKeyDown = (event: KeyboardEvent) => {
@@ -109,15 +111,4 @@ export function useBrowserZoom() {
             document.removeEventListener("fullscreenchange", onFullscreenChange);
         };
     }, []);
-}
-
-/**
- * The vatSys window has no title bar, so pressing the top bar moves it. Buttons and the clock, which react to clicks,
- * and anything marked data-no-drag, do not move it. In a browser, it does nothing.
- */
-export function startWindowDrag(event: {button: number; target: EventTarget}) {
-    if (!isDesktopWindow || event.button !== 0) return;
-    if (event.target instanceof Element && event.target.closest("button, [data-no-drag]") !== null) return;
-
-    transport.invoke("window_drag").catch(setError);
 }

@@ -76,6 +76,34 @@ sealed class FakeRadioProvider : IRadioProvider
         return Task.CompletedTask;
     }
 
+    public List<StationOption> Options { get; } = [];
+
+    public List<string> Added { get; } = [];
+
+    public Task<IReadOnlyList<StationOption>> GetStationOptions(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<StationOption>>(Options.ToList());
+
+    public Task AddStation(string stationName, bool group, CancellationToken cancellationToken)
+    {
+        Added.Add(group ? $"{stationName} (group)" : stationName);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Every press (true) and release (false) of push to talk, in order.</summary>
+    public List<bool> PushToTalk { get; } = [];
+
+    public Task SetPushToTalk(bool pressed, CancellationToken cancellationToken)
+    {
+        PushToTalk.Add(pressed);
+        return Task.CompletedTask;
+    }
+
+    public Task RemoveStation(string stationId, CancellationToken cancellationToken)
+    {
+        Stations.RemoveAll(s => s.Id == stationId);
+        return Task.CompletedTask;
+    }
+
     void Replace(string stationId, Func<RadioStation, RadioStation> change)
     {
         var index = Stations.FindIndex(s => s.Id == stationId);
@@ -117,21 +145,7 @@ sealed class FakeDesktopWindow : IDesktopWindow
         return Task.FromResult(Fullscreen);
     }
 
-    public int Drags { get; private set; }
-
-    public Task BeginDrag(CancellationToken cancellationToken)
-    {
-        Drags++;
-        return Task.CompletedTask;
-    }
-
-    public List<WindowEdge> Resizes { get; } = [];
-
-    public Task BeginResize(WindowEdge edge, CancellationToken cancellationToken)
-    {
-        Resizes.Add(edge);
-        return Task.CompletedTask;
-    }
+    public Task<double> GetZoom(CancellationToken cancellationToken) => Task.FromResult(Zoom);
 
     public Task<bool> IsFullscreen(CancellationToken cancellationToken) => Task.FromResult(Fullscreen);
 

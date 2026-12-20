@@ -29,6 +29,22 @@ export type RadioStation = {
     receivingCallsigns: string[];
 };
 
+/** A line's key on a direct access tab, at its cell (from 0 at the top left). */
+export type DirectAccessKey = {
+    line: LineKey;
+    row: number;
+    column: number;
+};
+
+/** A page of direct access keys, chosen by its tab: a grid of rows by columns, some cells holding a key. */
+export type DirectAccessTab = {
+    id: string;
+    label: string;
+    rows: number;
+    columns: number;
+    keys: DirectAccessKey[];
+};
+
 export type SessionInfo = {
     connected: boolean;
     callsign: string | null;
@@ -37,6 +53,7 @@ export type SessionInfo = {
 export type StateSnapshot = {
     session: SessionInfo;
     lines: CoordinationLine[];
+    tabs: DirectAccessTab[];
     stations: RadioStation[];
     transmitting: boolean;
 };
@@ -49,10 +66,13 @@ export type Command =
     | "coordination_hangup_all"
     | "radio_set_rx"
     | "radio_set_tx"
+    | "radio_station_options"
+    | "radio_add"
+    | "radio_remove"
+    | "radio_ptt"
     | "window_zoom"
+    | "window_get_zoom"
     | "window_set_fullscreen"
-    | "window_drag"
-    | "window_resize"
     | "window_get_fullscreen"
     | "remote_access_get"
     | "remote_access_enable";
@@ -60,6 +80,7 @@ export type Command =
 export type EventPayloads = {
     session: SessionInfo;
     "coordination:lines": CoordinationLine[];
+    "coordination:tabs": DirectAccessTab[];
     "radio:stations": RadioStation[];
     "radio:transmitting": boolean;
     "window:fullscreen": boolean;
@@ -81,4 +102,12 @@ export type LineColours = {
     openHotline: string;
     coldline: string;
     openColdline: string;
+};
+
+/** A station that can be added to the VSCS. */
+export type StationOption = {
+    /** What is added, e.g. "SY-N_APP". */
+    callsign: string;
+    /** Its position ID, e.g. "SAN", if it has one. */
+    positionId: string | null;
 };

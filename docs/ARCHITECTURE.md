@@ -37,7 +37,7 @@ call, which rings until it is answered, like a coldline. It has no hotlines.
 │  ├─ Hosting/                                                            │
 │  │   ├─ WebServer       sockets: embedded UI + WebSocket at /ws         │
 │  │   └─ EmbeddedUi      the ui/* resources                              │
-│  └─ Windows/VscsBrowserWindow   frameless Form + ChromiumWebBrowser     │
+│  └─ Windows/VscsBrowserWindow   vatSys BaseForm + ChromiumWebBrowser    │
 │                                                                         │
 │  VSCSExtension.Core (net472 + net10.0, no vatSys references, tested)    │
 │  ├─ Coordination/   ICoordinationProvider, CoordinationService          │
@@ -77,19 +77,22 @@ camelCase strings.
 
 | Command | Args |
 |---|---|
-| `state_get` | none. Returns the session, lines, stations, whether transmitting, and the line keys' colours from the vatSys profile (`lineColours`, null before the profile loads). |
+| `state_get` | none. Returns the session, lines, direct access tabs (`tabs`), stations, whether transmitting, and the line keys' colours from the vatSys profile (`lineColours`, null before the profile loads). |
 | `coordination_call`, `coordination_answer`, `coordination_hangup` | `{provider, id}` |
 | `coordination_hangup_all` | none (the END key) |
-| `radio_set_rx`, `radio_set_tx` | `{id, value}` |
+| `radio_set_rx`, `radio_set_tx` | `{id, value}`. TX on turns RX on; RX off turns TX off |
+| `radio_station_options` | none. Returns the stations to offer when adding a frequency: `[{callsign, positionId}]`, from the controller's position |
+| `radio_add` | `{name, group}`. Adds a station's frequencies (`Audio.LoadFrequency`, as vatSys's own add page); they arrive as a `radio:stations` event. Needs a VATSIM connection |
+| `radio_remove` | `{id}`. Removes a frequency (`Audio.RemoveFrequency`, as vatSys's own remove page) |
+| `radio_ptt` | `{value}`. Presses or releases push to talk for this UI. The extension transmits while any UI holds it, and a UI that disconnects lets go. vatSys has no public API for this, so it sets the private `Audio.Transmitting`, as vatSys's own PTT keys do; it never releases a transmission from the PTT key |
 | `window_zoom` | `{change}`: `increase`, `decrease` or `reset`. Zooms the vatSys window; returns the new zoom |
+| `window_get_zoom` | none. Returns the vatSys window's zoom (the settings page shows it) |
 | `window_set_fullscreen` | `{value}`. Returns whether the vatSys window is full screen |
 | `window_get_fullscreen` | none |
-| `window_drag` | none. Moves the vatSys window (which has no title bar) with the mouse while the button is down; the top bar sends it when pressed |
-| `window_resize` | `{edge}`: `left`, `right`, `top`, `bottom`, `top-left`, `top-right`, `bottom-left` or `bottom-right`. Resizes the vatSys window (which has no frame) by that edge while the button is down; the UI's invisible edges send it when pressed |
 | `remote_access_get` | none. Returns `{enabled, urls}`: whether other devices can open the UI, and its addresses with the access key |
 | `remote_access_enable` | none. Listens on the network, and returns `{enabled, urls}` |
 
-Events: `session`, `coordination:lines`, `radio:stations`, `radio:transmitting`, `window:fullscreen`. Each carries the whole new value.
+Events: `session`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `window:fullscreen`. Each carries the whole new value.
 
 The `window_*` commands and event are for the UI in the vatSys window, which opens the page with `?desktop`. A UI in a browser zooms itself and uses the browser's full screen.
 
@@ -130,3 +133,15 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
 2. More of the vacs UI: settings, the dial pad and telephone directory, split view.
 3. If vatSys's lines are not enough (calls outside the profile, conferences), add our own calling system as a second
    coordination provider.
+
+## Direct access tabs
+
+The direct access keys are paged by tabs. An `IDirectAccessLayout` (Core) arranges the lines into `DirectAccessTab`s: a
+grid of rows by columns, and keys that each name a line and, optionally, a fixed cell. `DirectAccessPlacement.Place`
+then gives every key its cell: it drops keys for lines that are not there and keys outside the grid or on a taken
+cell, fills the free cells down each column and then across, and continues a full tab on more tabs ("COORD 2"). The
+UI only draws the cells it is sent.
+
+The default layout, `VatSysPagesLayout`, makes a tab of each page of vatSys's own VSCS: COORD for the hotlines and
+coldlines and MONITOR for the monitor lines, each a 6 by 5 grid. A layout from the config file, with fixed positions
+per tab, can replace it through `CoordinationService`'s constructor without changing the UI.

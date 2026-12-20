@@ -7,9 +7,14 @@ namespace VSCSExtension.Core.Coordination;
 public sealed class CoordinationService : IDisposable
 {
     readonly Dictionary<string, ICoordinationProvider> _providers;
+    readonly IDirectAccessLayout _layout;
 
-    public CoordinationService(IEnumerable<ICoordinationProvider> providers)
+    /// <param name="providers">The providers of the lines.</param>
+    /// <param name="layout">Arranges the lines into direct access tabs. By default, a tab of each page of vatSys's own
+    /// VSCS.</param>
+    public CoordinationService(IEnumerable<ICoordinationProvider> providers, IDirectAccessLayout? layout = null)
     {
+        _layout = layout ?? new VatSysPagesLayout();
         _providers = new Dictionary<string, ICoordinationProvider>(StringComparer.Ordinal);
         foreach (var provider in providers)
         {
@@ -50,6 +55,16 @@ public sealed class CoordinationService : IDisposable
         return lines;
     }
 
+
+    /// <summary>
+    /// The direct access tabs for <paramref name="lines"/> (by default, <see cref="GetLines"/>), with every key at its
+    /// cell. Changes when the lines do.
+    /// </summary>
+    public IReadOnlyList<DirectAccessTab> GetTabs(IReadOnlyList<CoordinationLine>? lines = null)
+    {
+        lines ??= GetLines();
+        return DirectAccessPlacement.Place(_layout.GetTabs(lines), lines);
+    }
     public Task Call(LineKey key, CancellationToken cancellationToken)
     {
         return GetProvider(key).Call(key.Id, cancellationToken);

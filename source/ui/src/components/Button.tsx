@@ -1,5 +1,5 @@
 import {clsx} from "clsx";
-import type {CSSProperties, MouseEvent, ReactNode} from "react";
+import type {CSSProperties, MouseEvent, PointerEvent, ReactNode} from "react";
 
 // From the vacs client (components/ui/Button.tsx), with its classes written for Tailwind 3.
 
@@ -23,6 +23,12 @@ export type ButtonProps = {
     className?: string;
     children?: ReactNode;
     onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
+    /** For a key that is held down, such as push to talk. */
+    onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void;
+    onPointerUp?: (event: PointerEvent<HTMLButtonElement>) => void;
+    onPointerCancel?: (event: PointerEvent<HTMLButtonElement>) => void;
+    onLostPointerCapture?: (event: PointerEvent<HTMLButtonElement>) => void;
+    onContextMenu?: (event: MouseEvent<HTMLButtonElement>) => void;
     disabled?: boolean;
     softDisabled?: boolean;
     highlight?: ButtonHighlightColor;
@@ -131,6 +137,11 @@ function Button(props: ButtonProps) {
             )}
             style={props.customColor !== undefined ? {...customColorStyle(props.customColor), ...props.style} : props.style}
             onClick={props.onClick}
+            onPointerDown={props.onPointerDown}
+            onPointerUp={props.onPointerUp}
+            onPointerCancel={props.onPointerCancel}
+            onLostPointerCapture={props.onLostPointerCapture}
+            onContextMenu={props.onContextMenu}
             disabled={props.disabled}
             title={props.title}
         >

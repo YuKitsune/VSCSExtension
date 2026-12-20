@@ -1,10 +1,15 @@
 namespace VSCSExtension.Core.Radio;
 
+/// <summary>A station that can be added to the VSCS, as offered to the controller.</summary>
+/// <param name="Callsign">The station's name, which is what is added, e.g. "SY-N_APP".</param>
+/// <param name="PositionId">The position ID of the station (e.g. "SAN"), if it has one.</param>
+public sealed record StationOption(string Callsign, string? PositionId);
+
 /// <summary>
 /// A frequency on the VSCS.
 /// </summary>
 /// <param name="Id">The provider's ID for the frequency. Stable while the frequency is on the VSCS.</param>
-/// <param name="Name">The name of the position, e.g. "ML-BIK_CTR".</param>
+/// <param name="Name">The name to show: the position ID (e.g. "BIK"), or else the frequency's own name.</param>
 /// <param name="Frequency">The frequency in Hz.</param>
 /// <param name="Receive">The controller hears the frequency.</param>
 /// <param name="Transmit">The controller's transmissions go out on the frequency.</param>
@@ -47,4 +52,24 @@ public interface IRadioProvider
     /// Turns transmitting on or off. Turning it on also turns receiving on: a frequency that transmits must receive.
     /// </summary>
     Task SetTransmit(string stationId, bool transmit, CancellationToken cancellationToken);
+
+    /// <summary>The stations to offer the controller when adding a frequency, such as those of their position.</summary>
+    Task<IReadOnlyList<StationOption>> GetStationOptions(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Adds a station's frequencies to the VSCS. They arrive later, through <see cref="StationsChanged"/>.
+    /// </summary>
+    /// <param name="stationName">The station's name (a callsign, e.g. "SY-N_APP").</param>
+    /// <param name="group">Add every frequency of the station's group, not only the station's own.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    Task AddStation(string stationName, bool group, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Presses or releases push to talk, as the controller's PTT key does: while pressed, the controller transmits on the
+    /// frequencies with TX on. Releasing only ends a transmission that this started, never one from the PTT key.
+    /// </summary>
+    Task SetPushToTalk(bool pressed, CancellationToken cancellationToken);
+
+    /// <summary>Removes a frequency from the VSCS. It goes, through <see cref="StationsChanged"/>.</summary>
+    Task RemoveStation(string stationId, CancellationToken cancellationToken);
 }

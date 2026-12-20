@@ -44,22 +44,31 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Args: <c>{id, value}</c>.</summary>
         public const string SetTransmit = "radio_set_tx";
 
+        /// <summary>Returns the stations to offer when adding a frequency (<see cref="StationOption"/>s). No args.</summary>
+        public const string StationOptions = "radio_station_options";
+
+        /// <summary>Adds a station's frequencies. Args: <c>{name, group}</c>.</summary>
+        public const string AddStation = "radio_add";
+
+        /// <summary>
+        /// Presses or releases push to talk for this UI. Args: <c>{value}</c>. The controller transmits while any UI holds
+        /// it, and a UI that disconnects lets go.
+        /// </summary>
+        public const string PushToTalk = "radio_ptt";
+
+        /// <summary>Removes a frequency. Args: <c>{id}</c>.</summary>
+        public const string RemoveStation = "radio_remove";
+
         /// <summary>
         /// Zooms the vatSys window. Args: <c>{change}</c>, one of increase, decrease, or reset. Returns the new zoom.
         /// </summary>
         public const string WindowZoom = "window_zoom";
 
+        /// <summary>Returns the zoom of the vatSys window, where 1 is the size of the vacs client. No args.</summary>
+        public const string WindowGetZoom = "window_get_zoom";
+
         /// <summary>Makes the vatSys window full screen, or not. Args: <c>{value}</c>. Returns whether it is.</summary>
         public const string WindowSetFullscreen = "window_set_fullscreen";
-
-        /// <summary>Moves the vatSys window with the mouse while the button is down. No args.</summary>
-        public const string WindowDrag = "window_drag";
-
-        /// <summary>
-        /// Resizes the vatSys window by an edge with the mouse while the button is down. Args: <c>{edge}</c>, one of
-        /// left, right, top, bottom, top-left, top-right, bottom-left, or bottom-right.
-        /// </summary>
-        public const string WindowResize = "window_resize";
 
         /// <summary>Returns whether the vatSys window is full screen. No args.</summary>
         public const string WindowGetFullscreen = "window_get_fullscreen";
@@ -79,6 +88,9 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Payload: every <see cref="CoordinationLine"/>.</summary>
         public const string Lines = "coordination:lines";
 
+        /// <summary>Payload: every <see cref="DirectAccessTab"/>, with its keys at their cells. Sent after <see cref="Lines"/>.</summary>
+        public const string Tabs = "coordination:tabs";
+
         /// <summary>Payload: every <see cref="RadioStation"/>.</summary>
         public const string Stations = "radio:stations";
 
@@ -93,6 +105,7 @@ public sealed class RemoteHub : IDisposable
     public sealed record StateSnapshot(
         SessionInfo Session,
         IReadOnlyList<CoordinationLine> Lines,
+        IReadOnlyList<DirectAccessTab> Tabs,
         IReadOnlyList<RadioStation> Stations,
         bool Transmitting,
         LineColours? LineColours);
@@ -110,6 +123,10 @@ public sealed class RemoteHub : IDisposable
     readonly IDesktopWindow? _window;
     readonly IRemoteAccess? _remoteAccess;
     readonly ILineColourProvider? _lineColours;
+
+    // The UIs holding push to talk down. The controller transmits while any does.
+    readonly HashSet<string> _pushToTalkHolders = new(StringComparer.Ordinal);
+    readonly SemaphoreSlim _pushToTalkLock = new(1, 1);
 
     public RemoteHub(
         CoordinationService coordination,
@@ -144,7 +161,14 @@ public sealed class RemoteHub : IDisposable
     /// <summary>
     /// Handles one message from a UI. Returns the reply to send to that UI, or null if there is none.
     /// </summary>
-    public async Task<string?> HandleMessage(string message, CancellationToken cancellationToken)
+    public Task<string?> HandleMessage(string message, CancellationToken cancellationToken) =>
+        HandleMessage(message, "", cancellationToken);
+
+    /// <summary>
+    /// Handles one message from the UI <paramref name="clientId"/> (any ID the caller keeps for the connection).
+    /// Returns the reply to send to that UI, or null if there is none. Call <see cref="ClientDisconnected"/> when it goes.
+    /// </summary>
+    public async Task<string?> HandleMessage(string message, string clientId, CancellationToken cancellationToken)
     {
         string? type, id = null, cmd = null;
         JsonElement args;
@@ -170,7 +194,7 @@ public sealed class RemoteHub : IDisposable
             case "invoke" when id is not null:
                 try
                 {
-                    var data = await Invoke(cmd, args, cancellationToken);
+                    var data = await Invoke(cmd, args, clientId, cancellationToken);
                     return Serialize(new { type = "response", id, ok = true, data });
                 }
                 catch (Exception ex)
@@ -183,7 +207,7 @@ public sealed class RemoteHub : IDisposable
         }
     }
 
-    async Task<object?> Invoke(string? cmd, JsonElement args, CancellationToken cancellationToken)
+    async Task<object?> Invoke(string? cmd, JsonElement args, string clientId, CancellationToken cancellationToken)
     {
         switch (cmd)
         {
@@ -214,19 +238,29 @@ public sealed class RemoteHub : IDisposable
                 await _radio.SetTransmit(GetString(args, "id"), GetBool(args, "value"), cancellationToken);
                 return null;
 
+            case Commands.StationOptions:
+                return await _radio.GetStationOptions(cancellationToken);
+
+            case Commands.AddStation:
+                await _radio.AddStation(GetString(args, "name"), GetBool(args, "group"), cancellationToken);
+                return null;
+
+            case Commands.PushToTalk:
+                await SetPushToTalk(clientId, GetBool(args, "value"), cancellationToken);
+                return null;
+
+            case Commands.RemoveStation:
+                await _radio.RemoveStation(GetString(args, "id"), cancellationToken);
+                return null;
+
             case Commands.WindowZoom:
                 return await GetWindow().ChangeZoom(GetZoomChange(args), cancellationToken);
 
+            case Commands.WindowGetZoom:
+                return await GetWindow().GetZoom(cancellationToken);
+
             case Commands.WindowSetFullscreen:
                 return await GetWindow().SetFullscreen(GetBool(args, "value"), cancellationToken);
-
-            case Commands.WindowDrag:
-                await GetWindow().BeginDrag(cancellationToken);
-                return null;
-
-            case Commands.WindowResize:
-                await GetWindow().BeginResize(GetWindowEdge(args), cancellationToken);
-                return null;
 
             case Commands.WindowGetFullscreen:
                 return await GetWindow().IsFullscreen(cancellationToken);
@@ -242,32 +276,23 @@ public sealed class RemoteHub : IDisposable
         }
     }
 
-    public StateSnapshot GetState() => new(
-        _session.GetSession(),
-        _coordination.GetLines(),
-        _radio.GetStations(),
-        _radio.Transmitting,
-        _lineColours?.GetLineColours());
+    public StateSnapshot GetState()
+    {
+        var lines = _coordination.GetLines();
+        return new StateSnapshot(
+            _session.GetSession(),
+            lines,
+            _coordination.GetTabs(lines),
+            _radio.GetStations(),
+            _radio.Transmitting,
+            _lineColours?.GetLineColours());
+    }
 
     IDesktopWindow GetWindow() =>
         _window ?? throw new InvalidOperationException("There is no VSCS window to change");
 
     IRemoteAccess GetRemoteAccess() =>
         _remoteAccess ?? throw new InvalidOperationException("Access from other devices is not available");
-
-    static WindowEdge GetWindowEdge(JsonElement args) =>
-        GetString(args, "edge") switch
-        {
-            "left" => WindowEdge.Left,
-            "right" => WindowEdge.Right,
-            "top" => WindowEdge.Top,
-            "bottom" => WindowEdge.Bottom,
-            "top-left" => WindowEdge.TopLeft,
-            "top-right" => WindowEdge.TopRight,
-            "bottom-left" => WindowEdge.BottomLeft,
-            "bottom-right" => WindowEdge.BottomRight,
-            var edge => throw new ArgumentException($"Unknown window edge: {edge}"),
-        };
 
     static ZoomChange GetZoomChange(JsonElement args) =>
         GetString(args, "change") switch
@@ -294,7 +319,12 @@ public sealed class RemoteHub : IDisposable
             ? value.GetBoolean()
             : throw new ArgumentException($"The argument {name} is missing");
 
-    void OnLinesChanged(object? sender, EventArgs e) => Emit(Events.Lines, _coordination.GetLines());
+    void OnLinesChanged(object? sender, EventArgs e)
+    {
+        var lines = _coordination.GetLines();
+        Emit(Events.Lines, lines);
+        Emit(Events.Tabs, _coordination.GetTabs(lines));
+    }
 
     void OnStationsChanged(object? sender, EventArgs e) => Emit(Events.Stations, _radio.GetStations());
 
@@ -307,6 +337,42 @@ public sealed class RemoteHub : IDisposable
     void Emit(string name, object payload) => Broadcast?.Invoke(Serialize(new { type = "event", name, payload }));
 
     static string Serialize(object value) => JsonSerializer.Serialize(value, JsonOptions);
+
+    /// <summary>
+    /// The UI <paramref name="clientId"/> has gone: it lets go of push to talk, so a dropped tablet cannot leave the
+    /// controller transmitting.
+    /// </summary>
+    public Task ClientDisconnected(string clientId) => SetPushToTalk(clientId, false, CancellationToken.None);
+
+    async Task SetPushToTalk(string clientId, bool pressed, CancellationToken cancellationToken)
+    {
+        await _pushToTalkLock.WaitAsync(cancellationToken);
+        try
+        {
+            var wasHeld = _pushToTalkHolders.Count > 0;
+            if (pressed) _pushToTalkHolders.Add(clientId);
+            else _pushToTalkHolders.Remove(clientId);
+
+            var held = _pushToTalkHolders.Count > 0;
+            if (held != wasHeld)
+            {
+                try
+                {
+                    await _radio.SetPushToTalk(held, CancellationToken.None);
+                }
+                catch when (pressed)
+                {
+                    // Not transmitting after all, so the next press tries again
+                    _pushToTalkHolders.Remove(clientId);
+                    throw;
+                }
+            }
+        }
+        finally
+        {
+            _pushToTalkLock.Release();
+        }
+    }
 
     public void Dispose()
     {

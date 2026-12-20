@@ -115,9 +115,13 @@ public class RemoteHubTests
         _session.RaiseSessionChanged();
 
         events.Select(e => e.GetProperty("name").GetString()).ShouldBe(
-            ["coordination:lines", "radio:stations", "radio:transmitting", "session"]);
+            ["coordination:lines", "coordination:tabs", "radio:stations", "radio:transmitting", "session"]);
         events.ShouldAllBe(e => e.GetProperty("type").GetString() == "event");
         events[0].GetProperty("payload")[0].GetProperty("state").GetString().ShouldBe("connected");
+        var tab = events[1].GetProperty("payload")[0];
+        tab.GetProperty("label").GetString().ShouldBe("COORD");
+        tab.GetProperty("keys")[0].GetProperty("line").GetProperty("id").GetString().ShouldBe("a");
+        tab.GetProperty("keys")[0].GetProperty("row").GetInt32().ShouldBe(0);
     }
 
     [Fact]
@@ -142,14 +146,12 @@ public class RemoteHubTests
         var zoom = await Send(hub, """{"type":"invoke","id":"1","cmd":"window_zoom","args":{"change":"decrease"}}""");
         var fullscreen = await Send(hub, """{"type":"invoke","id":"2","cmd":"window_set_fullscreen","args":{"value":true}}""");
         var isFullscreen = await Send(hub, """{"type":"invoke","id":"3","cmd":"window_get_fullscreen"}""");
-        await Send(hub, """{"type":"invoke","id":"4","cmd":"window_drag"}""");
-        await Send(hub, """{"type":"invoke","id":"5","cmd":"window_resize","args":{"edge":"bottom-right"}}""");
+        var zoomNow = await Send(hub, """{"type":"invoke","id":"4","cmd":"window_get_zoom"}""");
 
         zoom.GetProperty("data").GetDouble().ShouldBe(0.95, 0.0001);
         fullscreen.GetProperty("data").GetBoolean().ShouldBeTrue();
         isFullscreen.GetProperty("data").GetBoolean().ShouldBeTrue();
-        window.Drags.ShouldBe(1);
-        window.Resizes.ShouldBe([WindowEdge.BottomRight]);
+        zoomNow.GetProperty("data").GetDouble().ShouldBe(0.95, 0.0001);
     }
 
     [Fact]
@@ -203,5 +205,61 @@ public class RemoteHubTests
         var data = reply.GetProperty("data").GetProperty("lineColours");
         data.GetProperty("hotline").GetString().ShouldBe("#ebeb00");
         data.GetProperty("openColdline").GetString().ShouldBe("#5b447a");
+    }
+
+    [Fact]
+    public async Task AddingStations_GoesToTheRadio()
+    {
+        _radio.Options.Add(new StationOption("SY-N_APP", "SAN"));
+        using var hub = CreateHub();
+
+        var options = await Send(hub, """{"type":"invoke","id":"1","cmd":"radio_station_options"}""");
+        await Send(hub, """{"type":"invoke","id":"2","cmd":"radio_add","args":{"name":"SY-N_APP","group":true}}""");
+
+        var option = options.GetProperty("data")[0];
+        option.GetProperty("callsign").GetString().ShouldBe("SY-N_APP");
+        option.GetProperty("positionId").GetString().ShouldBe("SAN");
+        _radio.Added.ShouldBe(["SY-N_APP (group)"]);
+    }
+
+    [Fact]
+    public async Task RemovingAStation_GoesToTheRadio()
+    {
+        _radio.Stations.Add(new RadioStation("1", "BIK", 132_200_000, true, false, false, []));
+        using var hub = CreateHub();
+
+        await Send(hub, """{"type":"invoke","id":"1","cmd":"radio_remove","args":{"id":"1"}}""");
+
+        _radio.Stations.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task PushToTalk_TransmitsWhileAnyUiHoldsIt()
+    {
+        using var hub = CreateHub();
+        const string press = """{"type":"invoke","id":"1","cmd":"radio_ptt","args":{"value":true}}""";
+        const string release = """{"type":"invoke","id":"2","cmd":"radio_ptt","args":{"value":false}}""";
+
+        await hub.HandleMessage(press, "ipad", CancellationToken.None);
+        await hub.HandleMessage(press, "desktop", CancellationToken.None);
+        await hub.HandleMessage(release, "ipad", CancellationToken.None);
+        _radio.PushToTalk.ShouldBe([true]);
+
+        await hub.HandleMessage(release, "desktop", CancellationToken.None);
+        _radio.PushToTalk.ShouldBe([true, false]);
+    }
+
+    [Fact]
+    public async Task PushToTalk_IsReleased_WhenTheUiHoldingItDisconnects()
+    {
+        using var hub = CreateHub();
+
+        await hub.HandleMessage("""{"type":"invoke","id":"1","cmd":"radio_ptt","args":{"value":true}}""", "ipad",
+            CancellationToken.None);
+        await hub.ClientDisconnected("desktop");
+        _radio.PushToTalk.ShouldBe([true]);
+
+        await hub.ClientDisconnected("ipad");
+        _radio.PushToTalk.ShouldBe([true, false]);
     }
 }

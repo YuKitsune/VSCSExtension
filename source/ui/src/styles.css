@@ -64,6 +64,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    /* The top bar is one line high */
+    line-height: 2rem;
 }
 
 /* Remove right border from last column cells */

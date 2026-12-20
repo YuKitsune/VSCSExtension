@@ -1,33 +1,21 @@
 using System.Drawing;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using CefSharp;
 using CefSharp.WinForms;
+using vatsys;
 using VSCSExtension.Core.Remote;
 
 namespace VSCSExtension.Windows;
 
 /// <summary>
-/// A floating window without a frame or title bar that shows the web UI, in the Chromium browser that vatSys ships
-/// (CefSharp). vatSys starts CefSharp when it starts, so the window only has to create a browser.
+/// A vatSys window that shows the web UI, in the Chromium browser that vatSys ships (CefSharp).
+/// vatSys starts CefSharp when it starts, so the window only has to create a browser.
 /// </summary>
 /// <remarks>
-/// The UI's top bar moves the window (<see cref="BeginDrag"/>), and invisible strips along the UI's edges resize it
-/// (<see cref="BeginResize"/>), so there is no border to see. Zooming resizes it too.
+/// The VSCS replaces vatSys's own, so the controller can minimise it but not close it. Zooming resizes it.
 /// </remarks>
-sealed class VscsBrowserWindow : Form
+sealed class VscsBrowserWindow : BaseForm
 {
-    const int WmNcLButtonDown = 0xA1;
-    const int HtCaption = 2;
-    const int HtLeft = 10, HtRight = 11, HtTop = 12, HtTopLeft = 13, HtTopRight = 14;
-    const int HtBottom = 15, HtBottomLeft = 16, HtBottomRight = 17;
-
-    [DllImport("user32.dll")]
-    static extern bool ReleaseCapture();
-
-    [DllImport("user32.dll")]
-    static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
-
     // The size of the vacs client's window, which the UI is laid out for, at zoom 1
     static readonly Size BaseClientSize = new(1000, 753);
 
@@ -48,11 +36,16 @@ sealed class VscsBrowserWindow : Form
         _settings.Zoom = Clamp(_settings.Zoom);
 
         Text = "VSCS";
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = Scale(BaseClientSize, _settings.Zoom);
         MinimumSize = new Size(320, 240);
+
+        // It closes only when the extension stops or vatSys exits
+        HasCloseButton = false;
+        HasMinimizeButton = true;
+        MiddleClickClose = false;
+        HideOnClose = false;
+        Resizeable = true;
 
         _browser = new ChromiumWebBrowser(url)
         {
@@ -78,61 +71,25 @@ sealed class VscsBrowserWindow : Form
     {
         _closeAllowed = true;
         Close();
-    }
 
-    /// <summary>
-    /// Moves the window with the mouse, as dragging a title bar does, if the left button is still down. The UI calls it
-    /// when the top bar is pressed. Use on the window's thread.
-    /// </summary>
-    public void BeginDrag()
-    {
-        BeginMouseLoop(HtCaption);
-    }
-
-    /// <summary>
-    /// Resizes the window by the edge with the mouse, as dragging a frame does, if the left button is still down. The
-    /// UI calls it when one of its invisible edges is pressed. Use on the window's thread.
-    /// </summary>
-    public void BeginResize(WindowEdge edge)
-    {
-        BeginMouseLoop(edge switch
+        // If anything still kept it open, the window must not outlive the build that made it
+        if (!IsDisposed)
         {
-            WindowEdge.Left => HtLeft,
-            WindowEdge.Right => HtRight,
-            WindowEdge.Top => HtTop,
-            WindowEdge.Bottom => HtBottom,
-            WindowEdge.TopLeft => HtTopLeft,
-            WindowEdge.TopRight => HtTopRight,
-            WindowEdge.BottomLeft => HtBottomLeft,
-            _ => HtBottomRight,
-        });
-    }
-
-    // Starts Windows' own move or resize loop, as if the title bar or frame (hitTest) were pressed
-    void BeginMouseLoop(int hitTest)
-    {
-        // The press reaches us after a moment. If the button is already up (a click), the loop would follow the mouse
-        // until the next click.
-        if (IsFullscreen || WindowState != FormWindowState.Normal || (MouseButtons & MouseButtons.Left) == 0)
-        {
-            return;
+            Dispose();
         }
-
-        // The browser holds the mouse while the button is down. Hand it to Windows' loop, which runs until the button
-        // is let go.
-        ReleaseCapture();
-        SendMessage(Handle, WmNcLButtonDown, (IntPtr)hitTest, IntPtr.Zero);
     }
+
+    /// <summary>The current zoom, where 1 is the size of the vacs client.</summary>
+    public double Zoom => _settings.Zoom;
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         base.OnFormClosing(e);
 
-        // Alt+F4 and the like. Closing for any other reason (vatSys exiting, Windows shutting down) goes ahead.
-        if (!_closeAllowed && e.CloseReason == CloseReason.UserClosing)
-        {
-            e.Cancel = true;
-        }
+        // vatSys's BaseForm cancels every close of a window without a close button unless vatSys is exiting, which
+        // would keep an old build's window open after the extension reloads. So decide here: refuse Alt+F4 and the
+        // like, and let any other close go ahead (the extension stopping, vatSys exiting, Windows shutting down).
+        e.Cancel = !_closeAllowed && e.CloseReason == CloseReason.UserClosing;
     }
 
     /// <summary>Raised on the window's thread when the window goes in or out of full screen.</summary>

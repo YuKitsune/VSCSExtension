@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.Extensions.Logging;
 using vatsys;
 using VSCSExtension.Core.Coordination;
@@ -45,20 +46,72 @@ sealed class VatSysCoordinationProvider(ILogger<VatSysCoordinationProvider> logg
         }
     }
 
+    // Pressing a line's key does what it does on vatSys's own VSCS (VSCSControlDX.OnMouseUp): call a closed line and
+    // answer an inbound one only while the voice path can open, and hang up an open or outbound one. Audio.Call and
+    // Audio.Answer do not check the voice path themselves. Without it (the simulator has no Mumble connection), they
+    // leave a Mumble voice target that vatSys's Mumble code later sends on a null connection, which ends vatSys.
+
     public Task Call(string lineId, CancellationToken cancellationToken)
     {
-        return VatSysThread.Run(() => Audio.Call(GetLine(lineId)));
+        return VatSysThread.Run(() =>
+        {
+            var line = GetLine(lineId);
+            if (line.State != VSCSLineStates.Closed)
+                return;
+
+            EnsureVoicePath(line);
+            Audio.Call(line);
+        });
     }
 
     public Task Answer(string lineId, CancellationToken cancellationToken)
     {
-        return VatSysThread.Run(() => Audio.Answer(GetLine(lineId)));
+        return VatSysThread.Run(() =>
+        {
+            var line = GetLine(lineId);
+            if (line.State != VSCSLineStates.Inbound)
+                return;
+
+            EnsureVoicePath(line);
+            Audio.Answer(line);
+        });
     }
 
     public Task HangUp(string lineId, CancellationToken cancellationToken)
     {
-        return VatSysThread.Run(() => Audio.HangUp(GetLine(lineId)));
+        return VatSysThread.Run(() =>
+        {
+            // vatSys's own VSCS only closes open and outbound lines. An inbound call cannot be refused there either:
+            // it rings until the caller ends it.
+            var line = GetLine(lineId);
+            if (line.State is VSCSLineStates.Open or VSCSLineStates.Outbound)
+            {
+                Audio.HangUp(line);
+            }
+        });
     }
+
+    // As vatSys's own VSCS checks before opening a line: the other controller takes vatSys's voice calls, and vatSys's
+    // voice (Mumble) is connected
+    static void EnsureVoicePath(VSCSLine line)
+    {
+        if (line.ATC is not { Mumble: true })
+            throw new InvalidOperationException($"{line.Name} cannot take VSCS calls");
+
+        if (!MumbleConnected.Value())
+            throw new InvalidOperationException("vatSys's VSCS voice is not connected");
+    }
+
+    // vatsys.Mumble is internal; its static IsConnected is public. If it is not there, vatSys has changed, so do not open
+    // lines rather than risk the crash.
+    static readonly Lazy<Func<bool>> MumbleConnected = new(() =>
+    {
+        var property = typeof(Audio).Assembly.GetType("vatsys.Mumble")
+            ?.GetProperty("IsConnected", BindingFlags.Public | BindingFlags.Static);
+        return property?.GetGetMethod() is { } getter && getter.ReturnType == typeof(bool)
+            ? (Func<bool>)Delegate.CreateDelegate(typeof(Func<bool>), getter)
+            : () => false;
+    });
 
     VSCSLine GetLine(string lineId) =>
         _linesById.TryGetValue(lineId, out var line)
@@ -126,16 +179,13 @@ sealed class VatSysCoordinationProvider(ILogger<VatSysCoordinationProvider> logg
             callsign = null;
         }
 
-        // The key shows the line's name, and below it who is at the other end now
+        // The key shows the position ID (SAN), not the callsign, as on the real console. The callsign of whoever is
+        // at the other end goes with the line, for the key's tooltip.
         var label = new List<string>();
-        if (!string.IsNullOrWhiteSpace(line.Name))
+        var positionId = PositionIds.ForLine(line);
+        if (positionId is not null)
         {
-            label.Add(line.Name);
-        }
-        
-        if (callsign is not null && !string.Equals(callsign, line.Name, StringComparison.OrdinalIgnoreCase))
-        {
-            label.Add(callsign);
+            label.Add(positionId);
         }
 
         return new CoordinationLine(

@@ -1,19 +1,39 @@
 import {create} from "zustand";
 import {transport} from "./transport.ts";
-import type {CoordinationLine, LineColours, LineKey, RadioStation, SessionInfo} from "./types.ts";
+import type {
+    CoordinationLine,
+    DirectAccessTab,
+    LineColours,
+    LineKey,
+    RadioStation,
+    SessionInfo,
+    StateSnapshot,
+} from "./types.ts";
 
-export type Page = "phone" | "radio";
+/** Split: the frequencies on the left and the direct access keys on the right, the default. Phone: only the keys. */
+export type Page = "split" | "phone";
+
+/** A menu shown over the main area, as in the vacs client. */
+export type Menu = "settings";
 
 type VscsState = {
     /** The WebSocket to the extension is open and the state has loaded. */
     linked: boolean;
     session: SessionInfo;
     lines: CoordinationLine[];
+    /** The direct access tabs, with their keys at their cells. */
+    tabs: DirectAccessTab[];
+    /** The ID of the chosen tab. The first tab, if it is not there. */
+    activeTab: string | undefined;
     stations: RadioStation[];
     transmitting: boolean;
     page: Page;
+    /** The open menu, if any, over the page. */
+    menu: Menu | undefined;
     /** The line keys' colours, from the vatSys profile. */
     lineColours: LineColours;
+    /** The zoom of the UI, where 1 is the size of the vacs client. */
+    zoom: number;
     /** The window, or the browser, is full screen. */
     fullscreen: boolean;
     /** The last error from a command, shown in the info grid until the next command. */
@@ -32,10 +52,14 @@ export const useVscsStore = create<VscsState>()(() => ({
     linked: false,
     session: {connected: false, callsign: null},
     lines: [],
+    tabs: [],
+    activeTab: undefined,
     stations: [],
     transmitting: false,
-    page: "phone",
+    page: "split",
+    menu: undefined,
     lineColours: DEFAULT_LINE_COLOURS,
+    zoom: 1,
     fullscreen: false,
     error: undefined,
 }));
@@ -43,7 +67,12 @@ export const useVscsStore = create<VscsState>()(() => ({
 /** The UI is in the vatSys window (?desktop), not a browser. */
 export const isDesktopWindow = new URLSearchParams(window.location.search).has("desktop");
 
-export const goToPage = (page: Page) => useVscsStore.setState({page});
+// As in the vacs client, going to a page closes the menu over it
+export const goToPage = (page: Page) => useVscsStore.setState({page, menu: undefined});
+
+export const openMenu = (menu: Menu) => useVscsStore.setState({menu});
+
+export const closeMenu = () => useVscsStore.setState({menu: undefined});
 
 export const setError = (e: unknown) => useVscsStore.setState({error: e instanceof Error ? e.message : String(e)});
 
@@ -65,6 +94,11 @@ export const setReceive = (station: RadioStation, value: boolean) =>
     run(() => transport.invoke("radio_set_rx", {id: station.id, value}));
 export const setTransmit = (station: RadioStation, value: boolean) =>
     run(() => transport.invoke("radio_set_tx", {id: station.id, value}));
+export const removeStation = (station: RadioStation) =>
+    run(() => transport.invoke("radio_remove", {id: station.id}));
+
+// Both pages show the keys; choosing a tab closes the menu over them, as in the vacs client
+export const chooseTab = (id: string) => useVscsStore.setState({activeTab: id, menu: undefined});
 
 /**
  * What pressing a line's key does, like a VACS direct access key: call an idle line, answer an incoming call, and
@@ -86,20 +120,17 @@ export function connectToExtension() {
     transport.start({
         onOpen: async () => {
             try {
-                const snapshot = await transport.invoke<{
-                    session: SessionInfo;
-                    lines: CoordinationLine[];
-                    stations: RadioStation[];
-                    transmitting: boolean;
-                    lineColours: LineColours | null;
-                }>("state_get");
+                const snapshot = await transport.invoke<StateSnapshot & {lineColours: LineColours | null}>("state_get");
                 useVscsStore.setState({
                     ...snapshot,
                     lineColours: snapshot.lineColours ?? DEFAULT_LINE_COLOURS,
                     linked: true,
                 });
                 if (isDesktopWindow) {
-                    useVscsStore.setState({fullscreen: await transport.invoke<boolean>("window_get_fullscreen")});
+                    useVscsStore.setState({
+                        fullscreen: await transport.invoke<boolean>("window_get_fullscreen"),
+                        zoom: await transport.invoke<number>("window_get_zoom"),
+                    });
                 }
             } catch (e) {
                 setError(e);
@@ -113,6 +144,9 @@ export function connectToExtension() {
                     break;
                 case "coordination:lines":
                     useVscsStore.setState({lines: payload as CoordinationLine[]});
+                    break;
+                case "coordination:tabs":
+                    useVscsStore.setState({tabs: payload as DirectAccessTab[]});
                     break;
                 case "radio:stations":
                     useVscsStore.setState({stations: payload as RadioStation[]});

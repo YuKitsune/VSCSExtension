@@ -520,11 +520,20 @@ sealed class WebServer : IDisposable
 
         try
         {
-            await ReceiveLoop(client);
+            await ReceiveLoop(client, id.ToString("N"));
         }
         finally
         {
             _clients.TryRemove(id, out _);
+            // A UI that goes while holding push to talk lets go of it
+            try
+            {
+                await _hub.ClientDisconnected(id.ToString("N"));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Cannot release push to talk for a VSCS UI that disconnected");
+            }
             _logger.LogInformation("A VSCS UI disconnected from {Address}", remote);
         }
     }
@@ -568,7 +577,7 @@ sealed class WebServer : IDisposable
         return difference == 0;
     }
 
-    async Task ReceiveLoop(Client client)
+    async Task ReceiveLoop(Client client, string clientId)
     {
         var buffer = new byte[8 * 1024];
         var message = new MemoryStream();
@@ -611,7 +620,7 @@ sealed class WebServer : IDisposable
             if (result.MessageType != WebSocketMessageType.Text)
                 continue;
 
-            var reply = await _hub.HandleMessage(text, _stopping.Token);
+            var reply = await _hub.HandleMessage(text, clientId, _stopping.Token);
             if (reply is not null)
             {
                 await client.Send(reply);

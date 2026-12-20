@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.Extensions.Logging;
 using vatsys;
 using VSCSExtension.Core.Radio;
@@ -16,6 +17,19 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
     IReadOnlyList<RadioStation> _snapshot = [];
     bool _transmitting;
     bool _started;
+
+    // Only on vatSys's UI thread: this pressed push to talk, and has not let go yet
+    bool _pushToTalk;
+
+    // vatSys's PTT keys set Audio.Transmitting, whose setter keys the radio (AFV) and raises TransmittingChanged. vatSys
+    // has no public way to do this, so push to talk sets it as the keys do.
+    static readonly Lazy<Action<bool>?> SetTransmitting = new(() =>
+    {
+        var setter = typeof(Audio)
+            .GetProperty(nameof(Audio.Transmitting), BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+            ?.GetSetMethod(nonPublic: true);
+        return setter is null ? null : value => setter.Invoke(null, [value]);
+    });
 
     public event EventHandler? StationsChanged;
 
@@ -84,6 +98,103 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
         });
     }
 
+    // As vatSys's own VSCS offers (its add frequency page): the callsigns of the controller's position, its sectors'
+    // and its controller info's, then the controller's own callsign
+    public Task<IReadOnlyList<StationOption>> GetStationOptions(CancellationToken cancellationToken)
+    {
+        return VatSysThread.Run<IReadOnlyList<StationOption>>(() =>
+        {
+            var callsigns = new List<string>();
+            var position = MMI.PrimePosition;
+            if (position is not null)
+            {
+                callsigns.AddRange((position.Sectors ?? []).Where(s => s is not null).Select(s => s.Callsign));
+                callsigns.AddRange((position.ControllerInfo ?? []).Where(c => c is not null).Select(c => c.Callsign));
+            }
+
+            callsigns.Add(Network.Callsign);
+
+            return callsigns
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Select(c => c.Trim().ToUpperInvariant())
+                .Distinct(StringComparer.Ordinal)
+                .Select(c => new StationOption(c, PositionIds.FindByCallsign(c)))
+                .ToList();
+        });
+    }
+
+    public Task SetPushToTalk(bool pressed, CancellationToken cancellationToken)
+    {
+        return VatSysThread.Run(() =>
+        {
+            if (pressed)
+            {
+                // Already transmitting (the PTT key is down): leave it to the key, and do not let go of it later
+                if (_pushToTalk || Audio.Transmitting)
+                    return;
+
+                if (!Network.IsConnected)
+                    throw new InvalidOperationException("Connect to VATSIM to transmit");
+
+                var setTransmitting = SetTransmitting.Value
+                    ?? throw new InvalidOperationException("This version of vatSys does not let the VSCS transmit");
+                setTransmitting(true);
+                _pushToTalk = true;
+            }
+            else
+            {
+                ReleasePushToTalk();
+            }
+        });
+    }
+
+    // Call on vatSys's UI thread
+    void ReleasePushToTalk()
+    {
+        if (!_pushToTalk)
+            return;
+
+        _pushToTalk = false;
+        if (Audio.Transmitting)
+        {
+            SetTransmitting.Value?.Invoke(false);
+        }
+    }
+
+    public Task RemoveStation(string stationId, CancellationToken cancellationToken)
+    {
+        return VatSysThread.Run(() =>
+        {
+            var frequency = GetFrequency(stationId);
+
+            // As vatSys's own remove frequency page does. vatSys raises VSCSFrequenciesChanged.
+            Audio.RemoveFrequency(frequency);
+            logger.LogInformation("Removed the frequency {Name} ({Frequency})", frequency.Name, frequency.Frequency);
+        });
+    }
+
+    public Task AddStation(string stationName, bool group, CancellationToken cancellationToken)
+    {
+        var name = stationName.Trim().ToUpperInvariant();
+        if (name.Length == 0)
+        {
+            throw new ArgumentException("Enter a station to add");
+        }
+
+        return VatSysThread.Run(() =>
+        {
+            // vatSys asks Audio for Voice for the station's frequencies, which needs the network
+            if (!Network.IsConnected)
+            {
+                throw new InvalidOperationException("Connect to VATSIM to add frequencies");
+            }
+
+            // As vatSys's own add frequency page does. The frequencies arrive through VSCSFrequenciesChanged.
+            Audio.LoadFrequency(name, group);
+            logger.LogInformation("Asked vatSys to add the frequencies of {Station} (group: {Group})", name, group);
+        });
+    }
+
     VSCSFrequency GetFrequency(string stationId)
     {
         return _frequenciesById.TryGetValue(stationId, out var frequency)
@@ -128,9 +239,10 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
 
                 frequenciesById.Add(id, frequency);
                 Subscribe(frequency);
+                // Shown by its position ID (SAN), not its callsign (SY-N_APP), as on the real console
                 snapshot.Add(new RadioStation(
                     id,
-                    frequency.Name ?? string.Empty,
+                    PositionIds.ForFrequency(frequency),
                     frequency.Frequency,
                     frequency.Receive,
                     frequency.Transmit,
@@ -174,6 +286,16 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
             return;
         
         _started = false;
+
+        // An old build must not leave the controller transmitting
+        try
+        {
+            ReleasePushToTalk();
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Cannot release push to talk");
+        }
 
         Audio.VSCSFrequenciesChanged -= OnFrequenciesChanged;
         Audio.TransmittingChanged -= OnTransmittingChanged;
