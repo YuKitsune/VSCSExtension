@@ -91,6 +91,11 @@
             <HintPath>$(VatSysBinDirectory)\CefSharp.WinForms.dll</HintPath>
             <Private>False</Private>
         </Reference>
+        <!-- vatSys's own controls, such as the scroll bar of its chat windows -->
+        <Reference Include="VATSYSControls">
+            <HintPath>$(VatSysBinDirectory)\VATSYSControls.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
     </ItemGroup>
 
     <!--

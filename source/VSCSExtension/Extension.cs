@@ -46,6 +46,7 @@ public class Extension : IExtension
     ExtensionSettings _settings = null!;
     VscsWindowController _windowController = null!;
     VscsBrowserWindow? _window;
+    FrequencyChatWindow? _chatWindow;
     bool _stopped;
 
     // The service collection already contains the logging services and ExtensionContext
@@ -230,12 +231,48 @@ public class Extension : IExtension
         }
 
         MMI.EnsureWindowVisible(_window);
+        ShowChatWindow(owner);
         _window.Activate();
+    }
+
+    // The frequency chat, which vatSys's VSCS window had, opens with ours: below it, the first time. Like the VSCS, it
+    // cannot be closed.
+    void ShowChatWindow(Form? owner)
+    {
+        if (_chatWindow is { IsDisposed: false })
+        {
+            if (_chatWindow.WindowState == FormWindowState.Minimized)
+            {
+                _chatWindow.WindowState = FormWindowState.Normal;
+            }
+
+            return;
+        }
+
+        _chatWindow = new FrequencyChatWindow();
+        _chatWindow.FormClosed += (_, _) => _chatWindow = null;
+        if (_window is not null)
+        {
+            _chatWindow.Location = new System.Drawing.Point(_window.Left, _window.Bottom);
+        }
+
+        if (owner is not null)
+        {
+            _chatWindow.Show(owner);
+        }
+        else
+        {
+            _chatWindow.Show();
+        }
+
+        MMI.EnsureWindowVisible(_chatWindow);
     }
 
     // Only when the extension stops
     void CloseWindow()
     {
+        _chatWindow?.CloseWindow();
+        _chatWindow = null;
         _window?.CloseWindow();
         _window = null;
         _windowController.Window = null;

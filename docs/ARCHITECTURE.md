@@ -37,7 +37,9 @@ call, which rings until it is answered, like a coldline. It has no hotlines.
 │  ├─ Hosting/                                                            │
 │  │   ├─ WebServer       sockets: embedded UI + WebSocket at /ws         │
 │  │   └─ EmbeddedUi      the ui/* resources                              │
-│  └─ Windows/VscsBrowserWindow   vatSys BaseForm + ChromiumWebBrowser    │
+│  └─ Windows/                                                            │
+│      ├─ VscsBrowserWindow    vatSys BaseForm + ChromiumWebBrowser       │
+│      └─ FrequencyChatWindow  frequency text chat, as vatSys's VSCS had  │
 │                                                                         │
 │  VSCSExtension.Core (net472 + net10.0, no vatSys references, tested)    │
 │  ├─ Coordination/   ICoordinationProvider, CoordinationService          │
@@ -131,6 +133,14 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
   from there. `VatSysThread` marshals the commands that arrive on the web server's threads.
 - **Internals.** Everything is vatSys's public plugin API, except hiding the VSCS window (`MMI.VSCSWindow`, found by
   reflection). If a vatSys update changes it, the window is left alone.
+- **Frequency chat.** The chat window replaces the text box of vatSys's hidden VSCS window. It shows
+  `Network.NewRadioMessage`, and sends as that text box did: vatSys's `Network.SendRadioMessage` (found by
+  reflection) on the frequencies transmitting, with direct text set, so vatSys sends it and does not open its current
+  messages window. A message not starting with the selected aircraft's callsign gets "ACID, " in front
+  (`FrequencyText.AddressTo`). The callsign is the selected track's (radar or ground) flight data record, or its
+  pilot. It is as wide as it needs, and gone with no aircraft selected, after connecting or disconnecting, or when
+  middle-clicked, until the selection changes. New messages flash the window's title bar, as vatSys's chat windows
+  do. It cannot be closed.
 
 ## Next
 
