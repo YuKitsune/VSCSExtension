@@ -27,12 +27,12 @@ call, which rings until it is answered, like a coldline. It has no hotlines.
 ┌──────────────────────────── vatSys process ─────────────────────────────┐
 │                                                                         │
 │  VSCSExtension (net472, ILRepacked)                                     │
-│  ├─ Extension.cs          wiring, menu item, opens/closes the window    │
+│  ├─ Extension.cs          wiring, Windows menu toggles, the windows     │
 │  ├─ VatSys/                                                             │
 │  │   ├─ VatSysCoordinationProvider   Audio.VSCSLines, Call/Answer/HangUp│
 │  │   ├─ VatSysRadioProvider          Audio.VSCSFrequencies, Rx/Tx, PTT  │
 │  │   ├─ VatSysSessionProvider        Network.IsConnected, Callsign      │
-│  │   ├─ BuiltInVscsWindow            hides/restores MMI.VSCSWindow      │
+│  │   ├─ BuiltInVscsWindow            shows/hides MMI.VSCSWindow         │
 │  │   └─ VatSysThread                 runs code on vatSys's UI thread    │
 │  ├─ Hosting/                                                            │
 │  │   ├─ WebServer       sockets: embedded UI + WebSocket at /ws         │
@@ -133,6 +133,13 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
   from there. `VatSysThread` marshals the commands that arrive on the web server's threads.
 - **Internals.** Everything is vatSys's public plugin API, except hiding the VSCS window (`MMI.VSCSWindow`, found by
   reflection). If a vatSys update changes it, the window is left alone.
+- **Windows menu.** "VSCS Extension" shows or hides our VSCS with its frequency chat (hidden, not closed). "Default
+  VSCS" shows or hides vatSys's own, which ours only hides: shown from the menu, it stays shown. Each is ticked while
+  showing.
+- **Observers.** Connected as an observer (vatSys's `Network.ValidATC` false), the controller may listen but not
+  transmit, as in vatSys's own VSCS: TX and push to talk are refused (the session's `canTransmit` greys them in the UI),
+  TX is turned off on connecting as one, and the frequency chat cannot send. Observer callsigns (`_OBS`) are not
+  offered as the position's stations.
 - **Frequency chat.** The chat window replaces the text box of vatSys's hidden VSCS window. It shows
   `Network.NewRadioMessage`, and sends as that text box did: vatSys's `Network.SendRadioMessage` (found by
   reflection) on the frequencies transmitting, with direct text set, so vatSys sends it and does not open its current

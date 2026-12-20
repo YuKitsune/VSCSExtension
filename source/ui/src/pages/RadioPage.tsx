@@ -68,10 +68,12 @@ function AddFrequencyTile({split, onClick}: {split: boolean; onClick: () => void
     );
 }
 
-// From the vacs client (components/radio/FrequencyObject.tsx). The lower half shows who is transmitting. Pressing the
+// From the vacs client (components/radio/FrequencyObject.tsx), without the callsign of who is transmitting. Pressing the
 // name (onSelect) offers to remove the frequency.
 function FrequencyObject(props: {station: RadioStation; transmitting: boolean; split: boolean; onSelect: () => void}) {
     const {station, transmitting} = props;
+    // Observers may listen, but not transmit
+    const observer = useVscsStore(state => state.session.connected && !state.session.canTransmit);
     const rxActive = station.receiving;
     const txActive = transmitting && station.transmit;
 
@@ -95,15 +97,12 @@ function FrequencyObject(props: {station: RadioStation; transmitting: boolean; s
                     </div>
                     <div className="w-full h-px bg-gray-700" />
                     <div className="w-full flex-1 min-h-0">
-                        <div className="h-full flex justify-between items-center pl-2.5 pr-1 gap-1">
+                        <div className="h-full flex items-center pl-2.5 pr-1">
                             <img
                                 src={speaker}
                                 alt="Speaker"
                                 className={clsx("w-6 h-6 shrink-0", !station.receive && "opacity-50")}
                             />
-                            <p className="text-xs truncate" title={station.receivingCallsigns.join(", ")}>
-                                {station.receivingCallsigns[0] ?? ""}
-                            </p>
                         </div>
                     </div>
                 </Button>
@@ -120,7 +119,12 @@ function FrequencyObject(props: {station: RadioStation; transmitting: boolean; s
             <div className="border border-l-0 border-t-0 border-gray-800 rounded-br-md">
                 <Button
                     color={station.transmit ? (txActive ? "cornflower" : "emerald") : "gray"}
-                    className="h-full w-full !outline-0 !rounded-none !rounded-br-md flex justify-center items-center font-semibold text-lg"
+                    className={clsx(
+                        "h-full w-full !outline-0 !rounded-none !rounded-br-md flex justify-center items-center font-semibold text-lg",
+                        observer && "text-gray-500",
+                    )}
+                    disabled={observer}
+                    title={observer ? "Observers cannot transmit" : undefined}
                     onClick={() => void setTransmit(station, !station.transmit)}
                 >
                     Tx

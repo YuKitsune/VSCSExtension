@@ -14,6 +14,9 @@ const setPushToTalk = (value: boolean) => transport.invoke("radio_ptt", {value})
 function PttButton() {
     const transmitting = useVscsStore(state => state.transmitting);
     const linked = useVscsStore(state => state.linked);
+    // Observers may listen, but not transmit
+    const observer = useVscsStore(state => state.session.connected && !state.session.canTransmit);
+    const enabled = linked && !observer;
     const [held, setHeld] = useState(false);
     const heldRef = useRef(false);
 
@@ -49,10 +52,10 @@ function PttButton() {
     return (
         <Button
             color={transmitting ? "cornflower" : held ? "blue" : "cyan"}
-            className={clsx("w-28 text-xl touch-none select-none", !linked && "text-gray-500")}
+            className={clsx("w-28 text-xl touch-none select-none", !enabled && "text-gray-500")}
             style={{WebkitTouchCallout: "none"}}
-            disabled={!linked}
-            title="Hold to transmit"
+            disabled={!enabled}
+            title={observer ? "Observers cannot transmit" : "Hold to transmit"}
             onPointerDown={press}
             onPointerUp={release}
             onPointerCancel={release}

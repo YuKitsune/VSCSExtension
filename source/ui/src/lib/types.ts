@@ -53,6 +53,8 @@ export type DirectAccessTab = {
 export type SessionInfo = {
     connected: boolean;
     callsign: string | null;
+    /** Connected as a controller, who may transmit. False for observers. */
+    canTransmit: boolean;
 };
 
 export type StateSnapshot = {

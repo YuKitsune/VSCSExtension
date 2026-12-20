@@ -178,12 +178,14 @@ sealed class FrequencyChatWindow : BaseForm
         }
 
         UpdateCallsign();
+        UpdateCanSend();
         ConfigureScrollBar();
 
         Network.NewRadioMessage += OnNewRadioMessage;
         MMI.SelectedTrackChanged += OnSelectedTrackChanged;
         MMI.SelectedGroundTrackChanged += OnSelectedGroundTrackChanged;
         Network.Connected += OnConnectionChanged;
+        Network.ValidATCChanged += OnValidAtcChanged;
         Network.Disconnected += OnConnectionChanged;
     }
 
@@ -222,6 +224,7 @@ sealed class FrequencyChatWindow : BaseForm
             MMI.SelectedGroundTrackChanged -= OnSelectedGroundTrackChanged;
             Network.Connected -= OnConnectionChanged;
             Network.Disconnected -= OnConnectionChanged;
+            Network.ValidATCChanged -= OnValidAtcChanged;
         }
 
         base.Dispose(disposing);
@@ -316,6 +319,18 @@ sealed class FrequencyChatWindow : BaseForm
             _callsignDismissed = true;
             UpdateCallsign();
         });
+    }
+
+    void OnValidAtcChanged(object? sender, EventArgs e)
+    {
+        RunOnWindowThread(UpdateCanSend);
+    }
+
+    // As vatSys's VSCS: only a controller may send. Observers see the messages.
+    void UpdateCanSend()
+    {
+        _message.Enabled = Network.ValidATC;
+        _send.Enabled = Network.ValidATC;
     }
 
     void RunOnWindowThread(Action action)

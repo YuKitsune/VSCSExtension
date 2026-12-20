@@ -47,6 +47,11 @@ public class Extension : IExtension
     VscsWindowController _windowController = null!;
     VscsBrowserWindow? _window;
     FrequencyChatWindow? _chatWindow;
+    ToolStripMenuItem? _extensionMenuItem;
+    ToolStripMenuItem? _builtInMenuItem;
+
+    // The controller showed vatSys's VSCS from the menu: leave it showing
+    bool _showBuiltInVscs;
     bool _stopped;
 
     // The service collection already contains the logging services and ExtensionContext
@@ -127,7 +132,7 @@ public class Extension : IExtension
             _errorWindow.Show(warning);
         }
 
-        AddMenuItem();
+        AddMenuItems();
         _stopActions.Push(CloseWindow);
         if (settings.OpenOnStart)
         {
@@ -159,18 +164,92 @@ public class Extension : IExtension
         return Task.CompletedTask;
     }
 
-    void AddMenuItem()
+    // Two toggles in vatSys's Windows menu: our VSCS (with its frequency chat), and vatSys's own, which is only hidden,
+    // never replaced. Ticked while showing.
+    void AddMenuItems()
     {
-        var item = new ToolStripMenuItem("VSCS (web)");
-        // The VSCS cannot be closed, so the menu item only opens it, or brings it to the front
-        item.Click += (_, _) => OpenWindow();
+        _extensionMenuItem = new ToolStripMenuItem("VSCS Extension");
+        _extensionMenuItem.Click += (_, _) => ToggleWindow();
 
-        MMI.AddCustomMenuItem(new CustomToolStripMenuItem(
-            CustomToolStripMenuItemWindowType.Main,
-            CustomToolStripMenuItemCategory.Windows,
-            item));
+        _builtInMenuItem = new ToolStripMenuItem("Default VSCS");
+        _builtInMenuItem.Click += (_, _) => ToggleBuiltInVscs();
 
-        _stopActions.Push(() => item.Owner?.Items.Remove(item));
+        foreach (var item in new[] { _extensionMenuItem, _builtInMenuItem })
+        {
+            MMI.AddCustomMenuItem(new CustomToolStripMenuItem(
+                CustomToolStripMenuItemWindowType.Main,
+                CustomToolStripMenuItemCategory.Windows,
+                item));
+            _stopActions.Push(() => item.Owner?.Items.Remove(item));
+        }
+
+        _builtInVscs.VisibleChanged += OnWindowVisibleChanged;
+        _stopActions.Push(() => _builtInVscs.VisibleChanged -= OnWindowVisibleChanged);
+        UpdateMenuItems();
+    }
+
+    void OnWindowVisibleChanged(object? sender, EventArgs e)
+    {
+        UpdateMenuItems();
+    }
+
+    void UpdateMenuItems()
+    {
+        if (_extensionMenuItem is not null)
+        {
+            _extensionMenuItem.Checked = _window is { IsDisposed: false, Visible: true };
+        }
+
+        if (_builtInMenuItem is not null)
+        {
+            _builtInMenuItem.Checked = _builtInVscs.Visible;
+        }
+    }
+
+    void ToggleWindow()
+    {
+        if (_window is { IsDisposed: false, Visible: true })
+        {
+            try
+            {
+                // Hidden, not closed: it keeps its calls and layout, and the toggle shows it again
+                _chatWindow?.Hide();
+                _window.Hide();
+            }
+            catch (Exception ex)
+            {
+                _errorWindow.Show($"Cannot hide the VSCS: {ex.Message}");
+            }
+        }
+        else
+        {
+            OpenWindow();
+        }
+
+        UpdateMenuItems();
+    }
+
+    void ToggleBuiltInVscs()
+    {
+        try
+        {
+            if (_builtInVscs.Visible)
+            {
+                _showBuiltInVscs = false;
+                _builtInVscs.Hide();
+            }
+            else
+            {
+                _showBuiltInVscs = true;
+                _builtInVscs.Show();
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorWindow.Show($"Cannot show or hide vatSys's VSCS: {ex.Message}");
+        }
+
+        UpdateMenuItems();
     }
 
     // Called from the menu item and vatSys's events, on the UI thread.
@@ -190,13 +269,24 @@ public class Extension : IExtension
 
     void ShowWindow()
     {
+        // Owned by vatSys's main window, like vatSys's own windows. A window without an owner goes behind the main
+        // window (which usually fills the screen) whenever the main window is activated.
+        var owner = VatSysMainForm.Get();
+
         if (_window is { IsDisposed: false })
         {
+            // Hidden from the menu, or minimised
+            if (!_window.Visible)
+            {
+                _window.Show();
+            }
+
             if (_window.WindowState == FormWindowState.Minimized)
             {
                 _window.WindowState = FormWindowState.Normal;
             }
 
+            ShowChatWindow(owner);
             _window.Activate();
             return;
         }
@@ -208,18 +298,26 @@ public class Extension : IExtension
             _window = null;
             _windowController.Window = null;
             _builtInVscs.Restore();
+            UpdateMenuItems();
         };
+        _window.VisibleChanged += OnWindowVisibleChanged;
         _windowController.Window = _window;
 
-        // vatSys may create its VSCS window after the extension starts (for example, when a profile loads), so try
-        // again whenever ours comes to the front. Hide does nothing once the window is hidden.
-        _window.Activated += (_, _) => _builtInVscs.Hide();
+        // Ours replaces vatSys's VSCS unless the controller shows it from the menu. vatSys may create its window after
+        // the extension starts (for example, when a profile loads), so try again whenever ours comes to the front.
+        _window.Activated += (_, _) =>
+        {
+            if (!_showBuiltInVscs)
+            {
+                _builtInVscs.Hide();
+            }
+        };
 
-        _builtInVscs.Hide();
+        if (!_showBuiltInVscs)
+        {
+            _builtInVscs.Hide();
+        }
 
-        // Owned by vatSys's main window, like vatSys's own windows. A window without an owner goes behind the main
-        // window (which usually fills the screen) whenever the main window is activated.
-        var owner = VatSysMainForm.Get();
         _window.WindowState = FormWindowState.Normal;
         if (owner is not null)
         {
@@ -241,6 +339,11 @@ public class Extension : IExtension
     {
         if (_chatWindow is { IsDisposed: false })
         {
+            if (!_chatWindow.Visible)
+            {
+                _chatWindow.Show();
+            }
+
             if (_chatWindow.WindowState == FormWindowState.Minimized)
             {
                 _chatWindow.WindowState = FormWindowState.Normal;

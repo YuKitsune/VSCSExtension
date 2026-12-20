@@ -44,7 +44,7 @@ sealed class VatSysSessionProvider : ISessionProvider, IDisposable
     void Refresh()
     {
         var connected = Network.IsConnected;
-        var session = new SessionInfo(connected, connected ? Network.Callsign : null);
+        var session = new SessionInfo(connected, connected ? Network.Callsign : null, connected && Network.ValidATC);
         lock (_gate)
         {
             if (session == _session) return;

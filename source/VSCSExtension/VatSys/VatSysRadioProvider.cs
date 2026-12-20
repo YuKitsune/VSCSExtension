@@ -1,6 +1,7 @@
 using System.Reflection;
 using Microsoft.Extensions.Logging;
 using vatsys;
+using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Radio;
 
 namespace VSCSExtension.VatSys;
@@ -55,6 +56,8 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
         _started = true;
         Audio.VSCSFrequenciesChanged += OnFrequenciesChanged;
         Audio.TransmittingChanged += OnTransmittingChanged;
+        Network.ValidATCChanged += OnValidAtcChanged;
+        Network.Connected += OnValidAtcChanged;
         
         Refresh();
         OnTransmittingChanged(null, EventArgs.Empty);
@@ -121,6 +124,11 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
     {
         return VatSysThread.Run(() =>
         {
+            if (transmit)
+            {
+                EnsureMayTransmit();
+            }
+
             var frequency = GetFrequency(stationId);
             if (transmit && !frequency.Receive)
             {
@@ -148,10 +156,14 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
                 callsigns.AddRange((position.ControllerInfo ?? []).Where(c => c is not null).Select(c => c.Callsign));
             }
 
-            callsigns.Add(Network.Callsign);
+            // An observer's callsign is not a station
+            if (!Network.IsConnected || Network.ValidATC)
+            {
+                callsigns.Add(Network.Callsign);
+            }
 
             var names = callsigns
-                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Where(c => !string.IsNullOrWhiteSpace(c) && !Facilities.IsObserver(c))
                 .Select(c => c.Trim().ToUpperInvariant())
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
@@ -221,6 +233,8 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
                 if (!Network.IsConnected)
                     throw new InvalidOperationException("Connect to VATSIM to transmit");
 
+                EnsureMayTransmit();
+
                 var setTransmitting = SetTransmitting.Value
                     ?? throw new InvalidOperationException("This version of vatSys does not let the VSCS transmit");
                 setTransmitting(true);
@@ -231,6 +245,34 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
                 ReleasePushToTalk();
             }
         });
+    }
+
+    // As vatSys's own VSCS, which keys TX only for a controller: an observer may listen, but not transmit. Disconnected,
+    // TX can be set up for the next connection. Call on vatSys's UI thread.
+    static void EnsureMayTransmit()
+    {
+        if (Network.IsConnected && !Network.ValidATC)
+            throw new InvalidOperationException("Observers cannot transmit");
+    }
+
+    // Connected as an observer: no TX on any frequency, and let go of push to talk. Call on vatSys's UI thread.
+    void OnValidAtcChanged(object? sender, EventArgs e)
+    {
+        if (!Network.IsConnected || Network.ValidATC)
+            return;
+
+        try
+        {
+            ReleasePushToTalk();
+            foreach (var frequency in Audio.VSCSFrequencies.Where(f => f is { Transmit: true }))
+            {
+                frequency.Transmit = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Cannot stop an observer transmitting");
+        }
     }
 
     // Call on vatSys's UI thread
@@ -384,6 +426,8 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
 
         Audio.VSCSFrequenciesChanged -= OnFrequenciesChanged;
         Audio.TransmittingChanged -= OnTransmittingChanged;
+        Network.ValidATCChanged -= OnValidAtcChanged;
+        Network.Connected -= OnValidAtcChanged;
         
         foreach (var frequency in _frequenciesById.Values)
         {

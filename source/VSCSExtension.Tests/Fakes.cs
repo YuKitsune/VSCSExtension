@@ -125,7 +125,7 @@ sealed class FakeRadioProvider : IRadioProvider
 
 sealed class FakeSessionProvider : ISessionProvider
 {
-    public SessionInfo Session { get; set; } = new(true, "ML-BIK_CTR");
+    public SessionInfo Session { get; set; } = new(true, "ML-BIK_CTR", CanTransmit: true);
 
     public SessionInfo GetSession() => Session;
 

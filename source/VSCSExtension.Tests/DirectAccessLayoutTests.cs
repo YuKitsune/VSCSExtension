@@ -100,4 +100,16 @@ public class DirectAccessLayoutTests
     {
         Facilities.FromCallsign(callsign).ShouldBe(facility);
     }
+
+    [Theory]
+    [InlineData("ML_OBS", true)]
+    [InlineData("ml_obs", true)]
+    [InlineData("SY-OBS", true)]
+    [InlineData("ML-BIK_CTR", false)]
+    [InlineData("OBSERVER_CTR", false)]
+    [InlineData(null, false)]
+    public void Observers_AreKnownByTheirSuffix(string? callsign, bool observer)
+    {
+        Facilities.IsObserver(callsign).ShouldBe(observer);
+    }
 }

@@ -5,7 +5,10 @@ namespace VSCSExtension.Core.Session;
 /// </summary>
 /// <param name="Connected">The controller is connected to the network.</param>
 /// <param name="Callsign">The controller's callsign, if connected.</param>
-public sealed record SessionInfo(bool Connected, string? Callsign);
+/// <param name="CanTransmit">
+/// Connected as a controller, who may transmit on the frequencies. False for observers, who may only listen.
+/// </param>
+public sealed record SessionInfo(bool Connected, string? Callsign, bool CanTransmit = false);
 
 public interface ISessionProvider
 {

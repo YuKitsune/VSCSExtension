@@ -37,15 +37,7 @@ public static class Facilities
             return Facility.Unknown;
         }
 
-        var text = callsign!.Trim();
-        var separator = text.LastIndexOf('_');
-        if (separator < 0)
-        {
-            separator = text.LastIndexOf('-');
-        }
-
-        var suffix = separator < 0 ? text : text.Substring(separator + 1);
-        return suffix.ToUpperInvariant() switch
+        return Suffix(callsign!) switch
         {
             "CTR" or "CEN" or "FSS" or "RDO" => Facility.Enroute,
             "APP" or "DEP" or "FMP" => Facility.Terminal,
@@ -53,5 +45,24 @@ public static class Facilities
             "ATIS" => Facility.Atis,
             _ => Facility.Unknown
         };
+    }
+
+    /// <summary>An observer's callsign, as in ML_OBS: not a station, and not allowed to transmit.</summary>
+    public static bool IsObserver(string? callsign)
+    {
+        return !string.IsNullOrWhiteSpace(callsign) && Suffix(callsign!) == "OBS";
+    }
+
+    // The part after the last underscore (or the last hyphen, if there is no underscore), in capitals
+    static string Suffix(string callsign)
+    {
+        var text = callsign.Trim();
+        var separator = text.LastIndexOf('_');
+        if (separator < 0)
+        {
+            separator = text.LastIndexOf('-');
+        }
+
+        return (separator < 0 ? text : text.Substring(separator + 1)).ToUpperInvariant();
     }
 }

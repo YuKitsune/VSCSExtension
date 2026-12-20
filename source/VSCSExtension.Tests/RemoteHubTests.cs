@@ -45,6 +45,7 @@ public class RemoteHubTests
         reply.GetProperty("ok").GetBoolean().ShouldBeTrue();
         var data = reply.GetProperty("data");
         data.GetProperty("session").GetProperty("callsign").GetString().ShouldBe("ML-BIK_CTR");
+        data.GetProperty("session").GetProperty("canTransmit").GetBoolean().ShouldBeTrue();
         var line = data.GetProperty("lines")[0];
         line.GetProperty("key").GetProperty("provider").GetString().ShouldBe("vatsys");
         line.GetProperty("key").GetProperty("id").GetString().ShouldBe("BN-ISA_CTR");
