@@ -413,7 +413,7 @@ sealed class VatSysSayAgain : ISayAgainRadio
 
         if (_micHook is { } micHook)
         {
-            lines.Add("Microphone: " + (micHook.AfvHooked ? "listening" : "waiting") + (micHook.HumActive ? ", Tx Hum on" : ""));
+            lines.Add("Microphone: " + (micHook.AfvHooked ? "listening" : "waiting"));
         }
 
         return lines;
