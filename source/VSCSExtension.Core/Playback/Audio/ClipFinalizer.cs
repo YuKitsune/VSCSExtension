@@ -90,7 +90,7 @@ public sealed class ClipFinalizer : IDisposable
         {
             // A line call nobody spoke on: a log entry, no audio.
             var silent = new Clip(store.NextId(), rec.StartUtc, rec.EndUtc, rec.FrequencyHz, rec.Name ?? frequencyName(rec.FrequencyHz),
-                                  rec.Callsigns.AsReadOnly(), false, new List<byte[]>(), 0, rec.IsOwn, isSilent: true);
+                                  ParticipantsOf(rec), false, new List<byte[]>(), 0, rec.IsOwn, isSilent: true);
             store.Add(silent);
             ClipAdded?.Invoke(this, silent);
             return;
@@ -107,7 +107,7 @@ public sealed class ClipFinalizer : IDisposable
         {
             if (existing.FrequencyHz != rec.FrequencyHz || existing.IsOwn) continue;
             bool overlaps = existing.StartUtc < rec.EndUtc && rec.StartUtc < existing.EndUtc;
-            if (!overlaps || !existing.Callsigns.Intersect(rec.Callsigns).Any()) continue;
+            if (!overlaps || !existing.FrequencyCallsigns.Intersect(rec.Callsigns).Any()) continue;
             rmsById.TryGetValue(existing.Id, out var existingRms);
             if (existingRms >= rms) return;
             store.Remove(existing);
@@ -122,7 +122,7 @@ public sealed class ClipFinalizer : IDisposable
         catch { name = FrequencyFormat.Megahertz(rec.FrequencyHz); }
 
         var clip = new Clip(store.NextId(), rec.StartUtc, rec.EndUtc, rec.FrequencyHz, name,
-                            rec.Callsigns.AsReadOnly(), rec.Blocked, frames, rec.Length, rec.IsOwn, blockedWhileTransmitting: rec.BlockedWhileTransmitting);
+                            ParticipantsOf(rec), rec.Blocked, frames, rec.Length, rec.IsOwn, blockedWhileTransmitting: rec.BlockedWhileTransmitting);
         clip.SpeechLevel = AudioLevel.Speech(rec.Pcm, rec.Length);
         rmsById[clip.Id] = rms;
         store.Add(clip);
@@ -134,6 +134,13 @@ public sealed class ClipFinalizer : IDisposable
         }
         ClipAdded?.Invoke(this, clip);
     }
+
+    // A frequency call keeps its frequency even when nobody's callsign was caught
+    private static IReadOnlyList<Participant> ParticipantsOf(RawRecording rec) =>
+        rec.Participants
+        ?? (rec.Callsigns.Count == 0
+            ? [new FrequencyParticipant(null, null, rec.FrequencyHz)]
+            : rec.Callsigns.Select(c => (Participant)new FrequencyParticipant(c, null, rec.FrequencyHz)).ToList());
 
     private static double Rms(short[] pcm, int len)
     {

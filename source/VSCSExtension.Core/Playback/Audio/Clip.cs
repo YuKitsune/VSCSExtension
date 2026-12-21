@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace VSCSExtension.Core.Playback.Audio;
 
@@ -11,7 +12,7 @@ public sealed class Clip
     private List<byte[]>? frames;
 
     public Clip(long id, DateTime startUtc, DateTime endUtc, uint frequencyHz, string frequencyName,
-                IReadOnlyList<string> callsigns, bool blocked, List<byte[]> frames, int sampleCount, bool isOwn = false,
+                IReadOnlyList<Participant> participants, bool blocked, List<byte[]> frames, int sampleCount, bool isOwn = false,
                 bool isSilent = false, bool blockedWhileTransmitting = false)
     {
         BlockedWhileTransmitting = blockedWhileTransmitting;
@@ -22,7 +23,7 @@ public sealed class Clip
         EndUtc = endUtc;
         FrequencyHz = frequencyHz;
         FrequencyName = frequencyName;
-        Callsigns = callsigns;
+        Participants = participants;
         Blocked = blocked;
         this.frames = frames;
         SampleCount = sampleCount;
@@ -34,7 +35,11 @@ public sealed class Clip
     public DateTime EndUtc { get; }
     public uint FrequencyHz { get; }
     public string FrequencyName { get; }
-    public IReadOnlyList<string> Callsigns { get; }
+    public IReadOnlyList<Participant> Participants { get; }
+
+    /// <summary>The callsigns heard on a frequency call.</summary>
+    public IEnumerable<string> FrequencyCallsigns =>
+        Participants.OfType<FrequencyParticipant>().Select(p => p.Callsign).OfType<string>();
 
     /// <summary>More than one station was transmitting at once on this frequency.</summary>
     public bool Blocked { get; }
@@ -66,9 +71,6 @@ public sealed class Clip
 
     /// <summary>A hotline/coldline call rather than a frequency transmission.</summary>
     public bool IsCoord => FrequencyHz == 0;
-
-    // Line calls list who the line was with (see CoordConversation); "You" is for your frequency transmissions.
-    public string CallsignText => IsOwn && !IsCoord ? "You" : Callsigns.Count == 0 ? "?" : string.Join(" + ", Callsigns);
 
     /// <summary>Decodes to float PCM for playback. Returns null once wiped.</summary>
     public float[]? Decode()

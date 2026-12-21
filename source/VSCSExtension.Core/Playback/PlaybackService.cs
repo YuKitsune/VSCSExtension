@@ -159,11 +159,11 @@ public sealed class PlaybackService : IDisposable
 
     /// <summary>Records the controller's own frequency transmissions, from the microphone.</summary>
     /// <param name="transmittingOnFrequency">A frequency transmission is going out (not a SELCAL, say).</param>
-    /// <param name="describe">The frequency transmitted on (the first, if several) and the controller's callsign.</param>
+    /// <param name="describe">The frequencies transmitted on, and the controller's callsign and position ID.</param>
     /// <param name="micGainDb">The gain, in dB, applied to the microphone before it is sent.</param>
     public void EnableOwnTransmissions(
         Func<bool> transmittingOnFrequency,
-        Func<(uint FrequencyHz, string Callsign)> describe,
+        Func<(IReadOnlyList<uint> FrequenciesHz, string Callsign, string? PositionId)> describe,
         Func<float> micGainDb)
     {
         OwnTx ??= new OwnTxRecorder(Finalizer.Enqueue, transmittingOnFrequency, describe, gainDb: micGainDb);
@@ -322,7 +322,8 @@ public sealed class PlaybackService : IDisposable
             l.Callsign ?? l.Label.FirstOrDefault(),
             l.Type.ToString(),
             l.State == LineState.Connected,
-            callsignFromAtc: l.Callsign is not null))
+            callsignFromAtc: l.Callsign is not null,
+            positionId: l.Label.FirstOrDefault()))
         .ToList();
 
     // ------------------------------------------------------------------ what the UI shows
@@ -350,8 +351,7 @@ public sealed class PlaybackService : IDisposable
         clip.StartUtc,
         clip.EndUtc,
         clip.IsSilent ? 0 : Math.Round(clip.Duration.TotalSeconds, 1),
-        clip.Callsigns.ToList(),
-        clip.FrequencyHz,
+        clip.Participants,
         clip.Blocked,
         clip.BlockedWhileTransmitting,
         clip.IsSilent);

@@ -4,6 +4,7 @@ import {createPortal} from "react-dom";
 import Button from "../components/Button.tsx";
 import CloseButton from "../components/CloseButton.tsx";
 import List from "../components/telephone/List.tsx";
+import {callsigns, frequencyText, positions} from "../lib/recorded-calls.ts";
 import {deleteAllCalls, pausePlayback, playCall, resumePlayback, stopPlayback, useVscsStore} from "../lib/store.ts";
 import type {AfkPeriod, RecordedCall} from "../lib/types.ts";
 
@@ -241,22 +242,20 @@ function Notice({children}: {children: ReactNode}) {
 /** Rx, Tx, or Ph for a telephone (line) call. */
 const type = (call: RecordedCall) => (call.direction === "rx" ? "Rx" : call.direction === "tx" ? "Tx" : "Ph");
 
-/** The frequency, with who called on it; the telephone party; or CONF for a call with more than one. */
+/** The frequencies, with who was on them; the telephone party; or CONF for a call with more than one. */
 function id(call: RecordedCall) {
     if (call.direction === "coord") {
-        if (call.callsigns.length > 1) return "CONF";
-        return call.callsigns[0] ?? call.line ?? "?";
+        const parties = positions(call);
+        if (parties.length > 1) return "CONF";
+        return parties[0] ?? call.line ?? "?";
     }
 
-    const frequency = (call.frequencyHz / 1_000_000).toFixed(3);
-    return call.direction === "rx" && call.callsigns.length > 0
-        ? `${frequency}  ${call.callsigns.join(", ")}`
-        : frequency;
+    return frequencyText(call);
 }
 
 /** A frequency call from this pilot. */
 const isFrom = (call: RecordedCall, callsign: string) =>
-    call.direction === "rx" && call.callsigns.some(c => c.toUpperCase() === callsign.toUpperCase());
+    call.direction === "rx" && callsigns(call).some(c => c.toUpperCase() === callsign.toUpperCase());
 
 /** The extension sends UTC times; one without a zone is read as UTC too, not local time. */
 function parseUtc(iso: string): Date {

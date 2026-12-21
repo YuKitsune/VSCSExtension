@@ -6,6 +6,7 @@ using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Playback;
+using VSCSExtension.Core.Playback.Audio;
 using VSCSExtension.Core.Radar;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Remote;
@@ -19,6 +20,7 @@ public class RemoteHubTests
     readonly FakeSessionProvider _session = new();
     readonly FakeSelectedPilotProvider _selectedPilot = new();
     readonly FakeRequestBreak _requestBreak = new();
+    PlaybackService? _playback;
 
     RemoteHub CreateHub(
         IAudioSettings? audio = null,
@@ -28,7 +30,7 @@ public class RemoteHubTests
     {
         var coordination = new CoordinationService([_vatSys]);
         var afk = new AfkService(_requestBreak, NullLogger<AfkService>.Instance);
-        var playback = new PlaybackService(
+        var playback = _playback = new PlaybackService(
             new FakeSettingsProvider<PlaybackSettings>(), _radio, coordination, afk, NullLogger<PlaybackService>.Instance);
         var alerts = new AlertService(
             new FakeSettingsProvider<AlertSettings>(), new FakeAlertOutput(), _radio, NullLogger<AlertService>.Instance);
@@ -521,6 +523,29 @@ public class RemoteHubTests
 
         reply.GetProperty("ok").GetBoolean().ShouldBeFalse();
         reply.GetProperty("error").GetString().ShouldBe("That call is no longer kept");
+    }
+
+    [Fact]
+    public async Task RecordedCalls_ListTheirParticipants_ByKind()
+    {
+        using var hub = CreateHub();
+        var start = new DateTime(2026, 12, 21, 4, 0, 0, DateTimeKind.Utc);
+        _playback!.Store.Add(new Clip(1, start, start.AddSeconds(2), 118_500_000, "118.500",
+            [new FrequencyParticipant("ML-ELW_CTR", "ELW", 118_500_000), new FrequencyParticipant("ML-ELW_CTR", "ELW", 124_200_000)],
+            false, [], 0, isOwn: true));
+        _playback.CoordStore.Add(new Clip(2, start.AddSeconds(5), start.AddSeconds(9), 0, "Hotline",
+            [new CallParticipant("SAN")], false, [], 0, isSilent: true));
+
+        var calls = (await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}"""))
+            .GetProperty("data").GetProperty("playback").GetProperty("calls").EnumerateArray().ToList();
+
+        calls.Count.ShouldBe(2);
+        calls[0].GetProperty("participants").GetRawText()
+            .ShouldBe("""[{"kind":"call","positionId":"SAN"}]""");
+        calls[1].GetProperty("participants").GetRawText().ShouldBe(
+            """[{"kind":"frequency","callsign":"ML-ELW_CTR","positionId":"ELW","frequencyHz":118500000},"""
+            + """{"kind":"frequency","callsign":"ML-ELW_CTR","positionId":"ELW","frequencyHz":124200000}]""");
+        calls[1].TryGetProperty("frequencyHz", out _).ShouldBeFalse();
     }
 
     [Theory]

@@ -1,4 +1,22 @@
+using System.Text.Json.Serialization;
+
 namespace VSCSExtension.Core.Playback;
+
+/// <summary>Someone in a recorded call: a <see cref="FrequencyParticipant"/> or a <see cref="CallParticipant"/>.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(FrequencyParticipant), "frequency")]
+[JsonDerivedType(typeof(CallParticipant), "call")]
+public abstract record Participant;
+
+/// <summary>A station heard, or the controller, on a frequency.</summary>
+/// <param name="Callsign">Their callsign, or null when nobody's was caught.</param>
+/// <param name="PositionId">For a controller with one, their position ID (e.g. "SAN").</param>
+/// <param name="FrequencyHz">The frequency, in Hz.</param>
+public sealed record FrequencyParticipant(string? Callsign, string? PositionId, uint FrequencyHz) : Participant;
+
+/// <summary>A controller on a line call.</summary>
+/// <param name="PositionId">Their position ID (e.g. "SAN"), or their callsign if they have none.</param>
+public sealed record CallParticipant(string PositionId) : Participant;
 
 /// <summary>Who made a recorded call, as the PLAY BACK list's first column shows it.</summary>
 public enum CallDirection
@@ -20,8 +38,10 @@ public enum CallDirection
 /// <param name="StartUtc">When it started.</param>
 /// <param name="EndUtc">When it ended.</param>
 /// <param name="DurationSeconds">How long it lasts (0 for a silent line call).</param>
-/// <param name="Callsigns">Who called; for a line call, who the line was with.</param>
-/// <param name="FrequencyHz">The frequency, in Hz (0 for a line call).</param>
+/// <param name="Participants">
+/// Who was on it. On a frequency, who called and on which frequency; the controller's own transmission has one for each
+/// frequency it went out on. On a line call, who the line was with.
+/// </param>
 /// <param name="Blocked">Other stations blocked each other: more than one transmitted at once.</param>
 /// <param name="BlockedWhileTransmitting">It came in while the controller was transmitting: they blocked each other.</param>
 /// <param name="Silent">A line call where nobody spoke: listed, with nothing to play.</param>
@@ -32,8 +52,7 @@ public sealed record RecordedCall(
     DateTime StartUtc,
     DateTime EndUtc,
     double DurationSeconds,
-    IReadOnlyList<string> Callsigns,
-    uint FrequencyHz,
+    IReadOnlyList<Participant> Participants,
     bool Blocked,
     bool BlockedWhileTransmitting,
     bool Silent);

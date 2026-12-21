@@ -12,7 +12,13 @@ public sealed class RawRecording
     public DateTime StartUtc;
     public DateTime EndUtc;
     public uint FrequencyHz;
+    /// <summary>Who was heard: the callsigns transmitting, or on a line, the speaker.</summary>
     public List<string> Callsigns = [];
+
+    /// <summary>Who the call is listed with. When null, the <see cref="Callsigns"/> on <see cref="FrequencyHz"/>.</summary>
+    /// <remarks>A line call's recording always sets it.</remarks>
+    public List<Participant>? Participants;
+
     public bool Blocked;
 
     /// <summary>Some of it came in while you were transmitting (you blocked each other).</summary>

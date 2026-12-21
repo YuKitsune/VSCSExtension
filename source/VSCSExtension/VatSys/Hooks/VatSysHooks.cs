@@ -191,20 +191,11 @@ sealed class VatSysHooks(
         _stopActions.Push(hook.Dispose);
     }
 
-    // The first frequency the controller transmits on (0 if none), and their callsign
-    static (uint FrequencyHz, string Callsign) DescribeTransmit()
+    // The frequencies the controller transmits on, and their callsign and position ID
+    static (IReadOnlyList<uint> FrequenciesHz, string Callsign, string? PositionId) DescribeTransmit()
     {
-        uint hz = 0;
-        foreach (var frequency in Audio.VSCSFrequencies.ToList())
-        {
-            if (frequency.Transmit)
-            {
-                hz = frequency.Frequency;
-                break;
-            }
-        }
-
-        return (hz, Network.Callsign);
+        var frequencies = Audio.VSCSFrequencies.ToList().Where(f => f.Transmit).Select(f => f.Frequency).ToList();
+        return (frequencies, Network.Callsign, PositionIds.FindByCallsign(Network.Callsign));
     }
 
     // Pause Media and Duck Discord

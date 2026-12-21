@@ -171,7 +171,6 @@ public sealed class CoordConversation
 
         var speakers = kept.Where(p => !p.IsOwn).Select(p => p.Callsigns.FirstOrDefault()).OfType<string>().Distinct().ToList();
         var names = WhoWith(withLines, speakers);
-        bool you = kept.Any(p => p.IsOwn);
         foreach (var p in kept) Array.Clear(p.Pcm, 0, p.Pcm.Length);
 
         return new RawRecording
@@ -181,28 +180,32 @@ public sealed class CoordConversation
             StartUtc = start,
             EndUtc = end,
             FrequencyHz = 0,
-            // Who the call was with; "You" only when nobody else is known at all.
-            Callsigns = names.Count > 0 ? names : you ? new List<string> { CoordYou } : new List<string>(),
+            Participants = names,
             IsOwn = speakers.Count == 0, // only you spoke: the replay key skips it
             Name = withLines.Select(l => l.Type).FirstOrDefault(),
         };
     }
 
     /// <summary>
-    /// Who a line call was with: the controllers on the lines vatSys had open (even if they never
-    /// spoke), then anyone else heard. A line's own name stands in only when nothing better is known.
+    /// Who a line call was with, by position ID (a callsign where there is none): the controllers on the lines vatSys had
+    /// open (even if they never spoke), then anyone else heard. A line with nobody known on it stands in only when nothing
+    /// better is known.
     /// </summary>
-    private static List<string> WhoWith(List<LineInfo> withLines, List<string> speakers)
+    private static List<Participant> WhoWith(List<LineInfo> withLines, List<string> speakers)
     {
-        var names = new List<string>();
-        void Add(string? n)
+        var ids = new List<string>();
+        void Add(string? id)
         {
-            if (!string.IsNullOrWhiteSpace(n) && !names.Any(x => string.Equals(x, n, StringComparison.OrdinalIgnoreCase))) names.Add(n!);
+            if (!string.IsNullOrWhiteSpace(id) && !ids.Any(x => string.Equals(x, id, StringComparison.OrdinalIgnoreCase))) ids.Add(id!);
         }
-        foreach (var l in withLines) if (l.CallsignFromAtc) Add(l.Callsign);
-        foreach (var s in speakers) Add(s);
-        if (names.Count == 0) foreach (var l in withLines) Add(l.Callsign);
-        return names;
+        foreach (var l in withLines) if (l.CallsignFromAtc) Add(l.PositionId ?? l.Callsign);
+        foreach (var s in speakers)
+        {
+            var line = withLines.FirstOrDefault(l => string.Equals(l.Callsign, s, StringComparison.OrdinalIgnoreCase));
+            Add(line?.PositionId ?? s);
+        }
+        if (ids.Count == 0) foreach (var l in withLines) Add(l.PositionId ?? l.Callsign);
+        return ids.Select(id => (Participant)new CallParticipant(id)).ToList();
     }
 
     /// <summary>A line call nobody spoke on: who, which line, and when it was open. No audio.</summary>
@@ -218,14 +221,11 @@ public sealed class CoordConversation
             StartUtc = start,
             EndUtc = end,
             FrequencyHz = 0,
-            Callsigns = WhoWith(withLines, new List<string>()),
+            Participants = WhoWith(withLines, new List<string>()),
             Name = withLines.Select(l => l.Type).FirstOrDefault(),
             IsSilent = true,
         };
     }
-
-    /// <summary>How you appear in a conversation's callsign list.</summary>
-    public const string CoordYou = "You";
 
     /// <summary>
     /// Gain that brings an utterance's speech (its louder half, so pauses don't count) up to

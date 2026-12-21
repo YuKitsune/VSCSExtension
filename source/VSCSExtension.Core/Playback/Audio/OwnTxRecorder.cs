@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace VSCSExtension.Core.Playback.Audio;
 
@@ -16,7 +17,7 @@ public sealed class OwnTxRecorder
     private readonly object sync = new object();
     private readonly Action<RawRecording> onComplete;
     private readonly Func<bool> isTransmitting;
-    private readonly Func<(uint hz, string callsign)> describe;
+    private readonly Func<(IReadOnlyList<uint> FrequenciesHz, string Callsign, string? PositionId)> describe;
     private readonly Func<DateTime> clock;
     private readonly Func<float>? gainDb;
     private float gain = 1f;
@@ -24,14 +25,15 @@ public sealed class OwnTxRecorder
     private short[]? clip;
     private int clipLen;
     private DateTime startUtc;
-    private uint frequencyHz;
-    private string? callsign;
+    private IReadOnlyList<uint> frequenciesHz = [];
+    private string callsign = "You";
+    private string? positionId;
     private DateTime lastAudioUtc;
     private bool ignoringPress; // PTT held but nothing is being transmitted (no transmit frequency)
 
-    /// <param name="describe">The frequency you're transmitting on and your callsign, read when PTT goes down.</param>
+    /// <param name="describe">The frequencies you're transmitting on, your callsign and your position ID, read when PTT goes down.</param>
     public OwnTxRecorder(Action<RawRecording> onComplete, Func<bool> isTransmitting,
-                         Func<(uint hz, string callsign)> describe, Func<DateTime>? clock = null, Func<float>? gainDb = null)
+                         Func<(IReadOnlyList<uint> FrequenciesHz, string Callsign, string? PositionId)> describe, Func<DateTime>? clock = null, Func<float>? gainDb = null)
     {
         this.gainDb = gainDb;
         this.onComplete = onComplete;
@@ -129,15 +131,17 @@ public sealed class OwnTxRecorder
         try
         {
             var d = describe();
-            frequencyHz = d.hz;
-            callsign = string.IsNullOrEmpty(d.callsign) ? "You" : d.callsign;
+            frequenciesHz = d.FrequenciesHz.Where(hz => hz != 0).Distinct().ToList();
+            callsign = string.IsNullOrEmpty(d.Callsign) ? "You" : d.Callsign;
+            positionId = string.IsNullOrWhiteSpace(d.PositionId) ? null : d.PositionId;
         }
         catch
         {
-            frequencyHz = 0;
+            frequenciesHz = [];
             callsign = "You";
+            positionId = null;
         }
-        if (frequencyHz == 0)
+        if (frequenciesHz.Count == 0)
         {
             // PTT pressed but nothing goes out (e.g. connected as an observer): not a transmission.
             Array.Clear(clip, 0, clip.Length);
@@ -175,8 +179,9 @@ public sealed class OwnTxRecorder
             Length = len,
             StartUtc = startUtc,
             EndUtc = startUtc + TimeSpan.FromSeconds(len / (double)AudioFormat.SampleRate),
-            FrequencyHz = frequencyHz,
-            Callsigns = callsign is null ? [] : [callsign],
+            FrequencyHz = frequenciesHz[0],
+            Callsigns = [callsign],
+            Participants = frequenciesHz.Select(hz => (Participant)new FrequencyParticipant(callsign, positionId, hz)).ToList(),
             Blocked = false,
             IsOwn = true,
         };

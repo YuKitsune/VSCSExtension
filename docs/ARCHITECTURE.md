@@ -241,10 +241,13 @@ reaches vatSys through the providers like the rest:
   Request Break, and the radio provider gives who is being received and who is blocking the controller. The PLAY BACK
   page highlights the calls of the pilot selected on the radar (`ISelectedPilotProvider`), which the hub sends.
 - **UI**: the SAY AGAIN, PLAY BACK and AFK keys (`FunctionKeys.tsx`), the PLAY BACK window (`PlaybackPage.tsx`: each
-  record's type (Rx, Tx, or Ph for a line call), start time and ID (the frequency, the other party, or CONF), in the
-  call list's table (`List.tsx`), and Play, Play continuous, Stop and DELETE ALL, which asks first), the red flash
-  on a blocked frequency (`RadioPage.tsx`), and the settings' Play Back, Alerts and Effects tabs
-  (`settings/PlayBackSettings.tsx`, `AlertSettings.tsx`, `EffectsSettings.tsx`).
+  record's type (Rx, Tx, or Ph for a line call), start time and ID (the frequencies and who was on them, the other
+  party's position ID, or CONF), in the call list's table (`List.tsx`), and Play, Play continuous, Stop and DELETE
+  ALL, which asks first), the red flash on a blocked frequency (`RadioPage.tsx`), and the settings' Play Back, Alerts
+  and Effects tabs (`settings/PlayBackSettings.tsx`, `AlertSettings.tsx`, `EffectsSettings.tsx`). A call lists its
+  participants by kind: a callsign (and a controller's position ID) on a frequency, or a position ID on a line call.
+  The controller's own transmission has one on each frequency it went out on, which the UI shows together
+  (`recorded-calls.ts`).
 
 What it hooks, none of it public API:
 

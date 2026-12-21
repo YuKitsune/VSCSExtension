@@ -44,7 +44,7 @@ public static class CoordBleed
             if (f.IsCoord) continue;
             double o = Overlap(coordRec.StartUtc, coordRec.EndUtc, f.StartUtc, f.EndUtc);
             if (o <= 0) continue;
-            if (speaker != null && f.Callsigns.Any(c => string.Equals(c, speaker, StringComparison.OrdinalIgnoreCase))
+            if (speaker != null && f.FrequencyCallsigns.Any(c => string.Equals(c, speaker, StringComparison.OrdinalIgnoreCase))
                 && o / total >= SameSpeakerOverlap)
             {
                 return true;

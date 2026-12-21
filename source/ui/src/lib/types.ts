@@ -218,6 +218,21 @@ export type CallRecord = {
 /** Received on a frequency, the controller's own transmission, or a hotline or coldline call. */
 export type CallDirection = "rx" | "tx" | "coord";
 
+/** A station heard, or the controller, on a frequency. */
+export type FrequencyParticipant = {
+    kind: "frequency";
+    /** Null when nobody's was caught. */
+    callsign: string | null;
+    /** For a controller with one, their position ID ("SAN"). */
+    positionId: string | null;
+    frequencyHz: number;
+};
+
+/** A controller on a line call, by position ID ("SAN"), or by callsign if they have none. */
+export type CallParticipant = {kind: "call"; positionId: string};
+
+export type Participant = FrequencyParticipant | CallParticipant;
+
 /** One recorded call in the PLAY BACK list. The audio stays in the extension. */
 export type RecordedCall = {
     id: number;
@@ -228,10 +243,11 @@ export type RecordedCall = {
     endUtc: string;
     /** 0 for a line call where nobody spoke. */
     durationSeconds: number;
-    /** Who called; for a line call, who the line was with. */
-    callsigns: string[];
-    /** In Hz; 0 for a line call. */
-    frequencyHz: number;
+    /**
+     * Who was on it. On a frequency, who called and on which frequency; the controller's own transmission has one for
+     * each frequency it went out on. On a line call, who the line was with.
+     */
+    participants: Participant[];
     /** Other stations blocked each other: more than one transmitted at once. */
     blocked: boolean;
     /** It came in while the controller was transmitting: they blocked each other. */
