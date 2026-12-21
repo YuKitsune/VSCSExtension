@@ -1,5 +1,6 @@
 using System;
 using Microsoft.Extensions.Logging;
+using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 using VSCSExtension.Core.Playback.Audio;
 
@@ -7,14 +8,14 @@ namespace VSCSExtension.VatSys.Hooks;
 
 /// <summary>
 /// Listens to the hotline/coldline audio vatSys receives (only lines you have open: vatSys
-/// mutes everyone else) and puts the coord replay player into vatSys's coord mixer, so a coord
+/// mutes everyone else) and puts the line call replay into vatSys's coord mixer, so a coord
 /// replay comes out wherever coord audio normally goes, at the vatSys coord volume.
 /// Read-only towards vatSys: it adds one event handler and one mixer input, both removed on Unhook.
 /// </summary>
 internal sealed class CoordHook : IDisposable
 {
     private readonly CoordRecorder recorder;
-    private readonly ReplayPlayer player;
+    private readonly ISampleProvider player;
     private readonly ILogger logger;
     private readonly object sync = new object();
     private object? protocol;
@@ -22,9 +23,9 @@ internal sealed class CoordHook : IDisposable
     private MixingSampleProvider? mixer;
 
     /// <param name="recorder">Hears the line audio.</param>
-    /// <param name="player">The line call replay player, put in the lines' mixer.</param>
+    /// <param name="player">Where line calls are replayed, put in the lines' mixer.</param>
     /// <param name="logger">Where diagnostics go.</param>
-    public CoordHook(CoordRecorder recorder, ReplayPlayer player, ILogger logger)
+    public CoordHook(CoordRecorder recorder, ISampleProvider player, ILogger logger)
     {
         this.logger = logger;
         this.recorder = recorder;

@@ -127,7 +127,7 @@ sealed class VatSysHooks(
 
     void StartFrequency()
     {
-        var hook = new AudioHook(playback.Finalizer, playback.TransmissionPlayer, bus, time, loggerFactory.CreateLogger<AudioHook>());
+        var hook = new AudioHook(playback.Finalizer, playback.Replayer.TransmissionOutput, bus, time, loggerFactory.CreateLogger<AudioHook>());
         _hook = hook;
         playback.EnableReceivers(hook);
         _stopActions.Push(() =>
@@ -155,7 +155,7 @@ sealed class VatSysHooks(
         }
 
         playback.EnableCoord();
-        var hook = new CoordHook(playback.CoordRecorder!, playback.LineCallPlayer, loggerFactory.CreateLogger<CoordHook>());
+        var hook = new CoordHook(playback.CoordRecorder!, playback.Replayer.LineCallOutput, loggerFactory.CreateLogger<CoordHook>());
         _coordHook = hook;
         _stopActions.Push(() =>
         {

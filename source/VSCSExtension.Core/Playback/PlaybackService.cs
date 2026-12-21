@@ -14,8 +14,8 @@ namespace VSCSExtension.Core.Playback;
 /// </summary>
 /// <remarks>
 /// <para>This owns everything that does not touch vatSys: the recordings (<see cref="Recordings"/>, transmissions and line
-/// calls together), the two replay players, and the recorders. The extension hooks vatSys's audio into it (see
-/// <see cref="Finalizer"/>, <see cref="TransmissionPlayer"/>, <see cref="LineCallPlayer"/>, <see cref="OwnTx"/> and
+/// calls together), the replayer, and the recorders. The extension hooks vatSys's audio into it (see
+/// <see cref="Finalizer"/>, <see cref="Replayer"/>, <see cref="OwnTx"/> and
 /// <see cref="CoordRecorder"/>) and tells it what happens in vatSys (the <c>On...</c> methods). The radio, the lines,
 /// and AFK come from their own services.</para>
 /// <para>Privacy: recordings are only ever kept in memory, for at most 5 minutes (transmissions) or 10 minutes (line
@@ -34,7 +34,6 @@ public sealed class PlaybackService : IDisposable
     readonly ILogger _logger;
     readonly object _settingsSync = new();
     readonly IDisposable[] _subscriptions;
-    readonly Playlist _playlist; // PLAY BACK's keys
     PlaybackSettings _settings;
     ITimer? _timer;
     IFrequencyReceivers? _receivers;
@@ -74,9 +73,7 @@ public sealed class PlaybackService : IDisposable
 
         Recordings = new ClipStore(time);
         Finalizer = new ClipFinalizer(Recordings, logger);
-        TransmissionPlayer = new ReplayPlayer();
-        LineCallPlayer = new ReplayPlayer();
-        _playlist = new Playlist(Recordings, TransmissionPlayer, LineCallPlayer, logger);
+        Replayer = new Replayer(Recordings, logger);
 
         Recordings.Changed += OnRecordingsChanged;
         _radio.TransmittingChanged += OnTransmittingChanged;
@@ -104,11 +101,8 @@ public sealed class PlaybackService : IDisposable
     /// <summary>Where the recorders send what they record, to be encoded and kept.</summary>
     public ClipFinalizer Finalizer { get; }
 
-    /// <summary>Replays transmissions, into vatSys's frequency mix.</summary>
-    public ReplayPlayer TransmissionPlayer { get; }
-
-    /// <summary>Replays line calls, into vatSys's line mix.</summary>
-    public ReplayPlayer LineCallPlayer { get; }
+    /// <summary>Replays the recordings, transmissions into vatSys's frequency mix and line calls into its lines' mix.</summary>
+    public Replayer Replayer { get; }
 
     /// <summary>Cuts line audio into utterances. Null when line calls cannot be recorded with this vatSys.</summary>
     public CoordRecorder? CoordRecorder { get; private set; }
@@ -120,7 +114,7 @@ public sealed class PlaybackService : IDisposable
     public string? DisabledReason { get; private set; }
 
     /// <summary>A replay is playing (not paused).</summary>
-    public bool Replaying => _playlist.ActivePlayer() is { IsPaused: false };
+    public bool Replaying => Replayer.Status() is { Paused: false };
 
     /// <summary>A transmission is being received now, as the receivers hear it. False until <see cref="EnableReceivers"/>.</summary>
     public bool Receiving => _receivers?.Receiving ?? false;
@@ -218,9 +212,9 @@ public sealed class PlaybackService : IDisposable
     /// <exception cref="InvalidOperationException">The recording is no longer kept.</exception>
     public void Play(long recordingId, bool continuously)
     {
-        var clip = _playlist.Items().FirstOrDefault(c => c.Id == recordingId)
+        var clip = Recordings.Snapshot().FirstOrDefault(c => c.Id == recordingId)
                    ?? throw new InvalidOperationException("That recording is no longer kept");
-        _playlist.Play(clip, continuously);
+        Replayer.Play(clip, continuously);
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -228,7 +222,7 @@ public sealed class PlaybackService : IDisposable
     public void PlayLatest()
     {
         if (DisabledReason is not null) return;
-        _playlist.PlayLatest(lineCall: false);
+        Replayer.PlayLatest(lineCall: false);
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -236,35 +230,35 @@ public sealed class PlaybackService : IDisposable
     public void PlayLatestCoord()
     {
         if (DisabledReason is not null) return;
-        _playlist.PlayLatest(lineCall: true);
+        Replayer.PlayLatest(lineCall: true);
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Holds the recording playing where it is. Does nothing if nothing is playing.</summary>
     public void Pause()
     {
-        _playlist.Pause();
+        Replayer.Pause();
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Carries on with the paused recording. Does nothing if nothing is paused.</summary>
     public void Resume()
     {
-        _playlist.Resume();
+        Replayer.Resume();
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Stops any replay, frequency or line, and continuous play.</summary>
     public void Stop()
     {
-        _playlist.Stop();
+        Replayer.Stop();
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>PLAY BACK's DELETE ALL: stops any replay and deletes every recording kept.</summary>
     public void DeleteAll()
     {
-        _playlist.Stop();
+        Replayer.Stop();
         Recordings.Clear();
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -274,13 +268,13 @@ public sealed class PlaybackService : IDisposable
     // On the audio thread
     void OnIncomingTransmissionStarted(IncomingTransmissionStarted message)
     {
-        if (Settings.StopOnNewAudio) TransmissionPlayer.Stop();
+        if (Settings.StopOnNewAudio) Replayer.StopTransmission();
     }
 
     // On vatSys's Mumble thread
     void OnLineSpeechStarted(LineSpeechStarted message)
     {
-        if (Settings.StopOnNewAudio) LineCallPlayer.Stop();
+        if (Settings.StopOnNewAudio) Replayer.StopLineCall();
     }
 
     /// <summary>
@@ -294,14 +288,14 @@ public sealed class PlaybackService : IDisposable
     // Never talk over yourself
     void OnTransmittingChanged(object? sender, EventArgs e)
     {
-        if (_radio.Transmitting) _playlist.Stop();
+        if (_radio.Transmitting) Replayer.Stop();
     }
 
     /// <summary>Transmissions the SAY AGAIN key and the PLAY BACK page can no longer play.</summary>
     void WipeTransmissions()
     {
         OwnTx?.Reset();
-        TransmissionPlayer.Stop();
+        Replayer.StopTransmission();
         Finalizer.DiscardPendingTransmissions();
         Recordings.ClearTransmissions();
     }
@@ -311,7 +305,7 @@ public sealed class PlaybackService : IDisposable
         OwnTx?.Reset();
         CoordRecorder?.Reset();
         _conversation?.Reset();
-        _playlist.Stop();
+        Replayer.Stop();
         Finalizer.DiscardPending();
         Recordings.Clear();
     }
@@ -331,18 +325,14 @@ public sealed class PlaybackService : IDisposable
     public PlaybackState GetState()
     {
         NowPlaying? playing = null;
-        var player = _playlist.ActivePlayer();
-        if (player?.PlayingClip is { } clip)
-        {
-            var (position, length) = player.Time;
-            playing = new NowPlaying(ToRecording(clip), player.IsPaused, _playlist.Continuous, position, length);
-        }
+        if (Replayer.Status() is { } status)
+            playing = new NowPlaying(ToRecording(status.Clip), status.Paused, status.Continuous, status.Position, status.Length);
 
         return new PlaybackState(DisabledReason is null, DisabledReason, playing);
     }
 
     /// <summary>The recordings kept, transmissions and line calls, newest first.</summary>
-    public IReadOnlyList<Recording> GetRecordings() => _playlist.Items().Select(ToRecording).ToList();
+    public IReadOnlyList<Recording> GetRecordings() => Recordings.Snapshot().Select(ToRecording).ToList();
 
     static Recording ToRecording(Clip clip) => new(
         clip.Id,
@@ -368,8 +358,8 @@ public sealed class PlaybackService : IDisposable
     {
         Recordings.TransmissionRetention = TimeSpan.FromMinutes(settings.RetentionMinutes);
         Recordings.LineCallRetention = TimeSpan.FromMinutes(settings.CoordRetentionMinutes);
-        TransmissionPlayer.Volume = LineCallPlayer.Volume = settings.VolumePercent / 100f;
-        TransmissionPlayer.Speed = LineCallPlayer.Speed = settings.SpeedPercent / 100f;
+        Replayer.Volume = settings.VolumePercent / 100f;
+        Replayer.Speed = settings.SpeedPercent / 100f;
     }
 
     void Save(PlaybackSettings settings) => _store.Save(settings);

@@ -236,9 +236,9 @@ records).
 
 
 - **Playback** (`Core/Playback`): `PlaybackService` records, stores and replays transmissions and line calls (SAY AGAIN and
-  PLAY BACK). One `ClipStore` keeps both, each kind for its own time, and one `ClipFinalizer` writes to it. Each
-  kind has its own `ReplayPlayer`, as vatSys mixes the frequencies and the lines apart. The `Playlist` replays one
-  recording at a time. It follows transmitting through `IRadioProvider`, and the lines through `CoordinationService`.
+  PLAY BACK). One `ClipStore` keeps both, each kind for its own time, and one `ClipFinalizer` writes to it. One
+  `Replayer` replays one recording at a time, through one output per mix, as vatSys mixes the frequencies and the
+  lines apart. It follows transmitting through `IRadioProvider`, and the lines through `CoordinationService`.
 - **AFK** (`Core/Afk`): `AfkService` turns Request Break on and off through `IRequestBreak`, and turns AFK off when
   the controller turns Request Break off. It keeps the recent times away, which the UI marks in the PLAY BACK list.
 - **Alerts** (`Core/Alerts`): `AlertService` shows and sounds Blocked, and plays the handoff tones through

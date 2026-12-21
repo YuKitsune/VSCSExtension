@@ -12,14 +12,14 @@ using VSCSExtension.Core.Playback.Audio;
 namespace VSCSExtension.VatSys.Hooks;
 
 /// <summary>
-/// Keeps a <see cref="ReceiverTap"/> in front of every AFV receiver and the replay player in the mix.
+/// Keeps a <see cref="ReceiverTap"/> in front of every AFV receiver and the transmission replay in the mix.
 /// AFV adds and removes receivers as frequencies change and rebuilds everything on reconnect,
 /// so this re-checks twice a second.
 /// </summary>
 internal sealed class AudioHook : IFrequencyReceivers, IDisposable
 {
     private readonly IRecordingSink sink;
-    private readonly ReplayPlayer player;
+    private readonly ISampleProvider player;
     private readonly IMessageBus bus;
     private readonly TimeProvider time;
     private readonly ILogger logger;
@@ -28,11 +28,11 @@ internal sealed class AudioHook : IFrequencyReceivers, IDisposable
     private SoundcardSampleProvider? current;
 
     /// <param name="sink">Where the transmissions the receivers record go.</param>
-    /// <param name="player">The transmission replay player, put in the mix.</param>
+    /// <param name="player">Where transmissions are replayed, put in the mix.</param>
     /// <param name="bus">Where the receivers publish what they hear.</param>
     /// <param name="time">The time.</param>
     /// <param name="logger">Where diagnostics go.</param>
-    public AudioHook(IRecordingSink sink, ReplayPlayer player, IMessageBus bus, TimeProvider time, ILogger logger)
+    public AudioHook(IRecordingSink sink, ISampleProvider player, IMessageBus bus, TimeProvider time, ILogger logger)
     {
         this.sink = sink;
         this.player = player;
