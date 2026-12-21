@@ -85,6 +85,41 @@ public class AfkServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ReadingAfk_NeverWaits_ForVatSysToSetRequestBreak()
+    {
+        using var vatSys = new ManualResetEventSlim();
+        _requestBreak.Gate = vatSys;
+
+        var turningOn = Task.Run(() => _afk.Set(true));
+        _requestBreak.Setting.Wait(TimeSpan.FromSeconds(5)).ShouldBeTrue();
+        var state = Task.Run(() => _afk.GetState());
+        var readAtOnce = state.Wait(TimeSpan.FromSeconds(5));
+        vatSys.Set();
+        await turningOn;
+
+        readAtOnce.ShouldBeTrue();
+        state.Result.On.ShouldBeTrue();
+        _requestBreak.On.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task TurningItOff_WhileABreakIsBeingRequested_EndsTheBreak()
+    {
+        using var vatSys = new ManualResetEventSlim();
+        _requestBreak.Gate = vatSys;
+
+        var turningOn = Task.Run(() => _afk.Set(true));
+        _requestBreak.Setting.Wait(TimeSpan.FromSeconds(5)).ShouldBeTrue();
+        var turningOff = Task.Run(() => _afk.Set(false));
+        SpinWait.SpinUntil(() => !_afk.On, TimeSpan.FromSeconds(5)).ShouldBeTrue();
+        vatSys.Set();
+        await Task.WhenAll(turningOn, turningOff);
+
+        _afk.On.ShouldBeFalse();
+        _requestBreak.On.ShouldBeFalse();
+    }
+
+    [Fact]
     public void TimesAway_AreForgotten_ElevenMinutesAfterTheyEnd()
     {
         _afk.Set(true);

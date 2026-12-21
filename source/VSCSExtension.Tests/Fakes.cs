@@ -157,8 +157,16 @@ sealed class FakeRequestBreak : IRequestBreak
 
     public bool On { get; set; }
 
+    /// <summary>Set, the first time Request Break is set.</summary>
+    public ManualResetEventSlim Setting { get; } = new();
+
+    /// <summary>While null or set, Request Break is set at once; otherwise, setting it waits for this, as for vatSys.</summary>
+    public ManualResetEventSlim? Gate { get; set; }
+
     public Task Set(bool on, CancellationToken cancellationToken)
     {
+        Setting.Set();
+        Gate?.Wait();
         if (Available) On = on;
         return Task.CompletedTask;
     }

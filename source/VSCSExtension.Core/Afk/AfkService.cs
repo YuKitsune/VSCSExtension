@@ -27,9 +27,11 @@ public sealed class AfkService : IDisposable
     readonly TimeProvider _time;
     readonly ILogger _logger;
     readonly object _sync = new();
+    readonly object _breakSync = new(); // Request Break is set by one thread at a time; never taken under _sync
     readonly List<AfkPeriod> _periods = [];
     ITimer? _timer;
     bool _on, _attempted, _breakSeen, _failed;
+    bool? _setBreak; // what Request Break is to be set to, under _sync: set without _sync, as it waits for vatSys
 
     public AfkService(IRequestBreak requestBreak, IMessageBus bus, TimeProvider time, ILogger<AfkService> logger)
     {
@@ -69,6 +71,7 @@ public sealed class AfkService : IDisposable
     {
         bool changed;
         lock (_sync) changed = SetLocked(on);
+        SetBreak();
         if (changed) _bus.Publish(new AfkChanged(on));
     }
 
@@ -84,27 +87,30 @@ public sealed class AfkService : IDisposable
 
         _attempted = _breakSeen = false;
         if (on) FollowRequestBreak();
-        else if (_requestBreak.Available && _requestBreak.On) SetBreak(false);
+        // Even if it doesn't look on yet: it may be being turned on now. Setting it off when it is off does nothing.
+        else if (_requestBreak.Available) _setBreak = false;
         return true;
     }
 
     void Tick()
     {
         bool endedByController;
-        lock (_sync)
+        try
         {
-            if (_failed || !_on) return;
-            try
+            lock (_sync)
             {
+                if (_failed || !_on) return;
                 endedByController = FollowRequestBreak();
             }
-            catch (Exception ex)
-            {
-                // IRequestBreak tells the controller if Request Break fails
-                _failed = true;
-                _logger.LogError(ex, "AFK stopped following Request Break");
-                return;
-            }
+
+            SetBreak();
+        }
+        catch (Exception ex)
+        {
+            // IRequestBreak tells the controller if Request Break fails
+            lock (_sync) _failed = true;
+            _logger.LogError(ex, "AFK stopped following Request Break");
+            return;
         }
 
         if (endedByController) _bus.Publish(new AfkChanged(false));
@@ -134,15 +140,34 @@ public sealed class AfkService : IDisposable
         {
             // Once per connection, so it never keeps clicking if vatSys won't
             _attempted = true;
-            SetBreak(true);
-            if (_requestBreak.On) _breakSeen = true;
+            _setBreak = true;
         }
 
         return false;
     }
 
-    // AFK only reads Request Break again once it is set, so it waits for it
-    void SetBreak(bool on) => _requestBreak.Set(on, CancellationToken.None).GetAwaiter().GetResult();
+    // Sets Request Break as AFK last asked, if it asked: not under _sync, as it waits for vatSys's UI thread, so that
+    // reading AFK never waits for vatSys. AFK only reads Request Break again once it is set, so it waits for it.
+    void SetBreak()
+    {
+        lock (_breakSync)
+        {
+            bool? on;
+            lock (_sync)
+            {
+                on = _setBreak;
+                _setBreak = null;
+            }
+
+            if (on is null) return;
+            _requestBreak.Set(on.Value, CancellationToken.None).GetAwaiter().GetResult();
+
+            lock (_sync)
+            {
+                if (on.Value && _on && _requestBreak.On) _breakSeen = true;
+            }
+        }
+    }
 
     public void Dispose() => _timer?.Dispose();
 }

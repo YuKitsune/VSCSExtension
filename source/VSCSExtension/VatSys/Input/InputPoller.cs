@@ -12,6 +12,9 @@ namespace VSCSExtension.VatSys.Input;
 /// </summary>
 internal sealed class InputPoller : IDisposable
 {
+    // DirectInput buffers every press between polls, so polling 50 times a second misses none, and answers within 20 ms
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(20);
+
     private readonly Func<Control?> owner;
     private readonly Action onPressed;
     private readonly ILogger logger;
@@ -74,7 +77,7 @@ internal sealed class InputPoller : IDisposable
                 }
 
                 PollOnce(b);
-                Thread.Sleep(5);
+                Thread.Sleep(PollInterval);
             }
             catch (Exception ex)
             {
