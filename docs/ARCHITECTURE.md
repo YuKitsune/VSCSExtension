@@ -30,6 +30,7 @@ call, which rings until it is answered, like a coldline. It has no hotlines.
 │  ├─ Extension.cs          wiring, Windows menu toggles, the windows     │
 │  ├─ VatSys/                                                             │
 │  │   ├─ VatSysCoordinationProvider   Audio.VSCSLines, Call/Answer/HangUp│
+│  │   ├─ VatSysAtisProvider           ATISes on the air, ATIS monitor    │
 │  │   ├─ VatSysRadioProvider          Audio.VSCSFrequencies, Rx/Tx, PTT  │
 │  │   ├─ VatSysSessionProvider        Network.IsConnected, Callsign      │
 │  │   ├─ VatSysSelectedPilotProvider  the track selected on the radar    │
@@ -50,6 +51,7 @@ call, which rings until it is answered, like a coldline. It has no hotlines.
 │                                                                         │
 │  VSCSExtension.Core (net472 + net10.0, no vatSys references, tested)    │
 │  ├─ Coordination/   ICoordinationProvider, CoordinationService          │
+│  ├─ Atis/           AtisMonitorService (an ATIS key provider), IAtis... │
 │  ├─ Radio/          IRadioProvider, RadioStation                        │
 │  ├─ Session/        ISessionProvider                                    │
 │  ├─ Radar/          ISelectedPilotProvider                              │
@@ -80,6 +82,8 @@ To add a calling system:
 2. Register it in `Extension.ConfigureExtension` as another `ICoordinationProvider`.
 
 To replace vatSys's lines, remove the registration of `VatSysCoordinationProvider`.
+
+The ATIS keys are a second provider, `AtisMonitorService` (ID `atis`): see [ATIS monitor](#atis-monitor).
 
 ## UI protocol
 
@@ -175,9 +179,9 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
 - **vatSys's UI thread.** vatSys raises its events there, and its lines, frequencies, and windows must only be used
   from there. `VatSysThread` marshals the commands that arrive on the web server's threads.
 - **Internals.** Everything is vatSys's public plugin API, except hiding the VSCS window (`MMI.VSCSWindow`, found by
-  reflection), sending frequency text, some audio settings, and the recording hooks (below). If a vatSys update changes
-  them, the window is left alone, and the others say they are not available; recording turns itself off and says why,
-  and the rest of the VSCS carries on.
+  reflection), sending frequency text, some audio settings, the ATIS monitor, and the recording hooks (below). If a
+  vatSys update changes them, the window is left alone, and the others say they are not available; recording turns
+  itself off and says why, and the rest of the VSCS carries on.
 - **Audio settings.** The settings' Audio tab (volumes and devices) is vatSys's own, set as vatSys's audio
   settings window sets them, so vatSys keeps them: the frequencies and microphone (`AFV.OuputVolume`/`InputVolume`,
   -18 to +18 dB), the calls (`Mumble.Volume`, 0 to 2), the tones and alerts (`Audio`'s sounds engines, 0 to 1.5), and
@@ -223,8 +227,40 @@ constructor without changing the UI.
 
 The UI shows the tabs along the bottom of the keys, and filters down their right: ALL, ENR (CTR, FSS, RDO), TCU (APP,
 DEP, FMP), AD (TWR, GND, DEL, RMP) and ATIS, which go by each line's `facility`. Under a filter, the UI shows only the
-matching keys of the chosen tab. The radio panel beside the keys has a single
-Radio tab for now.
+matching keys of the chosen tab. The ATIS monitor keys are on no tab (`VatSysPagesLayout` leaves them out, as they come
+and go with the ATISes on the air): only the ATIS filter shows them, all of them, after the tab's own ATIS keys. The
+radio panel beside the keys has a single Radio tab for now.
+
+## ATIS monitor
+
+A key for each voice ATIS on the air listens to it, one at a time: the controller's own ATISes (up to four) in the
+hotline colour, and every other ATIS within visibility range in the coldline colour, both from the profile. The ATIS
+heard takes the open colour (open hotline or open coldline). Pressing another key moves the monitor to that ATIS;
+pressing the one heard stops it. vatSys's own Monitor ATIS key can only ever play the controller's first ATIS.
+
+- **Core** (`Core/Atis`): `AtisMonitorService` is an `ICoordinationProvider` whose lines are `LineType.AtisMonitor`
+  (ID: the ATIS's callsign; label: the aerodrome, and the letter for the controller's own; `own` for the controller's;
+  facility `atis`), connected while heard. `Call` listens, `HangUp` stops, `Answer` does nothing. They are not calls:
+  `CallHistory` leaves them out, the END key (`HangUpAll`) leaves an ATIS heard, and the UI keeps them out of the call
+  queue and the mini key. Every 250 ms it reads the ATISes (`IAtisProvider`) and makes the monitor listen to the ATIS
+  chosen, whatever happened in between; when that ATIS goes off the air, listening stops. Until a key is pressed, the
+  monitor is left as it is (an ATIS heard through vatSys's own key shows as heard). If following the ATISes fails, the
+  keys go until vatSys restarts, and the error is logged once.
+- **vatSys** (`VatSys/VatSysAtisProvider`): the controller's own ATISes are those whose voice is uploaded to Audio for
+  VATSIM (`AFV.atisBotCallsigns`), with the frequency, place and letter of their network connections (`Network.Atis`,
+  `AtisConnection`). The others are the `_ATIS` callsigns of `Network.GetOnlineATCs`, which vatSys has only for those
+  within visibility range, on their first frequency (`AtisFrequencies.FromNetwork`). Each is heard from its aerodrome
+  (`Airspace2.GetAirport`), where the ATIS plugin puts its voice, else from where it is on the network. There is one
+  monitor, `Audio.VSCSATISMonitor`, which vatSys sets up only for the controller's first ATIS. To listen to another,
+  the provider makes a new one, as vatSys does (`VSCSFrequency("<callsign> ATIS", Hz)` with one transceiver 100 m above
+  the ground), assigns it, and only then turns its `Receive` on: assigning it hooks vatSys's handler that tells Audio
+  for VATSIM. Stopping turns `Receive` off and gives back the monitor vatSys would have (its first ATIS's, not
+  listening, or none). All of this is internal, found by reflection; if anything is missing, it says so once and there
+  are no ATIS keys.
+- **Recording**: an ATIS's voice (an Audio for VATSIM bot with the ATIS's callsign) is never recorded and never blocks
+  (`ReceiverTap`), so an ATIS heard does not fill PLAY BACK or set off the media effects.
+- The ATIS plugin's own Monitor keys (4.7.1 and later) are on vatSys's VSCS window, which ours hides. Used together
+  from the Default VSCS, the two would each take the monitor back.
 
 ## Recording, replay and alerts
 

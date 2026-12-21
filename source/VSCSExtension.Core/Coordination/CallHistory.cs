@@ -88,6 +88,12 @@ public sealed class CallHistory
             var seen = new HashSet<LineKey>();
             foreach (var line in lines)
             {
+                // Listening to an ATIS is not a call
+                if (line.Type == LineType.AtisMonitor)
+                {
+                    continue;
+                }
+
                 seen.Add(line.Key);
                 var before = _states.TryGetValue(line.Key, out var state) ? state : LineState.Idle;
                 _states[line.Key] = line.State;

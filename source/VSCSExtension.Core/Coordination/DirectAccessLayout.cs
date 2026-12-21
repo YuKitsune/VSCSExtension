@@ -37,6 +37,10 @@ public interface IDirectAccessLayout
 /// A single COORD tab with all of vatSys's lines, in the order vatSys has them. With no lines there is no tab. More
 /// tabs, each with its own keys, will come from the config file.
 /// </summary>
+/// <remarks>
+/// The ATIS monitors are on no tab: they come and go with the ATISes on the air, so they would move the lines' keys
+/// about and could push them onto another tab. The UI shows them all under the ATIS filter.
+/// </remarks>
 public sealed class VatSysPagesLayout : IDirectAccessLayout
 {
     /// <summary>The rows of each tab's grid.</summary>
@@ -47,7 +51,10 @@ public sealed class VatSysPagesLayout : IDirectAccessLayout
 
     public IReadOnlyList<DirectAccessTab> GetTabs(IReadOnlyList<CoordinationLine> lines)
     {
-        var keys = lines.Select(l => new DirectAccessKey(l.Key)).ToList();
+        var keys = lines
+            .Where(l => l.Type != LineType.AtisMonitor)
+            .Select(l => new DirectAccessKey(l.Key))
+            .ToList();
         return keys.Count > 0 ? [new DirectAccessTab("coord", "COORD", Rows, Columns, keys)] : [];
     }
 }

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using VSCSExtension.Core;
 using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Alerts;
+using VSCSExtension.Core.Atis;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Messaging;
@@ -82,6 +83,10 @@ public class Extension : IExtension
         services
             .AddSingleton<VatSysCoordinationProvider>()
             .AddSingleton<ICoordinationProvider>(sp => sp.GetRequiredService<VatSysCoordinationProvider>())
+            // A key for each voice ATIS on the air, which listens to it through vatSys's ATIS monitor
+            .AddSingleton<IAtisProvider, VatSysAtisProvider>()
+            .AddSingleton<AtisMonitorService>()
+            .AddSingleton<ICoordinationProvider>(sp => sp.GetRequiredService<AtisMonitorService>())
             .AddSingleton<CoordinationService>();
 
         services
@@ -140,6 +145,7 @@ public class Extension : IExtension
         // Follow vatSys's frequencies, lines, and connection.
         // The services started here undo it all when the extension host disposes them after StopAsync.
         serviceProvider.GetRequiredService<VatSysCoordinationProvider>().Start();
+        serviceProvider.GetRequiredService<AtisMonitorService>().Start();
         serviceProvider.GetRequiredService<VatSysRadioProvider>().Start();
         serviceProvider.GetRequiredService<VatSysSessionProvider>().Start();
         serviceProvider.GetRequiredService<VatSysSelectedPilotProvider>().Start();

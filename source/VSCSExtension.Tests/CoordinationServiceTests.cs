@@ -73,6 +73,45 @@ public class CoordinationServiceTests
     }
 
     [Fact]
+    public async Task HangUpAll_LeavesAnAtisBeingHeard()
+    {
+        var vatSys = new FakeCoordinationProvider("vatsys");
+        var atis = new FakeCoordinationProvider("atis");
+        vatSys.AddLine("connected", LineState.Connected);
+        atis.AddLine("YSSY_ATIS", LineState.Connected, LineType.AtisMonitor);
+        using var service = new CoordinationService([vatSys, atis]);
+
+        await service.HangUpAll(CancellationToken.None);
+
+        vatSys.Calls.ShouldBe(["hangup connected"]);
+        atis.Calls.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void GetTabs_PutsNoAtisOnATab()
+    {
+        var vatSys = new FakeCoordinationProvider("vatsys");
+        var atis = new FakeCoordinationProvider("atis");
+        vatSys.AddLine("a");
+        atis.AddLine("YSSY_ATIS", type: LineType.AtisMonitor);
+        using var service = new CoordinationService([vatSys, atis]);
+
+        var tab = service.GetTabs().ShouldHaveSingleItem();
+        tab.Keys.Select(k => k.Line.ToString()).ShouldBe(["vatsys/a"]);
+    }
+
+    [Fact]
+    public void GetTabs_WithOnlyAtises_HasNoTab()
+    {
+        var atis = new FakeCoordinationProvider("atis");
+        atis.AddLine("YSSY_ATIS", type: LineType.AtisMonitor);
+        using var service = new CoordinationService([atis]);
+
+        service.GetTabs().ShouldBeEmpty();
+        service.GetLines().ShouldHaveSingleItem();
+    }
+
+    [Fact]
     public void LinesChanged_IsRaised_WhenAnyProviderChanges()
     {
         var vatSys = new FakeCoordinationProvider("vatsys");

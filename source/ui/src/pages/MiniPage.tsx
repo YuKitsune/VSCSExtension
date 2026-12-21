@@ -4,7 +4,7 @@ import maximize from "../assets/maximize-2.svg";
 import Button from "../components/Button.tsx";
 import {useBlockedFlash} from "../lib/blink.ts";
 import {setMini, setReceive, setTransmit, useVscsStore} from "../lib/store.ts";
-import {type CoordinationLine, type LineKey, type RadioStation, sameLine} from "../lib/types.ts";
+import {type CoordinationLine, isAtisMonitor, type LineKey, type RadioStation, sameLine} from "../lib/types.ts";
 import {LineKey as LineButton} from "./PhonePage.tsx";
 
 /**
@@ -42,10 +42,12 @@ function MiniPage() {
     );
 }
 
-// The line with a call on it: the one already shown while its call lasts, else one ringing in, else any other call
-function useCallLine(lines: CoordinationLine[]): CoordinationLine | undefined {
+// The line with a call on it: the one already shown while its call lasts, else one ringing in, else any other call. An
+// ATIS being heard is not a call.
+function useCallLine(allLines: CoordinationLine[]): CoordinationLine | undefined {
     const shown = useRef<LineKey | undefined>(undefined);
     const current = shown.current;
+    const lines = allLines.filter(l => !isAtisMonitor(l));
     const line =
         (current !== undefined ? lines.find(l => sameLine(l.key, current) && l.state !== "idle") : undefined) ??
         lines.find(l => l.state === "incoming") ??
