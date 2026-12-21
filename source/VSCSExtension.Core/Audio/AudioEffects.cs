@@ -21,7 +21,7 @@ public sealed class AudioEffects : IDisposable
     readonly CoordinationService _coordination;
     readonly PlaybackService _playback;
     readonly AlertService _alerts;
-    readonly Action<EffectsSettings> _save;
+    readonly ISettingsProvider<EffectsSettings> _store;
     readonly Random _quackDice = new();
     readonly object _settingsSync = new();
     EffectsSettings _settings;
@@ -29,23 +29,21 @@ public sealed class AudioEffects : IDisposable
     DiscordDucker? _ducker;
     bool _disposed;
 
-    /// <param name="settings">The saved settings.</param>
-    /// <param name="save">Saves the settings after a change.</param>
+    /// <param name="store">Where the settings are kept.</param>
     /// <param name="radio">Receiving and transmitting make the radio busy.</param>
     /// <param name="coordination">An open line makes the radio busy.</param>
     /// <param name="playback">A replay makes the radio busy.</param>
     /// <param name="alerts">A tone makes the radio busy.</param>
     public AudioEffects(
-        EffectsSettings settings,
-        Action<EffectsSettings> save,
+        ISettingsProvider<EffectsSettings> store,
         IRadioProvider radio,
         CoordinationService coordination,
         PlaybackService playback,
         AlertService alerts)
     {
-        _settings = settings.Clone();
+        _settings = store.Load().Clone();
         _settings.Normalise();
-        _save = save;
+        _store = store;
         _radio = radio;
         _coordination = coordination;
         _playback = playback;
@@ -96,7 +94,7 @@ public sealed class AudioEffects : IDisposable
 
         try
         {
-            _save(applied);
+            _store.Save(applied);
         }
         catch (Exception ex)
         {

@@ -24,28 +24,27 @@ public sealed class PlaybackService : IDisposable
     readonly IRadioProvider _radio;
     readonly CoordinationService _coordination;
     readonly AfkService _afk;
-    readonly Action<PlaybackSettings> _save;
+    readonly ISettingsProvider<PlaybackSettings> _store;
     readonly object _settingsSync = new();
     PlaybackSettings _settings;
     Timer? _timer;
     int _callsChanged;
     bool _disposed;
 
-    /// <param name="settings">The saved settings.</param>
-    /// <param name="save">Saves the settings after a change.</param>
+    /// <param name="store">Where the settings are kept.</param>
     /// <param name="radio">The controller's radio: transmitting stops a replay, and it names the frequencies.</param>
     /// <param name="coordination">The lines, for who a line call was with.</param>
     /// <param name="afk">AFK: calls made while away are kept, and the list is marked.</param>
     public PlaybackService(
-        PlaybackSettings settings,
-        Action<PlaybackSettings> save,
+        ISettingsProvider<PlaybackSettings> store,
         IRadioProvider radio,
         CoordinationService coordination,
         AfkService afk)
     {
+        var settings = store.Load();
         _settings = settings.Clone();
         _settings.Normalise();
-        _save = save;
+        _store = store;
         _radio = radio;
         _coordination = coordination;
         _afk = afk;
@@ -396,7 +395,7 @@ public sealed class PlaybackService : IDisposable
     {
         try
         {
-            _save(settings);
+            _store.Save(settings);
         }
         catch (Exception ex)
         {

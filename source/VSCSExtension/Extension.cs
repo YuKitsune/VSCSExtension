@@ -98,37 +98,15 @@ public class Extension : IExtension
         // Recording and replay (the SAY AGAIN and PLAY BACK keys), AFK, the alerts, and the media effects. Each saves
         // its own section of the settings. VatSysHooks hooks them into vatSys's audio.
         services
+            .AddSingleton<FeatureSettings>()
+            .AddSingleton<ISettingsProvider<PlaybackSettings>>(sp => sp.GetRequiredService<FeatureSettings>())
+            .AddSingleton<ISettingsProvider<AlertSettings>>(sp => sp.GetRequiredService<FeatureSettings>())
+            .AddSingleton<ISettingsProvider<EffectsSettings>>(sp => sp.GetRequiredService<FeatureSettings>())
+            .AddSingleton<IAlertOutput, VatSysAlertOutput>()
             .AddSingleton<AfkService>()
-            .AddSingleton(sp =>
-            {
-                var settings = sp.GetRequiredService<ExtensionSettings>();
-                return new PlaybackService(
-                    settings.Playback,
-                    changed => settings.Save(s => s.Playback = changed),
-                    sp.GetRequiredService<IRadioProvider>(),
-                    sp.GetRequiredService<CoordinationService>(),
-                    sp.GetRequiredService<AfkService>());
-            })
-            .AddSingleton(sp =>
-            {
-                var settings = sp.GetRequiredService<ExtensionSettings>();
-                return new AlertService(
-                    settings.Alerts,
-                    changed => settings.Save(s => s.Alerts = changed),
-                    new VatSysAlertOutput(),
-                    sp.GetRequiredService<IRadioProvider>());
-            })
-            .AddSingleton(sp =>
-            {
-                var settings = sp.GetRequiredService<ExtensionSettings>();
-                return new AudioEffects(
-                    settings.Effects,
-                    changed => settings.Save(s => s.Effects = changed),
-                    sp.GetRequiredService<IRadioProvider>(),
-                    sp.GetRequiredService<CoordinationService>(),
-                    sp.GetRequiredService<PlaybackService>(),
-                    sp.GetRequiredService<AlertService>());
-            })
+            .AddSingleton<PlaybackService>()
+            .AddSingleton<AlertService>()
+            .AddSingleton<AudioEffects>()
             .AddSingleton<VatSysHooks>();
     }
 

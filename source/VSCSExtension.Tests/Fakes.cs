@@ -1,3 +1,4 @@
+using VSCSExtension.Core;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
@@ -6,6 +7,16 @@ using VSCSExtension.Core.Remote;
 using VSCSExtension.Core.Session;
 
 namespace VSCSExtension.Tests;
+
+/// <summary>A feature's settings, kept in memory: the last saved, or the defaults.</summary>
+sealed class FakeSettingsProvider<T>(T? settings = null) : ISettingsProvider<T> where T : class, new()
+{
+    public T Settings { get; private set; } = settings ?? new T();
+
+    public T Load() => Settings;
+
+    public void Save(T changed) => Settings = changed;
+}
 
 sealed class FakeCoordinationProvider(string id) : ICoordinationProvider
 {

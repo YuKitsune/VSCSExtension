@@ -25,21 +25,20 @@ public sealed class AlertService : IDisposable
     static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(200);
 
     readonly IRadioProvider _radio;
-    readonly Action<AlertSettings> _save;
+    readonly ISettingsProvider<AlertSettings> _store;
     readonly object _settingsSync = new();
     readonly OverYouAlert _blocked = new();
     AlertSettings _settings;
     Timer? _timer;
 
-    /// <param name="settings">The saved settings.</param>
-    /// <param name="save">Saves the settings after a change.</param>
+    /// <param name="store">Where the settings are kept.</param>
     /// <param name="output">Where the tones play.</param>
     /// <param name="radio">The controller's radio: Blocked ends when push to talk is let go.</param>
-    public AlertService(AlertSettings settings, Action<AlertSettings> save, IAlertOutput output, IRadioProvider radio)
+    public AlertService(ISettingsProvider<AlertSettings> store, IAlertOutput output, IRadioProvider radio)
     {
-        _settings = settings.Clone();
+        _settings = store.Load().Clone();
         _settings.Normalise();
-        _save = save;
+        _store = store;
         _radio = radio;
         Tones = new AlertPlayer(output);
         _radio.TransmittingChanged += OnTransmittingChanged;
@@ -80,7 +79,7 @@ public sealed class AlertService : IDisposable
 
         try
         {
-            _save(applied);
+            _store.Save(applied);
         }
         catch (Exception ex)
         {
