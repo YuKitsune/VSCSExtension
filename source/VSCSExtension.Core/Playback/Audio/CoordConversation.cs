@@ -31,11 +31,11 @@ public sealed class CoordConversation
     private readonly Func<IReadOnlyList<Clip>> freqClips;
     private readonly Func<DateTime> clock;
     private readonly Func<bool> lineOpen;
-    private readonly Func<IReadOnlyList<LineInfo>> lines;
+    private readonly Func<IReadOnlyList<CoordLineInfo>> lines;
     private DateTime lastOpenUtc = DateTime.MinValue;
 
     // Lines open during the current call (or just before it): who it was with, and what kind.
-    private readonly List<LineInfo> callLines = new List<LineInfo>();
+    private readonly List<CoordLineInfo> callLines = new List<CoordLineInfo>();
     private DateTime callOpenedUtc;
     private bool callHadSpeech; // part of this call was already logged (a long call split while open)
     private readonly List<RawRecording> parts = new List<RawRecording>();
@@ -47,10 +47,10 @@ public sealed class CoordConversation
     public int SilentCalls { get { lock (sync) return silent; } }
 
     public CoordConversation(Action<RawRecording> onComplete, Func<IReadOnlyList<Clip>> freqClips, Func<DateTime>? clock = null,
-                             Func<bool>? lineOpen = null, Func<IReadOnlyList<LineInfo>>? lines = null)
+                             Func<bool>? lineOpen = null, Func<IReadOnlyList<CoordLineInfo>>? lines = null)
     {
         this.lineOpen = lineOpen ?? (() => false);
-        this.lines = lines ?? (() => Array.Empty<LineInfo>());
+        this.lines = lines ?? (() => Array.Empty<CoordLineInfo>());
         this.onComplete = onComplete;
         this.freqClips = freqClips ?? (() => Array.Empty<Clip>());
         this.clock = clock ?? (() => DateTime.UtcNow);
@@ -90,14 +90,13 @@ public sealed class CoordConversation
         lock (sync)
         {
             var now = clock();
-            IReadOnlyList<LineInfo> current;
-            try { current = lines() ?? Array.Empty<LineInfo>(); } catch { current = Array.Empty<LineInfo>(); }
+            IReadOnlyList<CoordLineInfo> current;
+            try { current = lines() ?? Array.Empty<CoordLineInfo>(); } catch { current = Array.Empty<CoordLineInfo>(); }
             var open = current.Where(l => l.IsOpen).ToList();
             if (open.Count > 0 && callLines.Count == 0) callOpenedUtc = now;
             foreach (var l in open)
             {
-                if (!callLines.Any(c => string.Equals(c.Callsign, l.Callsign, StringComparison.OrdinalIgnoreCase) && c.Type == l.Type))
-                    callLines.Add(l);
+                if (!callLines.Contains(l)) callLines.Add(l);
             }
             if (open.Count > 0 || lineOpen()) lastOpenUtc = now;
             if (parts.Count > 0 && now - LastActivity() > Gap) flushed = Flush();
@@ -187,29 +186,21 @@ public sealed class CoordConversation
     }
 
     /// <summary>
-    /// Who a line call was with, by position ID (a callsign where there is none): the controllers on the lines vatSys had
-    /// open (even if they never spoke), then anyone else heard. A line with nobody known on it stands in only when nothing
-    /// better is known.
+    /// Who a line call was with: the lines vatSys had on the call, even if nobody on them spoke, or else the callsigns
+    /// heard when vatSys had no line on it.
     /// </summary>
-    private static List<Participant> WhoWith(List<LineInfo> withLines, List<string> speakers)
+    private static List<Participant> WhoWith(List<CoordLineInfo> withLines, List<string> speakers)
     {
-        var ids = new List<string>();
-        void Add(string? id)
-        {
-            if (!string.IsNullOrWhiteSpace(id) && !ids.Any(x => string.Equals(x, id, StringComparison.OrdinalIgnoreCase))) ids.Add(id!);
-        }
-        foreach (var l in withLines) if (l.CallsignFromAtc) Add(l.PositionId ?? l.Callsign);
-        foreach (var s in speakers)
-        {
-            var line = withLines.FirstOrDefault(l => string.Equals(l.Callsign, s, StringComparison.OrdinalIgnoreCase));
-            Add(line?.PositionId ?? s);
-        }
-        if (ids.Count == 0) foreach (var l in withLines) Add(l.PositionId ?? l.Callsign);
-        return ids.Select(id => (Participant)new CallParticipant(id)).ToList();
+        var names = withLines.Count > 0 ? withLines.Select(l => l.Name) : speakers;
+        return names
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(n => (Participant)new CallParticipant(n))
+            .ToList();
     }
 
     /// <summary>A line call nobody spoke on: who, which line, and when it was open. No audio.</summary>
-    private RawRecording SilentCall(List<LineInfo> withLines)
+    private RawRecording SilentCall(List<CoordLineInfo> withLines)
     {
         silent++;
         var end = lastOpenUtc;

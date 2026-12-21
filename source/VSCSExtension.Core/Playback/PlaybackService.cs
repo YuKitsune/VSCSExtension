@@ -316,15 +316,14 @@ public sealed class PlaybackService : IDisposable
     static bool Replays(ReplayPlayer player) => player.PlayingClip is not null && !player.IsPaused;
 
     // The hotlines and coldlines with a call on them, for who a line call was with
-    IReadOnlyList<LineInfo> ActiveLines() => _coordination.GetLines()
+    IReadOnlyList<CoordLineInfo> ActiveLines() => _coordination.GetLines()
         .Where(l => l.Type is LineType.Hotline or LineType.Coldline && l.State != LineState.Idle)
-        .Select(l => new LineInfo(
-            l.Callsign ?? l.Label.FirstOrDefault(),
-            l.Type.ToString(),
-            l.State == LineState.Connected,
-            callsignFromAtc: l.Callsign is not null,
-            positionId: l.Label.FirstOrDefault()))
+        .Select(l => new CoordLineInfo(LineName(l), l.Type.ToString(), l.State == LineState.Connected))
         .ToList();
+
+    // Who is at the other end of a line, as its key names them: the position ID, else the callsign, else the kind of line
+    static string LineName(CoordinationLine line) =>
+        line.Label.FirstOrDefault(s => !string.IsNullOrWhiteSpace(s)) ?? line.Callsign ?? line.Type.ToString();
 
     // ------------------------------------------------------------------ what the UI shows
 
