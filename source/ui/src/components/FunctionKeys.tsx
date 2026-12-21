@@ -42,7 +42,6 @@ function FunctionKeys() {
             <Button
                 color={menu === "settings" ? "blue" : "cyan"}
                 className="h-full flex justify-center items-center"
-                title="Settings"
                 onClick={() => (menu === "settings" ? closeMenu() : openMenu("settings"))}
             >
                 <img src={wrenchAndDriver} alt="Settings" className="h-12 w-12" draggable={false} />
@@ -61,7 +60,6 @@ function AfkKey() {
     return (
         <Button
             color={afk ? "blue" : "cyan"}
-            title={afk ? "Away from keyboard: press when you are back" : "Press when you are away from the keyboard"}
             onClick={() => void setAfk(!afk)}
         >
             AFK
@@ -107,12 +105,10 @@ function SayAgainKey() {
             AGAIN
         </p>
     );
-    let title = usable ? "Replay the last call" : (state?.disabledReason ?? "Calls are not recorded");
 
     if (blocked !== null) {
         color = "red";
         label = <p>BLOCKED</p>;
-        title = `Blocked by ${blocked.callsign} on ${blocked.where}: press to replay`;
     } else if (playback !== null) {
         color = "cornflower";
         label = (
@@ -122,7 +118,6 @@ function SayAgainKey() {
                 {channel(playback.call)}
             </p>
         );
-        title = playback.paused ? "Paused: press to resume" : "Replaying: press to pause";
     }
 
     return (
@@ -130,7 +125,6 @@ function SayAgainKey() {
             color={color}
             className={clsx("overflow-hidden", !usable && "text-slate-400")}
             disabled={!usable}
-            title={title}
             onClick={() =>
                 void (playback === null ? playLatest() : playback.paused ? resumePlayback() : pausePlayback())
             }
