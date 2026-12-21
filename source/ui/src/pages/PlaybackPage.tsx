@@ -159,7 +159,7 @@ function cells(row: PlaybackRow): ReactNode[] {
         <span className="tabular-nums">{clockTime(call.startUtc)}</span>,
         <span className="truncate" title={call.silent ? "Nobody spoke on this call" : undefined}>
             {id(call)}
-            {(call.overYou || call.blocked) && <span className="ml-3 text-red-700">BLOCKED</span>}
+            {(call.blockedWhileTransmitting || call.blocked) && <span className="ml-3 text-red-700">BLOCKED</span>}
         </span>,
     ];
 }

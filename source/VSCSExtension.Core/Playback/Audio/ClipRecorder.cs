@@ -15,8 +15,8 @@ public sealed class RawRecording
     public List<string> Callsigns = [];
     public bool Blocked;
 
-    /// <summary>Some of it came in while you were transmitting (you were calling over each other).</summary>
-    public bool OverYou;
+    /// <summary>Some of it came in while you were transmitting (you blocked each other).</summary>
+    public bool BlockedWhileTransmitting;
 
     /// <summary>Your own voice (PTT on frequency, or your side of a line).</summary>
     public bool IsOwn;
@@ -59,7 +59,7 @@ public sealed class ClipRecorder
     private uint frequency;
     private readonly List<string> callsigns = new List<string>();
     private int maxSimultaneous;
-    private bool overYou;
+    private bool blockedWhileTransmitting;
     private volatile bool resetRequested;
 
     public ClipRecorder(Action<RawRecording> onComplete, Action<uint> onRxStart, Func<DateTime>? clock = null)
@@ -94,10 +94,10 @@ public sealed class ClipRecorder
         }
     }
 
-    /// <summary>The call being recorded is (partly) over your own transmission. Audio thread.</summary>
-    public void MarkOverYou()
+    /// <summary>The call being recorded (partly) blocked your own transmission. Audio thread.</summary>
+    public void MarkBlockedWhileTransmitting()
     {
-        if (state != State.Idle) overYou = true;
+        if (state != State.Idle) blockedWhileTransmitting = true;
     }
 
     /// <summary>Called with every block the receiver produces (on the audio thread).</summary>
@@ -143,7 +143,7 @@ public sealed class ClipRecorder
         rxSamples = 0;
         callsigns.Clear();
         maxSimultaneous = 0;
-        overYou = false;
+        blockedWhileTransmitting = false;
         CopyPreRollInto();
         onRxStart?.Invoke(frequencyHz);
     }
@@ -151,7 +151,7 @@ public sealed class ClipRecorder
     private void Finish(bool continueAfter)
     {
         var carryCallsigns = continueAfter ? callsigns.ToList() : null;
-        bool carryOverYou = continueAfter && overYou;
+        bool carryBlocked = continueAfter && blockedWhileTransmitting;
         if (rxSamples >= MinRxSamples)
         {
             onComplete(new RawRecording
@@ -163,7 +163,7 @@ public sealed class ClipRecorder
                 FrequencyHz = frequency,
                 Callsigns = callsigns.ToList(),
                 Blocked = maxSimultaneous > 1,
-                OverYou = overYou,
+                BlockedWhileTransmitting = blockedWhileTransmitting,
             });
         }
         else
@@ -181,7 +181,7 @@ public sealed class ClipRecorder
             state = State.Receiving;
             callsigns.AddRange(carryCallsigns!);
             maxSimultaneous = 1;
-            overYou = carryOverYou;
+            blockedWhileTransmitting = carryBlocked;
         }
     }
 
@@ -192,7 +192,7 @@ public sealed class ClipRecorder
         length = 0;
         rxSamples = 0;
         callsigns.Clear();
-        overYou = false;
+        blockedWhileTransmitting = false;
         state = State.Idle;
         ClearPreRoll();
     }

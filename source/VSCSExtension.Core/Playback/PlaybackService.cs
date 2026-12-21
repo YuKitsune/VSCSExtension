@@ -362,7 +362,7 @@ public sealed class PlaybackService : IDisposable
         clip.Callsigns.ToList(),
         clip.FrequencyHz,
         clip.Blocked,
-        clip.OverYou,
+        clip.BlockedWhileTransmitting,
         clip.IsSilent);
 
     /// <summary>Who called, as the SAY AGAIN key shows it: "QFA123", "You", or the controllers on a line call.</summary>

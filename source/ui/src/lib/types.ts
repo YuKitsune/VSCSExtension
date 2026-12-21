@@ -231,10 +231,10 @@ export type RecordedCall = {
     callsigns: string[];
     /** In Hz; 0 for a line call. */
     frequencyHz: number;
-    /** More than one station transmitted at once. */
+    /** Other stations blocked each other: more than one transmitted at once. */
     blocked: boolean;
-    /** It came in while the controller was transmitting. */
-    overYou: boolean;
+    /** It came in while the controller was transmitting: they blocked each other. */
+    blockedWhileTransmitting: boolean;
     /** A line call where nobody spoke: listed, with nothing to play. */
     silent: boolean;
 };
@@ -288,14 +288,14 @@ export type PlaybackSnapshot = {
 
 // The alerts (VSCSExtension.Core/Alerts/AlertService.cs and AlertSettings.cs)
 
-/** Who called over the controller, while the SAY AGAIN key shows BLOCKED; and the frequencies being called on over
+/** Who blocked the controller, while the SAY AGAIN key shows BLOCKED; and the frequencies being blocked
  * the controller right now (in Hz), which flash red. */
 export type BlockedState = {
     call: {callsign: string; where: string} | null;
     frequencies: number[];
 };
 
-/** When the Blocked tone plays: never, as soon as a station calls over the controller, or at PTT release. */
+/** When the Blocked tone plays: never, as soon as a station blocks the controller, or at PTT release. */
 export type BlockedTone = "off" | "during" | "after";
 
 export type AlertSettings = {

@@ -6,11 +6,11 @@ const setAlerts = (change: Partial<Alerts>) => void changeAlertSettings(change);
 
 const TONES: {value: BlockedTone; label: string}[] = [
     {value: "off", label: "Off"},
-    {value: "during", label: "During overtransmission"},
+    {value: "during", label: "While blocked"},
     {value: "after", label: "After transmission completes"},
 ];
 
-// The Alerts tab: a station calling over your transmission (Blocked, which is always caught), and handoffs.
+// The Alerts tab: a station blocking your transmission (Blocked, which is always caught), and handoffs.
 // The tones play at vatSys's alert volume.
 function AlertSettings() {
     const settings = useVscsStore(state => state.alertSettings);
@@ -21,7 +21,7 @@ function AlertSettings() {
         <div className="h-full w-full flex flex-row">
             <Column heading="Blocked">
                 <Checkbox
-                    label="Display overtransmission alert"
+                    label="Display blocked alert"
                     checked={settings.showBlocked}
                     onChange={value => setAlerts({showBlocked: value})}
                 >

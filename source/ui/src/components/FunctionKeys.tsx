@@ -89,7 +89,7 @@ function PlayBackKey() {
 }
 
 // Plays the newest call from someone else on a frequency; pressed again, pauses, then resumes. While replaying it shows
-// who and where in the receiving colour, and BLOCKED in red when a station called over the controller. The UI has no
+// who and where in the receiving colour, and BLOCKED in red when a station blocked the controller. The UI has no
 // right click, so PLAY BACK's Stop key stops a replay.
 function SayAgainKey() {
     const state = useVscsStore(state => state.playback);

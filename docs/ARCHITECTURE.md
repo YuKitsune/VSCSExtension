@@ -128,7 +128,7 @@ camelCase strings.
 | `afk_set` | `{value}`. The AFK key: turns AFK, and vatSys's Request Break, on or off. Marks the PLAY BACK list |
 | `alerts_set_settings` | `{settings}`. Applies and saves the Blocked and handoff alerts' settings (`blockedTone`: `off`, `during` or `after`), and returns them as applied |
 
-Events: `session`, `radar:selected_pilot`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`, `window:always_on_top`, `calls:history`, `audio:volumes` and `audio:devices` (after any UI changes them, and the devices after vatSys's `Audio.DevicesChanged`), `remote_access` (after it is turned on or off), `playback:state` (sent only when it changes, checked about every 200 ms), `playback:calls` (the PLAY BACK list of recordings, newest first), `playback:settings`, `afk`, `alerts:blocked` (who called over the controller, and the frequencies being called on over them; sent only when it changes), `alerts:settings` and `audio:effects`. Each carries the whole new value, so every UI's settings follow the others. `audio:input_level` (a number, 0 to 1) goes only to the UIs metering.
+Events: `session`, `radar:selected_pilot`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`, `window:always_on_top`, `calls:history`, `audio:volumes` and `audio:devices` (after any UI changes them, and the devices after vatSys's `Audio.DevicesChanged`), `remote_access` (after it is turned on or off), `playback:state` (sent only when it changes, checked about every 200 ms), `playback:calls` (the PLAY BACK list of recordings, newest first), `playback:settings`, `afk`, `alerts:blocked` (who blocked the controller, and the frequencies on which they are being blocked; sent only when it changes), `alerts:settings` and `audio:effects`. Each carries the whole new value, so every UI's settings follow the others. `audio:input_level` (a number, 0 to 1) goes only to the UIs metering.
 
 The `window_*` commands and event are for the UI in the vatSys window, which opens the page with `?desktop`. A UI in a browser zooms itself and uses the browser's full screen.
 
@@ -232,7 +232,7 @@ reaches vatSys through the providers like the rest:
 - **Audio effects** (`Core/Audio`): `AudioEffects` pauses media and lowers Discord's volume while the radio is busy.
 - **Extension** (`VSCSExtension/VatSys/Hooks`): `VatSysHooks` hooks vatSys, feeds the features, and undoes every hook
   in `Stop`. `VatSysBridge` holds the reflection into vatSys, Audio for VATSIM and Mumble. `VatSysRequestBreak` reaches
-  Request Break, and the radio provider gives who is being received and who calls over the controller. The PLAY BACK
+  Request Break, and the radio provider gives who is being received and who is blocking the controller. The PLAY BACK
   page highlights the calls of the pilot selected on the radar (`ISelectedPilotProvider`), which the hub sends.
 - **UI**: the SAY AGAIN, PLAY BACK and AFK keys (`FunctionKeys.tsx`), the PLAY BACK window (`PlaybackPage.tsx`: each
   record's type (Rx, Tx, or Ph for a line call), start time and ID (the frequency, the other party, or CONF), in the
@@ -245,7 +245,7 @@ What it hooks, none of it public API:
 | What | How |
 |---|---|
 | Frequency calls | A tap on each Audio for VATSIM receiver, in the client's soundcard mixer. Who called comes from the receiver |
-| Blocked (a call over the controller's transmission) | The same receivers, while transmitting: Audio for VATSIM drops that audio unheard, so the tap keeps it |
+| Blocked (a station transmitting at the same time as the controller) | The same receivers, while transmitting: Audio for VATSIM drops that audio unheard, so the tap keeps it |
 | Line calls | vatSys's Mumble client (both sides mixed) |
 | The controller's own transmissions, and Tx Hum | Audio for VATSIM's microphone mix |
 | Replay | A player added to vatSys's own output mixers, so it is heard where the radio is |

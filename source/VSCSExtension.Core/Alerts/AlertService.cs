@@ -3,22 +3,22 @@ using VSCSExtension.Core.Radio;
 
 namespace VSCSExtension.Core.Alerts;
 
-/// <summary>A station that called over the controller's transmission: who, and on which frequency.</summary>
+/// <summary>A station that blocked the controller's transmission: who, and on which frequency.</summary>
 public sealed record BlockedCall(string Callsign, string Where);
 
-/// <summary>Blocked (overtransmission), as the UI shows it.</summary>
-/// <param name="Call">Who called over the controller, while the SAY AGAIN key should show BLOCKED; otherwise null.</param>
-/// <param name="Frequencies">The frequencies being called on over the controller right now (they flash red).</param>
+/// <summary>Blocked, as the UI shows it.</summary>
+/// <param name="Call">Who blocked the controller, while the SAY AGAIN key should show BLOCKED; otherwise null.</param>
+/// <param name="Frequencies">The frequencies on which the controller is being blocked right now (they flash red).</param>
 public sealed record BlockedState(BlockedCall? Call, IReadOnlyList<uint> Frequencies);
 
 /// <summary>The alerts' part of the state the UI loads when it connects.</summary>
 public sealed record AlertsSnapshot(BlockedState Blocked, AlertSettings Settings);
 
 /// <summary>
-/// The alerts: Blocked, when a station calls over the controller's transmission, and the tones for it and for handoffs.
+/// The alerts: Blocked, when a station blocks the controller's transmission, and the tones for it and for handoffs.
 /// </summary>
 /// <remarks>
-/// The extension tells it of calls over the controller (<see cref="OnCalledOver"/>, from vatSys's audio) and plays the
+/// The extension tells it when the controller is blocked (<see cref="OnBlocked"/>, from vatSys's audio) and plays the
 /// handoff tones through <see cref="Tones"/>. Thread-safe.
 /// </remarks>
 public sealed class AlertService : IDisposable
@@ -29,7 +29,7 @@ public sealed class AlertService : IDisposable
     readonly ISettingsProvider<AlertSettings> _store;
     readonly ILogger _logger;
     readonly object _settingsSync = new();
-    readonly OverYouAlert _blocked = new();
+    readonly BlockedAlert _blocked = new();
     AlertSettings _settings;
     Timer? _timer;
 
@@ -60,7 +60,7 @@ public sealed class AlertService : IDisposable
     public AlertPlayer Tones { get; }
 
     /// <summary>
-    /// Raised about five times a second (Blocked ends by itself, and the frequencies called over change), and when it
+    /// Raised about five times a second (Blocked ends by itself, and the frequencies being blocked change), and when it
     /// changes. Can be raised on any thread.
     /// </summary>
     public event EventHandler? BlockedChanged;
@@ -97,7 +97,7 @@ public sealed class AlertService : IDisposable
         IReadOnlyList<uint> frequencies = [];
         try
         {
-            frequencies = _radio.CalledOverFrequencies();
+            frequencies = _radio.BlockedFrequencies();
         }
         catch (Exception ex)
         {
@@ -108,15 +108,15 @@ public sealed class AlertService : IDisposable
     }
 
     /// <summary>
-    /// A station called over the controller's transmission (on the audio thread, once a transmission). With a Blocked
+    /// A station blocked the controller's transmission (on the audio thread, once a transmission). With a Blocked
     /// tone, it plays now if its timing is During, otherwise when the controller lets go of push to talk.
     /// </summary>
-    public void OnCalledOver(uint frequencyHz, string? callsign, bool stillTransmitting)
+    public void OnBlocked(uint frequencyHz, string? callsign, bool stillTransmitting)
     {
-        _logger.LogInformation("call over your transmission caught");
+        _logger.LogInformation("blocked transmission caught");
         var releasedAlready = _blocked.Report(callsign ?? "?", FrequencyFormat.Megahertz(frequencyHz), stillTransmitting, DateTime.UtcNow);
         var tone = Settings.BlockedTone;
-        if (tone == BlockedTone.During || (tone == BlockedTone.After && releasedAlready)) Tones.Play(AlertTone.OverYou);
+        if (tone == BlockedTone.During || (tone == BlockedTone.After && releasedAlready)) Tones.Play(AlertTone.Blocked);
     }
 
     /// <summary>Forgets Blocked (on disconnect).</summary>
@@ -126,7 +126,7 @@ public sealed class AlertService : IDisposable
     {
         if (_radio.Transmitting) return;
         var blocked = _blocked.TransmitEnded(DateTime.UtcNow);
-        if (blocked && Settings.BlockedTone == BlockedTone.After) Tones.Play(AlertTone.OverYou);
+        if (blocked && Settings.BlockedTone == BlockedTone.After) Tones.Play(AlertTone.Blocked);
     }
 
     public void Dispose()

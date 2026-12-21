@@ -6,7 +6,7 @@ public enum BlockedTone
     /// <summary>No tone: Blocked is only shown.</summary>
     Off,
 
-    /// <summary>As soon as a station calls over the controller, while they still transmit.</summary>
+    /// <summary>As soon as a station blocks the controller, while they still transmit.</summary>
     During,
 
     /// <summary>When the controller lets go of push to talk.</summary>
@@ -14,7 +14,7 @@ public enum BlockedTone
 }
 
 /// <summary>
-/// The handoff and Blocked (overtransmission) alerts. The extension keeps them in the <c>Alerts</c> section of
+/// The handoff and Blocked alerts. The extension keeps them in the <c>Alerts</c> section of
 /// VSCSExtension.json. The tones play at vatSys's own alert volume.
 /// </summary>
 public sealed class AlertSettings
@@ -33,7 +33,7 @@ public sealed class AlertSettings
         HandoffRepeatSeconds <= RepeatOff ? null : TimeSpan.FromSeconds(HandoffRepeatSeconds);
 
     /// <summary>
-    /// Display the overtransmission alert: BLOCKED on the SAY AGAIN key, and the blocked frequency flashing red. On by
+    /// Display the Blocked alert: BLOCKED on the SAY AGAIN key, and the blocked frequency flashing red. On by
     /// default.
     /// </summary>
     public bool ShowBlocked { get; set; } = true;

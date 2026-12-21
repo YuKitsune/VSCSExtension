@@ -531,7 +531,7 @@ public class RemoteHubTests
             new FakeSettingsProvider<AlertSettings>(new() { BlockedTone = tone }), output, _radio, NullLogger<AlertService>.Instance);
         _radio.Transmitting = true;
 
-        alerts.OnCalledOver(118_500_000, "QFA1", stillTransmitting: true);
+        alerts.OnBlocked(118_500_000, "QFA1", stillTransmitting: true);
         await Task.Delay(100);
         var during = output.Played.Count;
         _radio.Transmitting = false;
@@ -546,14 +546,14 @@ public class RemoteHubTests
     [Fact]
     public void Blocked_IsHidden_WhenItIsNotDisplayed()
     {
-        _radio.CalledOver.Add(118_500_000);
+        _radio.Blocked.Add(118_500_000);
         using var alerts = new AlertService(
             new FakeSettingsProvider<AlertSettings>(new() { ShowBlocked = false }),
             new FakeAlertOutput(),
             _radio,
             NullLogger<AlertService>.Instance);
 
-        alerts.OnCalledOver(118_500_000, "QFA1", stillTransmitting: false);
+        alerts.OnBlocked(118_500_000, "QFA1", stillTransmitting: false);
 
         var blocked = alerts.GetBlocked();
         blocked.Call.ShouldBeNull();

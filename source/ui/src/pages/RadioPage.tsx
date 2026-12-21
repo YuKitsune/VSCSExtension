@@ -18,7 +18,7 @@ export const MAX_FREQUENCIES = 8;
 function RadioPage({split = false}: {split?: boolean}) {
     const stations = useVscsStore(state => state.stations);
     const transmitting = useVscsStore(state => state.transmitting);
-    // A frequency where a station is calling over the controller flashes red
+    // A frequency where a station is blocking the controller flashes red
     const blockedFrequencies = useVscsStore(state => state.blocked.frequencies);
     const flash = useBlockedFlash();
     const [adding, setAdding] = useState(false);
@@ -74,7 +74,7 @@ function AddFrequencyTile({split, onClick}: {split: boolean; onClick: () => void
 }
 
 // From the vacs client (components/radio/FrequencyObject.tsx), without the callsign of who is transmitting. Pressing the
-// name (onSelect) offers to remove the frequency. The name flashes red (blockedFlash) while a station calls over the
+// name (onSelect) offers to remove the frequency. The name flashes red (blockedFlash) while a station blocks the
 // controller on it.
 function FrequencyObject(props: {
     station: RadioStation;

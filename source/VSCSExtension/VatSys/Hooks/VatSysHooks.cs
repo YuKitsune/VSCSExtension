@@ -131,7 +131,7 @@ sealed class VatSysHooks(
             isTransmitting: () => Audio.Transmitting,
             ownCallsign: () => Network.Callsign);
         hook.RxStarted += OnRxStarted;
-        hook.OverYou += OnOverYou;
+        hook.Blocked += OnBlocked;
         hook.Start(HookInterval);
         _hook = hook;
         radio.Receivers = hook;
@@ -139,7 +139,7 @@ sealed class VatSysHooks(
         {
             radio.Receivers = null;
             hook.RxStarted -= OnRxStarted;
-            hook.OverYou -= OnOverYou;
+            hook.Blocked -= OnBlocked;
             hook.Dispose();
             _hook = null;
         });
@@ -283,8 +283,8 @@ sealed class VatSysHooks(
 
     void OnRxStarted(object? sender, uint frequencyHz) => Guard(playback.OnFrequencyCallStarted);
 
-    void OnOverYou(object? sender, OverYouEventArgs e) =>
-        Guard(() => alerts.OnCalledOver(e.FrequencyHz, e.Callsign, Audio.Transmitting));
+    void OnBlocked(object? sender, BlockedEventArgs e) =>
+        Guard(() => alerts.OnBlocked(e.FrequencyHz, e.Callsign, Audio.Transmitting));
 
     void OnAfvDisconnected(object? sender, EventArgs e) => Guard(() =>
     {

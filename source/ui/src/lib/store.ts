@@ -71,7 +71,7 @@ type VscsState = {
     playbackCalls: PlaybackRow[];
     /** AFK (away from keyboard) is on. */
     afk: boolean;
-    /** Who called over the controller, and where (the SAY AGAIN key shows BLOCKED, and the frequencies flash red). */
+    /** Who blocked the controller, and where (the SAY AGAIN key shows BLOCKED, and the frequencies flash red). */
     blocked: BlockedState;
     /** Each feature's settings, once the state has loaded. */
     playbackSettings: PlaybackSettings | undefined;

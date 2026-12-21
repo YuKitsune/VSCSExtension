@@ -122,7 +122,7 @@ public sealed class ClipFinalizer : IDisposable
         catch { name = FrequencyFormat.Megahertz(rec.FrequencyHz); }
 
         var clip = new Clip(store.NextId(), rec.StartUtc, rec.EndUtc, rec.FrequencyHz, name,
-                            rec.Callsigns.AsReadOnly(), rec.Blocked, frames, rec.Length, rec.IsOwn, overYou: rec.OverYou);
+                            rec.Callsigns.AsReadOnly(), rec.Blocked, frames, rec.Length, rec.IsOwn, blockedWhileTransmitting: rec.BlockedWhileTransmitting);
         clip.SpeechLevel = AudioLevel.Speech(rec.Pcm, rec.Length);
         rmsById[clip.Id] = rms;
         store.Add(clip);

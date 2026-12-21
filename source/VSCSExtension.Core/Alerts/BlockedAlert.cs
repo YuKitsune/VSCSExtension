@@ -6,7 +6,7 @@ namespace VSCSExtension.Core.Alerts;
 /// release PTT. Tracks when a release follows a block, for a tone at release (Tone Timing: After).
 /// Thread-safe: reports come from the audio thread, PTT from vatSys.
 /// </summary>
-public sealed class OverYouAlert
+public sealed class BlockedAlert
 {
     public static readonly TimeSpan ShowFor = TimeSpan.FromSeconds(6);
 
@@ -16,7 +16,7 @@ public sealed class OverYouAlert
     private bool pendingTone;
 
     /// <summary>
-    /// A station called over your transmission. Returns true if you had already released PTT when the report
+    /// A station blocked your transmission. Returns true if you had already released PTT when the report
     /// arrived (so a tone due at release must play now; otherwise <see cref="TransmitEnded"/> says when).
     /// </summary>
     public bool Report(string callsign, string where, bool stillTransmitting, DateTime nowUtc)
@@ -49,7 +49,7 @@ public sealed class OverYouAlert
         }
     }
 
-    /// <summary>Who called over you and where, while it should be shown; otherwise null.</summary>
+    /// <summary>Who blocked you and where, while it should be shown; otherwise null.</summary>
     public (string Callsign, string Where)? Current(DateTime nowUtc)
     {
         lock (sync)

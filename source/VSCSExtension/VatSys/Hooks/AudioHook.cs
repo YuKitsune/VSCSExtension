@@ -29,7 +29,7 @@ internal sealed class AudioHook : IDisposable
     private Timer? timer;
     private SoundcardSampleProvider? current;
 
-    /// <param name="isTransmitting">True while you're transmitting (vatSys PTT). Null: calls over you aren't caught.</param>
+    /// <param name="isTransmitting">True while you're transmitting (vatSys PTT). Null: blocked transmissions aren't caught.</param>
     /// <param name="ownCallsign">Your callsign.</param>
     public AudioHook(Func<SoundcardSampleProvider?> getSoundcard, ClipStore store, ClipFinalizer finalizer, ReplayPlayer player,
                      ILogger logger, Func<bool>? isTransmitting = null, Func<string?>? ownCallsign = null)
@@ -47,7 +47,7 @@ internal sealed class AudioHook : IDisposable
     public event EventHandler<uint>? RxStarted;
 
     /// <summary>A station called on a frequency while you were transmitting on it (raised on the audio thread).</summary>
-    public event EventHandler<OverYouEventArgs>? OverYou;
+    public event EventHandler<BlockedEventArgs>? Blocked;
 
     public bool IsHooked => current != null;
 
@@ -56,10 +56,10 @@ internal sealed class AudioHook : IDisposable
     /// <summary>True while any frequency you're listening to is receiving a call.</summary>
     public bool IsReceiving { get { lock (tickLock) return taps.Values.Any(t => t.IsRecording); } }
 
-    /// <summary>Frequencies a station is calling on right now, over your transmission.</summary>
-    public uint[] CalledOverFrequencies()
+    /// <summary>Frequencies on which a station is blocking your transmission right now.</summary>
+    public uint[] BlockedFrequencies()
     {
-        lock (tickLock) return taps.Values.Where(t => t.IsCalledOver).Select(t => t.Receiver.Frequency).Distinct().ToArray();
+        lock (tickLock) return taps.Values.Where(t => t.IsBlocked).Select(t => t.Receiver.Frequency).Distinct().ToArray();
     }
 
     public void Start(TimeSpan interval)
@@ -109,7 +109,7 @@ internal sealed class AudioHook : IDisposable
                 switch (sources[i])
                 {
                     case ReceiverSampleProvider receiver:
-                        var tap = new ReceiverTap(receiver, finalizer.Enqueue, OnRxStart, logger, isTransmitting, ownCallsign, OnOverYou);
+                        var tap = new ReceiverTap(receiver, finalizer.Enqueue, OnRxStart, logger, isTransmitting, ownCallsign, OnBlocked);
                         sources[i] = tap;
                         taps[receiver] = tap;
                         break;
@@ -132,7 +132,7 @@ internal sealed class AudioHook : IDisposable
 
     private void OnRxStart(uint frequencyHz) => RxStarted?.Invoke(this, frequencyHz);
 
-    private void OnOverYou(uint frequencyHz, string callsign) => OverYou?.Invoke(this, new OverYouEventArgs(frequencyHz, callsign));
+    private void OnBlocked(uint frequencyHz, string callsign) => Blocked?.Invoke(this, new BlockedEventArgs(frequencyHz, callsign));
 
     /// <summary>Puts the original receivers back and removes the player.</summary>
     private void Unhook()
@@ -177,9 +177,9 @@ internal sealed class AudioHook : IDisposable
     }
 }
 
-internal sealed class OverYouEventArgs : EventArgs
+internal sealed class BlockedEventArgs : EventArgs
 {
-    public OverYouEventArgs(uint frequencyHz, string callsign) { FrequencyHz = frequencyHz; Callsign = callsign; }
+    public BlockedEventArgs(uint frequencyHz, string callsign) { FrequencyHz = frequencyHz; Callsign = callsign; }
     public uint FrequencyHz { get; }
     public string Callsign { get; }
 }

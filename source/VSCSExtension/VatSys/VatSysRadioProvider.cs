@@ -50,13 +50,13 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
 
     /// <summary>
     /// The taps on Audio for VATSIM's receivers, which hear each call as it comes in. Set while the hooks are in; until
-    /// then, and if vatSys cannot be hooked, nothing is receiving and nothing is called over.
+    /// then, and if vatSys cannot be hooked, nothing is receiving and nothing is blocked.
     /// </summary>
     internal AudioHook? Receivers { get; set; }
 
     public bool Receiving => Receivers?.IsReceiving ?? false;
 
-    public IReadOnlyList<uint> CalledOverFrequencies() => Receivers?.CalledOverFrequencies() ?? [];
+    public IReadOnlyList<uint> BlockedFrequencies() => Receivers?.BlockedFrequencies() ?? [];
 
     public string FrequencyName(uint frequencyHz) => VatSysBridge.FrequencyName(frequencyHz);
 

@@ -22,8 +22,8 @@ public enum CallDirection
 /// <param name="DurationSeconds">How long it lasts (0 for a silent line call).</param>
 /// <param name="Callsigns">Who called; for a line call, who the line was with.</param>
 /// <param name="FrequencyHz">The frequency, in Hz (0 for a line call).</param>
-/// <param name="Blocked">More than one station transmitted at once.</param>
-/// <param name="OverYou">It came in while the controller was transmitting (Blocked).</param>
+/// <param name="Blocked">Other stations blocked each other: more than one transmitted at once.</param>
+/// <param name="BlockedWhileTransmitting">It came in while the controller was transmitting: they blocked each other.</param>
 /// <param name="Silent">A line call where nobody spoke: listed, with nothing to play.</param>
 public sealed record RecordedCall(
     long Id,
@@ -35,7 +35,7 @@ public sealed record RecordedCall(
     IReadOnlyList<string> Callsigns,
     uint FrequencyHz,
     bool Blocked,
-    bool OverYou,
+    bool BlockedWhileTransmitting,
     bool Silent);
 
 /// <summary>What a row of the PLAY BACK list is.</summary>

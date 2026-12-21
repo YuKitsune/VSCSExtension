@@ -15,7 +15,7 @@ export function useBlink(): boolean {
 }
 
 /**
- * The BLOCKED flash: on while a station is calling over the controller, for the frequency it is calling on
+ * The BLOCKED flash: on while a station is blocking the controller, for the frequency it is blocking
  * (the radio page's frequency objects).
  */
 export function useBlockedFlash(): boolean {

@@ -73,9 +73,9 @@ sealed class FakeRadioProvider : IRadioProvider
 
     public bool Receiving { get; set; }
 
-    public List<uint> CalledOver { get; } = [];
+    public List<uint> Blocked { get; } = [];
 
-    public IReadOnlyList<uint> CalledOverFrequencies() => CalledOver.ToList();
+    public IReadOnlyList<uint> BlockedFrequencies() => Blocked.ToList();
 
     public string FrequencyName(uint frequencyHz) => $"{frequencyHz / 1_000_000.0:0.000}";
 

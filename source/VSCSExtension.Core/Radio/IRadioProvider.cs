@@ -71,10 +71,10 @@ public interface IRadioProvider
     bool Receiving { get; }
 
     /// <summary>
-    /// The frequencies (in Hz) on which a station is calling now, over the controller's own transmission. Can be called
+    /// The frequencies (in Hz) on which a station is blocking the controller's own transmission now. Can be called
     /// on any thread, quickly.
     /// </summary>
-    IReadOnlyList<uint> CalledOverFrequencies();
+    IReadOnlyList<uint> BlockedFrequencies();
 
     /// <summary>The name to keep with a frequency's recorded calls, e.g. "BIK 125.600". Can be called on any thread.</summary>
     string FrequencyName(uint frequencyHz);

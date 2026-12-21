@@ -12,11 +12,11 @@ namespace VSCSExtension.VatSys.Hooks;
 /// Sits in AFV's soundcard mixer in place of one receiver. Passes its audio straight through
 /// unchanged and copies it to a <see cref="ClipRecorder"/>.
 /// <para>
-/// Calls over you: while you transmit, AFV mutes the receivers you're transmitting on, and a muted
+/// Blocked transmissions: while you transmit, AFV mutes the receivers you're transmitting on, and a muted
 /// receiver drops every packet (SoundcardSampleProvider.AddOpusSamples), so a station calling at the same
 /// time is never heard or seen. When <c>isTransmitting</c> says you're transmitting and AFV has muted this
 /// receiver, the tap un-mutes it and outputs silence itself instead: you hear exactly what AFV would have
-/// given you (nothing), but the call is recorded and reported through <c>onOverYou</c>. When you stop
+/// given you (nothing), but the call is recorded and reported through <c>onBlocked</c>. When you stop
 /// transmitting the silence ends, so the rest of the call plays as it normally would.
 /// </para>
 /// </summary>
@@ -26,26 +26,26 @@ internal sealed class ReceiverTap : ISampleProvider
     private readonly ILogger logger;
     private readonly Func<bool>? isTransmitting;
     private readonly Func<string?>? ownCallsign;
-    private readonly Action<uint, string>? onOverYou;
+    private readonly Action<uint, string>? onBlocked;
     private volatile bool detached;
 
     private volatile bool silencing;   // we un-muted this receiver for your transmission: output nothing
-    private bool reported;             // audio thread only: a call over this transmission has been reported
-    private volatile bool calledOver;  // someone is calling on it right now, over your transmission
+    private bool reported;             // audio thread only: a station blocking this transmission has been reported
+    private volatile bool blocking;  // a station is blocking your transmission on it right now
 
     /// <param name="isTransmitting">True while you're transmitting; null leaves AFV's mute alone.</param>
-    /// <param name="ownCallsign">Your callsign: never counted as a call over you.</param>
-    /// <param name="onOverYou">A station started calling on this frequency while you were transmitting
+    /// <param name="ownCallsign">Your callsign: never counted as blocking you.</param>
+    /// <param name="onBlocked">A station started calling on this frequency while you were transmitting
     /// (frequency, their callsign). Once per transmission; raised on the audio thread.</param>
     public ReceiverTap(ReceiverSampleProvider receiver, Action<RawRecording> onComplete, Action<uint> onRxStart, ILogger logger,
-                       Func<bool>? isTransmitting = null, Func<string?>? ownCallsign = null, Action<uint, string>? onOverYou = null)
+                       Func<bool>? isTransmitting = null, Func<string?>? ownCallsign = null, Action<uint, string>? onBlocked = null)
     {
         Receiver = receiver;
         this.logger = logger;
         recorder = new ClipRecorder(onComplete, onRxStart);
         this.isTransmitting = isTransmitting;
         this.ownCallsign = ownCallsign;
-        this.onOverYou = onOverYou;
+        this.onBlocked = onBlocked;
         receiver.ReceivingCallsignsChanged += Receiver_ReceivingCallsignsChanged;
     }
 
@@ -58,8 +58,8 @@ internal sealed class ReceiverTap : ISampleProvider
     /// <summary>True while this receiver is held silent for your transmission (see the class remarks).</summary>
     public bool IsSilencing => silencing;
 
-    /// <summary>True while a station is calling on this frequency over your transmission (the block is happening now).</summary>
-    public bool IsCalledOver => calledOver && silencing;
+    /// <summary>True while a station is blocking your transmission on this frequency.</summary>
+    public bool IsBlocked => blocking && silencing;
 
     public int Read(float[] buffer, int offset, int count)
     {
@@ -82,7 +82,7 @@ internal sealed class ReceiverTap : ISampleProvider
         {
             bool tx = isTransmitting();
             // Once silencing, keep it up until you stop transmitting: the receiver is un-muted, so stopping early would
-            // let the call through over your transmission.
+            // let through the call that blocks your transmission.
             if (tx && Receiver.Mute)
             {
                 // AFV muted this receiver for your transmission. Silence it ourselves so its packets still arrive.
@@ -93,7 +93,7 @@ internal sealed class ReceiverTap : ISampleProvider
             else if (!tx && silencing)
             {
                 silencing = false;
-                calledOver = false;
+                blocking = false;
             }
         }
         catch (Exception ex)
@@ -112,7 +112,7 @@ internal sealed class ReceiverTap : ISampleProvider
             IList<string>? callsigns = e.ReceivingCallsigns;
             if (silencing && callsigns != null && callsigns.Count > 0)
             {
-                // In case AFV ever sends your own transmission back: you aren't calling over yourself.
+                // In case AFV ever sends your own transmission back: you aren't blocking yourself.
                 string? own = SafeOwnCallsign();
                 var others = new List<string>(callsigns.Count);
                 foreach (var c in callsigns)
@@ -122,20 +122,20 @@ internal sealed class ReceiverTap : ISampleProvider
                     others.Add(c);
                 }
                 recorder.OnCallsignsChanged(others, Receiver.Frequency);
-                calledOver = others.Count > 0;
+                blocking = others.Count > 0;
                 if (others.Count > 0)
                 {
-                    recorder.MarkOverYou();
+                    recorder.MarkBlockedWhileTransmitting();
                     if (!reported)
                     {
                         reported = true;
-                        try { onOverYou?.Invoke(Receiver.Frequency, others[0]); }
-                        catch (Exception ex) { logger.LogWarning("over-you report failed: {Error}", ex.GetType().Name); }
+                        try { onBlocked?.Invoke(Receiver.Frequency, others[0]); }
+                        catch (Exception ex) { logger.LogWarning("blocked report failed: {Error}", ex.GetType().Name); }
                     }
                 }
                 return;
             }
-            calledOver = false;
+            blocking = false;
             recorder.OnCallsignsChanged(callsigns ?? [], Receiver.Frequency);
         }
         catch (Exception ex) { logger.LogWarning("tap event failed: {Error}", ex.GetType().Name); }
@@ -152,10 +152,10 @@ internal sealed class ReceiverTap : ISampleProvider
     {
         if (!silencing) return;
         silencing = false;
-        calledOver = false;
+        blocking = false;
         bool tx;
         try { tx = isTransmitting?.Invoke() ?? false; }
-        catch { tx = true; } // can't tell: err on the side of hearing nothing over your transmission
+        catch { tx = true; } // can't tell: err on the side of hearing nothing while you transmit
         if (tx) Receiver.Mute = true;
     }
 

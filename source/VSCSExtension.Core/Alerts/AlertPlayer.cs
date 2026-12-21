@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 
 namespace VSCSExtension.Core.Alerts;
 
-public enum AlertTone { Incoming, Accepted, Refused, OverYou, Quack }
+public enum AlertTone { Incoming, Accepted, Refused, Blocked, Quack }
 
 /// <summary>Where the alert tones are heard. The extension plays them through vatSys's alert output.</summary>
 public interface IAlertOutput
@@ -71,7 +71,7 @@ public sealed class AlertPlayer(IAlertOutput output, ILogger logger)
         {
             case AlertTone.Accepted: return new[] { 1175, 880 }; // falling
             case AlertTone.Refused: return new[] { 440, 440 };   // flat
-            case AlertTone.OverYou: return new[] { 1320, 1320 }; // flat, high: someone called over you
+            case AlertTone.Blocked: return new[] { 1320, 1320 }; // flat, high: someone blocked you
             default: return new[] { 880, 1175 };                 // rising
         }
     }
