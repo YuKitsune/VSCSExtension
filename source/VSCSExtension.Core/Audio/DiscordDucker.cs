@@ -183,7 +183,7 @@ public sealed class DiscordDucker : IDisposable
         }
         if (!restore) return;
         // On its own thread with a time limit: if Windows audio is slow, vatSys still closes on time.
-        var t = new Thread(() => Safe(app.Restore)) { IsBackground = true, Name = "Say Again Discord restore" };
+        var t = new Thread(() => Safe(app.Restore)) { IsBackground = true, Name = "VSCS Discord restore" };
         t.Start();
         t.Join(ShutdownLimit);
     }

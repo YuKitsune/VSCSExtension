@@ -88,7 +88,7 @@
         <Reference Include="CefSharp.Core" HintPath="$(VatSysBinDirectory)\CefSharp.Core.dll" Private="False" />
         <Reference Include="CefSharp.WinForms" HintPath="$(VatSysBinDirectory)\CefSharp.WinForms.dll" Private="False" />
 
-        <!-- Say Again: Audio for VATSIM (GeoVR), the Mumble client for the coord lines, NAudio for the mixers, and
+        <!-- Recording and replay: Audio for VATSIM (GeoVR), the Mumble client for the coord lines, NAudio for the mixers, and
              DirectInput for the replay keys -->
         <Reference Include="GeoVR.Client" HintPath="$(VatSysBinDirectory)\GeoVR.Client.dll" Private="False" />
         <Reference Include="GeoVR.Shared" HintPath="$(VatSysBinDirectory)\GeoVR.Shared.dll" Private="False" />

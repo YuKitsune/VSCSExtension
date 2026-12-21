@@ -1,5 +1,3 @@
-using System;
-
 namespace VSCSExtension.Core.Alerts;
 
 /// <summary>
@@ -17,9 +15,6 @@ public sealed class OverYouAlert
     private DateTime? showUntilUtc;
     private bool pendingTone;
 
-    /// <summary>Calls caught over you since vatSys started (for the status line).</summary>
-    public int Count { get; private set; }
-
     /// <summary>
     /// A station called over your transmission. Returns true if you had already released PTT when the report
     /// arrived (so a tone due at release must play now; otherwise <see cref="TransmitEnded"/> says when).
@@ -30,7 +25,6 @@ public sealed class OverYouAlert
         {
             this.callsign = callsign;
             this.where = where;
-            Count++;
             if (stillTransmitting)
             {
                 showUntilUtc = DateTime.MaxValue;
@@ -63,12 +57,6 @@ public sealed class OverYouAlert
             if (showUntilUtc == null || nowUtc >= showUntilUtc.Value) return null;
             return (callsign ?? "?", where ?? "");
         }
-    }
-
-    /// <summary>Hides it now (right click on the VSCS). A tone still due at PTT release still plays.</summary>
-    public void Dismiss()
-    {
-        lock (sync) showUntilUtc = null;
     }
 
     /// <summary>Forgets it (disconnect).</summary>

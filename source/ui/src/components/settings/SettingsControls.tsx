@@ -1,15 +1,10 @@
 import {clsx} from "clsx";
 import type {ReactNode} from "react";
-import {changeSayAgainSettings} from "../../lib/store.ts";
-import type {SayAgainSettings} from "../../lib/types.ts";
 import Button from "../Button.tsx";
 import SectionHeading from "./SectionHeading.tsx";
 
-// The controls of the Play Back, Alerts and Effects tabs, which hold Say Again's settings. Each says what it does in
-// muted text under it, not in a tooltip, as a tablet has none. The extension keeps each value in its range and saves it.
-
-/** Changes some of Say Again's settings. */
-export const setSayAgain = (change: Partial<SayAgainSettings>) => void changeSayAgainSettings(change);
+// The controls of the Play Back, Alerts and Effects tabs. Each says what it does in muted text under it, not in a
+// tooltip, as a tablet has none. The extension keeps each value in its range and saves it.
 
 // A section of a tab, headed as the settings menu's are
 export function Column({heading, last = false, children}: {heading: string; last?: boolean; children: ReactNode}) {

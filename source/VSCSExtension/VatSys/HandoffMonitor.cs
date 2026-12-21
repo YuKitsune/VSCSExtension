@@ -52,10 +52,10 @@ internal sealed class HandoffMonitor : IDisposable
         }
         catch (Exception ex)
         {
-            // Never let it affect vatSys or the rest of Say Again.
+            // Never let it affect vatSys or the rest of the extension.
             failed = true;
             timer.Stop();
-            ExtensionLog.UserError("Say Again: handoff alerts stopped working and have been switched off until vatSys restarts.", ex);
+            ExtensionLog.UserError("Handoff alerts stopped working and have been switched off until vatSys restarts.", ex);
         }
     }
 
@@ -74,15 +74,15 @@ internal sealed class HandoffMonitor : IDisposable
 
     /// <summary>
     /// Matt's separate Handoff Alert plugin plays the same tones, so with both you'd hear each twice.
-    /// Says so once (vatSys may load it a moment after Say Again, so this waits a little first).
-    /// Nothing in Say Again is switched off.
+    /// Says so once (vatSys may load it a moment after this extension, so this waits a little first).
+    /// Nothing here is switched off.
     /// </summary>
     private void CheckForOldPlugin()
     {
         if (checkedForOldPlugin || DateTime.UtcNow - started < TimeSpan.FromSeconds(10)) return;
         checkedForOldPlugin = true;
         if (VatSysBridge.HandoffAlertPluginLoaded())
-            ExtensionLog.UserError("Say Again now includes Handoff Alert. The separate Handoff Alert plugin is also installed, so with both on you'll hear each handoff tone twice. Remove HandoffAlertPlugin.dll from your Plugins folder.");
+            ExtensionLog.UserError("The VSCS Extension now includes Handoff Alert. The separate Handoff Alert plugin is also installed, so with both on you'll hear each handoff tone twice. Remove HandoffAlertPlugin.dll from your Plugins folder.");
     }
 
     public void Dispose()

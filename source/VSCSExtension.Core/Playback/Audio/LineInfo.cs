@@ -1,27 +1,25 @@
 namespace VSCSExtension.Core.Playback.Audio;
 
-/// <summary>One VSCS hotline/coldline as vatSys reports it: the other controller, the kind of line and its state.</summary>
+/// <summary>A hotline or coldline with a call on it: the other controller, the kind of line, and whether it is open.</summary>
 public sealed class LineInfo
 {
-    public LineInfo(string? callsign, string type, string state, bool callsignFromAtc = true)
+    public LineInfo(string? callsign, string type, bool isOpen, bool callsignFromAtc = true)
     {
         CallsignFromAtc = callsignFromAtc;
         Callsign = callsign;
         Type = type;
-        State = state;
+        IsOpen = isOpen;
     }
 
-    /// <summary>The other controller, e.g. "ML-ELW_CTR" (null if vatSys doesn't know).</summary>
+    /// <summary>The other controller, e.g. "ML-ELW_CTR", or else the line's key (null if neither is known).</summary>
     public string? Callsign { get; }
 
     /// <summary>"Hotline" or "Coldline".</summary>
     public string Type { get; }
 
-    /// <summary>vatSys's state: "Open" (connected), "Inbound" (ringing in), "Outbound" (calling out), "Closed".</summary>
-    public string State { get; }
+    /// <summary>Connected: the voice path is open. Otherwise it is ringing in or out.</summary>
+    public bool IsOpen { get; }
 
-    public bool IsOpen => State == "Open";
-
-    /// <summary>The callsign is the connected controller's; false when it is only the line's name (no controller attached).</summary>
+    /// <summary>The callsign is the connected controller's; false when it is only the line's key (no controller attached).</summary>
     public bool CallsignFromAtc { get; }
 }

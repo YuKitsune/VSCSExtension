@@ -1,3 +1,4 @@
+using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Radio;
@@ -56,6 +57,14 @@ sealed class FakeRadioProvider : IRadioProvider
     public IReadOnlyList<RadioStation> GetStations() => Stations.ToList();
 
     public bool Transmitting { get; set; }
+
+    public bool Receiving { get; set; }
+
+    public List<uint> CalledOver { get; } = [];
+
+    public IReadOnlyList<uint> CalledOverFrequencies() => CalledOver.ToList();
+
+    public string FrequencyName(uint frequencyHz) => $"{frequencyHz / 1_000_000.0:0.000}";
 
     public event EventHandler? StationsChanged;
 
@@ -133,6 +142,24 @@ sealed class FakeSessionProvider : ISessionProvider
     public event EventHandler? SessionChanged;
 
     public void RaiseSessionChanged() => SessionChanged?.Invoke(this, EventArgs.Empty);
+
+    public bool? RequestBreak { get; set; }
+
+    public Task SetRequestBreak(bool on, CancellationToken cancellationToken)
+    {
+        if (RequestBreak is not null) RequestBreak = on;
+        return Task.CompletedTask;
+    }
+}
+
+sealed class FakeAlertOutput : IAlertOutput
+{
+    public List<AlertTone> Played { get; } = [];
+
+    public void Play(AlertTone tone, float volume)
+    {
+        lock (Played) Played.Add(tone);
+    }
 }
 
 sealed class FakeDesktopWindow : IDesktopWindow

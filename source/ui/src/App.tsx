@@ -33,8 +33,8 @@ import TelephonePage from "./pages/TelephonePage.tsx";
 // and the calls on the far right.
 function App() {
     const menu = useVscsStore(state => state.menu);
-    // Say Again is playing a call, from the SAY AGAIN key or PLAY BACK (playing or paused)
-    const playing = useVscsStore(state => state.sayAgain?.playback != null);
+    // A call is being replayed, from the SAY AGAIN key or PLAY BACK (playing or paused)
+    const playing = useVscsStore(state => state.playback?.playing != null);
     const radio = useRadioPanelWidth();
 
     useEffect(() => connectToExtension(), []);

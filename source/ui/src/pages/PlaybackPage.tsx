@@ -5,22 +5,23 @@ import Button from "../components/Button.tsx";
 import CloseButton from "../components/CloseButton.tsx";
 import List from "../components/telephone/List.tsx";
 import {deleteAllCalls, playContinuous, playPause, stopPlayback, useVscsStore} from "../lib/store.ts";
-import type {SayAgainCall, SayAgainRow} from "../lib/types.ts";
+import type {PlaybackRow, RecordedCall} from "../lib/types.ts";
 
-// Say Again's PLAY BACK window, in a blue frame over the panels (App.tsx sizes it), as a VSCS's: the records kept on
+// The PLAY BACK window, in a blue frame over the panels (App.tsx sizes it), as a VSCS's: the records kept on
 // the frequencies and lines, newest first, in the call list's table (List), each with its type (Rx, Tx, or Ph for a
 // telephone call), start time (UTC) and ID (the frequency, the telephone party, or CONF). A record is selected with a
 // press, and played with the keys along the bottom (Play, Play continuous, Stop), or with a double press; the play
 // keys wait for a record with audio to be selected. A bar above the keys shows how far the replay has got. DELETE ALL
 // asks first.
 function PlaybackPage() {
-    const sayAgain = useVscsStore(state => state.sayAgain);
-    const rows = useVscsStore(state => state.sayAgainCalls);
-    const retention = useVscsStore(state => state.sayAgainSettings?.retentionMinutes);
+    const state = useVscsStore(state => state.playback);
+    const rows = useVscsStore(state => state.playbackCalls);
+    const settings = useVscsStore(state => state.playbackSettings);
+    const selectedPilot = useVscsStore(state => state.session.selectedPilot);
     const [chosen, setChosen] = useState<number>();
     const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-    const playback = sayAgain?.playback ?? null;
+    const playback = state?.playing ?? null;
     // A chosen record that is no longer kept is forgotten
     const chosenId = rows.some(r => r.call?.id === chosen) ? chosen : undefined;
     // The play keys act on the chosen record, and only on one with audio: not a line call where nobody spoke
@@ -31,18 +32,19 @@ function PlaybackPage() {
             : 0;
     const playing = playback !== null && !playback.paused;
 
-    const pilot = sayAgain?.highlightSelectedPilot ? sayAgain.selectedPilot : null;
+    const pilot = settings?.highlightSelectedPilot ? selectedPilot : null;
     const playingAt = playback === null ? -1 : rows.findIndex(r => r.call?.id === playback.callId);
 
     return (
         <div className="h-full w-full bg-blue-700 p-1.5 flex flex-col rounded-sm">
             <div className="w-full grow min-h-0 bg-[#B5BBC6] flex flex-col">
                 <div className="w-full grow min-h-0 p-2 pb-0">
-                    {sayAgain?.available === false ? (
-                        <Notice>Say Again is off: {sayAgain.disabledReason}</Notice>
+                    {state?.available === false ? (
+                        <Notice>Calls are not recorded: {state.disabledReason}</Notice>
                     ) : rows.length === 0 ? (
                         <Notice>
-                            No records. Calls on your frequencies and lines are kept here for {retention ?? 5} minutes.
+                            No records. Calls on your frequencies and lines are kept here for{" "}
+                            {settings?.retentionMinutes ?? 5} minutes.
                         </Notice>
                     ) : (
                         <List
@@ -142,7 +144,7 @@ function PlaybackPage() {
 }
 
 // A row's cells: a record's type, time and ID, or an AFK marker across the time and ID
-function cells(row: SayAgainRow): ReactNode[] {
+function cells(row: PlaybackRow): ReactNode[] {
     if (row.call === null) {
         return [
             <span />,
@@ -193,10 +195,10 @@ function Notice({children}: {children: ReactNode}) {
 }
 
 /** Rx, Tx, or Ph for a telephone (line) call. */
-const type = (call: SayAgainCall) => (call.direction === "rx" ? "Rx" : call.direction === "tx" ? "Tx" : "Ph");
+const type = (call: RecordedCall) => (call.direction === "rx" ? "Rx" : call.direction === "tx" ? "Tx" : "Ph");
 
 /** The frequency, with who called on it; the telephone party; or CONF for a call with more than one. */
-function id(call: SayAgainCall) {
+function id(call: RecordedCall) {
     if (call.direction === "coord") {
         if (call.callsigns.length > 1) return "CONF";
         return call.callsigns[0] ?? call.line ?? "?";
@@ -209,7 +211,7 @@ function id(call: SayAgainCall) {
 }
 
 /** A frequency call from this pilot. */
-const isFrom = (call: SayAgainCall, callsign: string) =>
+const isFrom = (call: RecordedCall, callsign: string) =>
     call.direction === "rx" && call.callsigns.some(c => c.toUpperCase() === callsign.toUpperCase());
 
 /** The extension sends UTC times; one without a zone is read as UTC too, not local time. */

@@ -1,10 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using VSCSExtension.Core.Afk;
+using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Playback;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Session;
-using VSCSExtension.Core.SayAgain;
 
 namespace VSCSExtension.Core.Remote;
 
@@ -129,32 +131,41 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Stops sending this UI the microphone's level. No args.</summary>
         public const string AudioMeterStop = "audio_meter_stop";
 
+        /// <summary>
+        /// Applies and saves the media effects (Pause Media, Duck Discord). Args: <c>{settings}</c>, an
+        /// <see cref="EffectsSettings"/>. Returns them as applied.
+        /// </summary>
+        public const string AudioSetEffects = "audio_set_effects";
+
         /// <summary>The SAY AGAIN key: replays the newest call, or pauses or carries on. No args.</summary>
-        public const string SayAgainPress = "sayagain_press";
+        public const string PlaybackSayAgain = "playback_say_again";
 
         /// <summary>PLAY BACK's Play/Pause. Args: <c>{id?}</c>, the call picked in the list.</summary>
-        public const string SayAgainPlayPause = "sayagain_play_pause";
+        public const string PlaybackPlayPause = "playback_play_pause";
 
-        /// <summary>As <see cref="SayAgainPlayPause"/>, carrying on into the newer calls. Args: <c>{id?}</c>.</summary>
-        public const string SayAgainPlayContinuous = "sayagain_play_continuous";
+        /// <summary>As <see cref="PlaybackPlayPause"/>, carrying on into the newer calls. Args: <c>{id?}</c>.</summary>
+        public const string PlaybackPlayContinuous = "playback_play_continuous";
 
         /// <summary>Stops the replay. No args.</summary>
-        public const string SayAgainStop = "sayagain_stop";
-
-        /// <summary>Turns AFK on or off. Args: <c>{value}</c>.</summary>
-        public const string SayAgainSetAfk = "sayagain_set_afk";
-
-        /// <summary>Clears BLOCKED from the SAY AGAIN key. No args.</summary>
-        public const string SayAgainDismissBlocked = "sayagain_dismiss_blocked";
+        public const string PlaybackStop = "playback_stop";
 
         /// <summary>PLAY BACK's DELETE ALL: stops any replay and deletes every call kept. No args.</summary>
-        public const string SayAgainDeleteAll = "sayagain_delete_all";
+        public const string PlaybackDeleteAll = "playback_delete_all";
 
         /// <summary>
-        /// Applies and saves Say Again's settings. Args: <c>{settings}</c>, a <see cref="SayAgainSettings"/>. Returns the
-        /// settings as applied.
+        /// Applies and saves the recording and replay settings. Args: <c>{settings}</c>, a <see cref="PlaybackSettings"/>.
+        /// Returns them as applied.
         /// </summary>
-        public const string SayAgainSetSettings = "sayagain_set_settings";
+        public const string PlaybackSetSettings = "playback_set_settings";
+
+        /// <summary>The AFK key: AFK on or off. Args: <c>{value}</c>.</summary>
+        public const string SetAfk = "afk_set";
+
+        /// <summary>
+        /// Applies and saves the alert settings. Args: <c>{settings}</c>, an <see cref="AlertSettings"/>. Returns them as
+        /// applied.
+        /// </summary>
+        public const string AlertsSetSettings = "alerts_set_settings";
     }
 
     public static class Events
@@ -198,14 +209,26 @@ public sealed class RemoteHub : IDisposable
         /// <summary>The <see cref="RemoteAccessInfo"/>, after access from other devices is turned on or off.</summary>
         public const string RemoteAccess = "remote_access";
 
-        /// <summary>Payload: <see cref="Core.SayAgain.SayAgainState"/>. Sent only when it changes.</summary>
-        public const string SayAgainState = "sayagain:state";
+        /// <summary>The <see cref="EffectsSettings"/>, after any UI changes them.</summary>
+        public const string Effects = "audio:effects";
 
-        /// <summary>Payload: every <see cref="SayAgainRow"/> of the PLAY BACK list, newest first.</summary>
-        public const string SayAgainCalls = "sayagain:calls";
+        /// <summary>Payload: <see cref="Core.Playback.PlaybackState"/>. Sent only when it changes.</summary>
+        public const string PlaybackState = "playback:state";
 
-        /// <summary>Payload: <see cref="Core.SayAgain.SayAgainSettings"/>.</summary>
-        public const string SayAgainSettings = "sayagain:settings";
+        /// <summary>Payload: every <see cref="PlaybackRow"/> of the PLAY BACK list, newest first.</summary>
+        public const string PlaybackCalls = "playback:calls";
+
+        /// <summary>Payload: <see cref="Core.Playback.PlaybackSettings"/>.</summary>
+        public const string PlaybackSettings = "playback:settings";
+
+        /// <summary>Payload: true while AFK is on.</summary>
+        public const string Afk = "afk";
+
+        /// <summary>Payload: <see cref="BlockedState"/>. Sent only when it changes.</summary>
+        public const string Blocked = "alerts:blocked";
+
+        /// <summary>Payload: <see cref="AlertSettings"/>.</summary>
+        public const string AlertSettings = "alerts:settings";
     }
 
     /// <summary>Everything the UI shows. The UI asks for it when it connects, then follows the events.</summary>
@@ -218,7 +241,10 @@ public sealed class RemoteHub : IDisposable
         bool CrossCoupled,
         IReadOnlyList<CallRecord> Calls,
         LineColours? LineColours,
-        SayAgainSnapshot? SayAgain = null);
+        PlaybackSnapshot Playback,
+        bool Afk,
+        AlertsSnapshot Alerts,
+        EffectsSettings Effects);
 
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -233,14 +259,16 @@ public sealed class RemoteHub : IDisposable
     readonly IDesktopWindow? _window;
     readonly IRemoteAccess? _remoteAccess;
     readonly ILineColourProvider? _lineColours;
-    readonly IAudioSettings? _audio;
-    readonly InputLevelMeter? _meter;
+    readonly IAudioSettings _audio;
+    readonly InputLevelMeter _meter;
     readonly CallHistory _calls;
-    readonly ISayAgain? _sayAgain;
+    readonly PlaybackService _playback;
+    readonly AfkService _afk;
+    readonly AlertService _alerts;
+    readonly AudioEffects _effects;
 
-    // The Say Again state last sent, so that the regular updates only go out when something has changed
-    readonly object _sayAgainStateLock = new();
-    string? _lastSayAgainState;
+    // The last of each event sent regularly, so that it only goes out again when it has changed
+    readonly Dictionary<string, string> _lastSent = new(StringComparer.Ordinal);
 
     // The UIs holding push to talk down. The controller transmits while any does.
     readonly HashSet<string> _pushToTalkHolders = new(StringComparer.Ordinal);
@@ -250,12 +278,15 @@ public sealed class RemoteHub : IDisposable
         CoordinationService coordination,
         IRadioProvider radio,
         ISessionProvider session,
+        IAudioSettings audio,
+        PlaybackService playback,
+        AfkService afk,
+        AlertService alerts,
+        AudioEffects effects,
         IDesktopWindow? window = null,
         IRemoteAccess? remoteAccess = null,
         ILineColourProvider? lineColours = null,
-        Func<DateTimeOffset>? now = null,
-        IAudioSettings? audio = null,
-        ISayAgain? sayAgain = null)
+        Func<DateTimeOffset>? now = null)
     {
         _coordination = coordination;
         _radio = radio;
@@ -264,13 +295,12 @@ public sealed class RemoteHub : IDisposable
         _remoteAccess = remoteAccess;
         _lineColours = lineColours;
         _audio = audio;
-        if (audio is not null)
-        {
-            _meter = new InputLevelMeter(audio, SendInputLevel);
-            audio.DevicesChanged += OnDevicesChanged;
-        }
-
-        _sayAgain = sayAgain;
+        _meter = new InputLevelMeter(audio, SendInputLevel);
+        _audio.DevicesChanged += OnDevicesChanged;
+        _playback = playback;
+        _afk = afk;
+        _alerts = alerts;
+        _effects = effects;
         _calls = new CallHistory(now);
         _calls.Update(_coordination.GetLines());
         _calls.Changed += OnCallsChanged;
@@ -286,12 +316,13 @@ public sealed class RemoteHub : IDisposable
             _window.AlwaysOnTopChanged += OnAlwaysOnTopChanged;
         }
 
-        if (_sayAgain is not null)
-        {
-            _sayAgain.StateChanged += OnSayAgainStateChanged;
-            _sayAgain.CallsChanged += OnSayAgainCallsChanged;
-            _sayAgain.SettingsChanged += OnSayAgainSettingsChanged;
-        }
+        _playback.StateChanged += OnPlaybackStateChanged;
+        _playback.CallsChanged += OnPlaybackCallsChanged;
+        _playback.SettingsChanged += OnPlaybackSettingsChanged;
+        _afk.Changed += OnAfkChanged;
+        _alerts.BlockedChanged += OnBlockedChanged;
+        _alerts.SettingsChanged += OnAlertSettingsChanged;
+        _effects.SettingsChanged += OnEffectsChanged;
     }
 
     /// <summary>
@@ -438,65 +469,67 @@ public sealed class RemoteHub : IDisposable
                 return EmitAndReturn(Events.RemoteAccess, await GetRemoteAccess().Enable(cancellationToken));
 
             case Commands.AudioGetVolumes:
-                return await GetAudio().GetVolumes(cancellationToken);
+                return await _audio.GetVolumes(cancellationToken);
 
             case Commands.AudioSetVolume:
-                return EmitAndReturn(Events.Volumes, await GetAudio().SetVolume(
+                return EmitAndReturn(Events.Volumes, await _audio.SetVolume(
                     GetEnum<VolumeKind>(args, "kind"),
                     GetNumber(args, "value"),
                     cancellationToken));
 
             case Commands.AudioGetDevices:
-                return await GetAudio().GetDevices(cancellationToken);
+                return await _audio.GetDevices(cancellationToken);
 
             case Commands.AudioSetDevice:
-                return EmitAndReturn(Events.Devices, await GetAudio().SetDevice(
+                return EmitAndReturn(Events.Devices, await _audio.SetDevice(
                     GetEnum<AudioDeviceKind>(args, "kind"),
                     GetString(args, "id"),
                     cancellationToken));
 
             case Commands.AudioSetRealisticHf:
                 return EmitAndReturn(Events.Devices,
-                    await GetAudio().SetRealisticHf(GetBool(args, "value"), cancellationToken));
+                    await _audio.SetRealisticHf(GetBool(args, "value"), cancellationToken));
 
             case Commands.AudioMeterStart:
-                (_meter ?? throw new InvalidOperationException("The audio settings are not available")).Start(clientId);
+                _meter.Start(clientId);
                 return null;
 
             case Commands.AudioMeterStop:
-                _meter?.Stop(clientId);
+                _meter.Stop(clientId);
                 return null;
 
-            case Commands.SayAgainPress:
-                GetSayAgain().PressSayAgain();
+            case Commands.AudioSetEffects:
+                return _effects.UpdateSettings(GetSettings<EffectsSettings>(args));
+
+            case Commands.PlaybackSayAgain:
+                _playback.PressSayAgain();
                 return null;
 
-            case Commands.SayAgainPlayPause:
-                GetSayAgain().PlayPause(GetOptionalLong(args, "id"));
+            case Commands.PlaybackPlayPause:
+                _playback.PlayPause(GetOptionalLong(args, "id"));
                 return null;
 
-            case Commands.SayAgainPlayContinuous:
-                GetSayAgain().PlayContinuous(GetOptionalLong(args, "id"));
+            case Commands.PlaybackPlayContinuous:
+                _playback.PlayContinuous(GetOptionalLong(args, "id"));
                 return null;
 
-            case Commands.SayAgainStop:
-                GetSayAgain().Stop();
+            case Commands.PlaybackStop:
+                _playback.Stop();
                 return null;
 
-            case Commands.SayAgainSetAfk:
-                await GetSayAgain().SetAfk(GetBool(args, "value"));
+            case Commands.PlaybackDeleteAll:
+                _playback.DeleteAll();
                 return null;
 
-            case Commands.SayAgainDismissBlocked:
-                GetSayAgain().DismissBlocked();
+            case Commands.PlaybackSetSettings:
+                return _playback.UpdateSettings(GetSettings<PlaybackSettings>(args));
+
+            case Commands.SetAfk:
+                _afk.Set(GetBool(args, "value"));
                 return null;
 
-            case Commands.SayAgainDeleteAll:
-                GetSayAgain().DeleteAll();
-                return null;
-
-            case Commands.SayAgainSetSettings:
-                return GetSayAgain().UpdateSettings(GetSayAgainSettings(args));
+            case Commands.AlertsSetSettings:
+                return _alerts.UpdateSettings(GetSettings<AlertSettings>(args));
 
             default:
                 throw new InvalidOperationException($"Unknown command: {cmd}");
@@ -515,20 +548,17 @@ public sealed class RemoteHub : IDisposable
             _radio.CrossCoupled,
             _calls.GetCalls(),
             _lineColours?.GetLineColours(),
-            _sayAgain?.GetSnapshot());
+            _playback.GetSnapshot(),
+            _afk.On,
+            _alerts.GetSnapshot(),
+            _effects.GetSettings());
     }
 
     IDesktopWindow GetWindow() =>
         _window ?? throw new InvalidOperationException("There is no VSCS window to change");
 
-    IAudioSettings GetAudio() =>
-        _audio ?? throw new InvalidOperationException("The audio settings are not available");
-
     IRemoteAccess GetRemoteAccess() =>
         _remoteAccess ?? throw new InvalidOperationException("Access from other devices is not available");
-
-    ISayAgain GetSayAgain() =>
-        _sayAgain ?? throw new InvalidOperationException("Say Again is not available");
 
     static ZoomChange GetZoomChange(JsonElement args) =>
         GetString(args, "change") switch
@@ -568,11 +598,11 @@ public sealed class RemoteHub : IDisposable
             ? value
             : throw new ArgumentException($"Unknown {name}: {GetString(args, name)}");
 
-    static SayAgainSettings GetSayAgainSettings(JsonElement args) =>
+    static T GetSettings<T>(JsonElement args) where T : class =>
         args.ValueKind == JsonValueKind.Object
         && args.TryGetProperty("settings", out var value)
         && value.ValueKind == JsonValueKind.Object
-            ? value.Deserialize<SayAgainSettings>(JsonOptions) ?? throw new ArgumentException("The argument settings is missing")
+            ? value.Deserialize<T>(JsonOptions) ?? throw new ArgumentException("The argument settings is missing")
             : throw new ArgumentException("The argument settings is missing");
 
     static bool GetBool(JsonElement args, string name) =>
@@ -611,7 +641,7 @@ public sealed class RemoteHub : IDisposable
     {
         try
         {
-            Emit(Events.Devices, await _audio!.GetDevices(CancellationToken.None));
+            Emit(Events.Devices, await _audio.GetDevices(CancellationToken.None));
         }
         catch
         {
@@ -626,28 +656,32 @@ public sealed class RemoteHub : IDisposable
         return payload;
     }
 
-    // Raised about five times a second: the state is sent only when it differs from the last one sent
-    void OnSayAgainStateChanged(object? sender, EventArgs e)
+    // Raised about five times a second: sent only when it differs from the last one sent
+    void OnPlaybackStateChanged(object? sender, EventArgs e) => EmitIfChanged(Events.PlaybackState, _playback.GetState());
+
+    void OnPlaybackCallsChanged(object? sender, EventArgs e) => Emit(Events.PlaybackCalls, _playback.GetCalls());
+
+    void OnPlaybackSettingsChanged(object? sender, EventArgs e) => Emit(Events.PlaybackSettings, _playback.GetSettings());
+
+    void OnAfkChanged(object? sender, EventArgs e) => Emit(Events.Afk, _afk.On);
+
+    // Raised about five times a second, as for the playback state
+    void OnBlockedChanged(object? sender, EventArgs e) => EmitIfChanged(Events.Blocked, _alerts.GetBlocked());
+
+    void OnAlertSettingsChanged(object? sender, EventArgs e) => Emit(Events.AlertSettings, _alerts.GetSettings());
+
+    void OnEffectsChanged(object? sender, EventArgs e) => Emit(Events.Effects, _effects.GetSettings());
+
+    void EmitIfChanged(string name, object payload)
     {
-        if (_sayAgain is null) return;
-        var message = Serialize(new { type = "event", name = Events.SayAgainState, payload = _sayAgain.GetState() });
-        lock (_sayAgainStateLock)
+        var message = Serialize(new { type = "event", name, payload });
+        lock (_lastSent)
         {
-            if (message == _lastSayAgainState) return;
-            _lastSayAgainState = message;
+            if (_lastSent.TryGetValue(name, out var last) && last == message) return;
+            _lastSent[name] = message;
         }
 
         Broadcast?.Invoke(message);
-    }
-
-    void OnSayAgainCallsChanged(object? sender, EventArgs e)
-    {
-        if (_sayAgain is not null) Emit(Events.SayAgainCalls, _sayAgain.GetCalls());
-    }
-
-    void OnSayAgainSettingsChanged(object? sender, EventArgs e)
-    {
-        if (_sayAgain is not null) Emit(Events.SayAgainSettings, _sayAgain.GetSettings());
     }
 
     void Emit(string name, object payload) => Broadcast?.Invoke(Serialize(new { type = "event", name, payload }));
@@ -660,7 +694,7 @@ public sealed class RemoteHub : IDisposable
     /// </summary>
     public Task ClientDisconnected(string clientId)
     {
-        _meter?.Stop(clientId);
+        _meter.Stop(clientId);
         return SetPushToTalk(clientId, false, CancellationToken.None);
     }
 
@@ -702,22 +736,20 @@ public sealed class RemoteHub : IDisposable
         _radio.TransmittingChanged -= OnTransmittingChanged;
         _radio.CrossCoupledChanged -= OnCrossCoupledChanged;
         _session.SessionChanged -= OnSessionChanged;
-        _meter?.Dispose();
-        if (_audio is not null)
-        {
-            _audio.DevicesChanged -= OnDevicesChanged;
-        }
+        _meter.Dispose();
+        _audio.DevicesChanged -= OnDevicesChanged;
         if (_window is not null)
         {
             _window.FullscreenChanged -= OnFullscreenChanged;
             _window.AlwaysOnTopChanged -= OnAlwaysOnTopChanged;
         }
 
-        if (_sayAgain is not null)
-        {
-            _sayAgain.StateChanged -= OnSayAgainStateChanged;
-            _sayAgain.CallsChanged -= OnSayAgainCallsChanged;
-            _sayAgain.SettingsChanged -= OnSayAgainSettingsChanged;
-        }
+        _playback.StateChanged -= OnPlaybackStateChanged;
+        _playback.CallsChanged -= OnPlaybackCallsChanged;
+        _playback.SettingsChanged -= OnPlaybackSettingsChanged;
+        _afk.Changed -= OnAfkChanged;
+        _alerts.BlockedChanged -= OnBlockedChanged;
+        _alerts.SettingsChanged -= OnAlertSettingsChanged;
+        _effects.SettingsChanged -= OnEffectsChanged;
     }
 }

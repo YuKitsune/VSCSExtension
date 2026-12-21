@@ -15,11 +15,11 @@ export function useBlink(): boolean {
 }
 
 /**
- * Say Again's BLOCKED flash: on while a station is calling over the controller, for the frequency it is calling on
+ * The BLOCKED flash: on while a station is calling over the controller, for the frequency it is calling on
  * (the radio page's frequency objects).
  */
 export function useBlockedFlash(): boolean {
-    const blocked = useVscsStore(state => (state.sayAgain?.blockedFrequencies.length ?? 0) > 0);
+    const blocked = useVscsStore(state => state.blocked.frequencies.length > 0);
     return useBlinkWhile(blocked);
 }
 

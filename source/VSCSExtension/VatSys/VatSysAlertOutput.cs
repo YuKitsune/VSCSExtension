@@ -6,7 +6,7 @@ using VSCSExtension.VatSys.Hooks;
 namespace VSCSExtension.VatSys;
 
 /// <summary>
-/// Plays Say Again's tones through vatSys's alert output, or its primary output if the speaker route is unavailable.
+/// Plays the alert tones through vatSys's alert output, or its primary output if the speaker route is unavailable.
 /// Windows' default output is used only if vatSys's audio is unavailable. The tones are made in memory: nothing is
 /// read from or written to disk.
 /// </summary>
@@ -23,7 +23,7 @@ sealed class VatSysAlertOutput : IAlertOutput
         if (!_reportedFallback)
         {
             _reportedFallback = true;
-            ExtensionLog.UserError($"Say Again: alert tones are playing through Windows' default output, not vatSys audio ({why}).");
+            ExtensionLog.UserError($"Alert tones are playing through Windows' default output, not vatSys audio ({why}).");
         }
 
         using var wav = AlertPlayer.Wav(tone, 48000, 2, volume);

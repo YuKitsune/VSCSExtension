@@ -26,6 +26,8 @@
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
+        <!-- Core only compiles against NAudio (in vatSys, it uses vatSys's copy). The tests run Core, so they need one. -->
+        <PackageReference Include="NAudio.Core" Version="[2.0.0]" />
     </ItemGroup>
 
     <ItemGroup>

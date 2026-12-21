@@ -11,8 +11,6 @@ import type {RadioStation} from "../lib/types.ts";
 /** With this many frequencies, the Add tile goes: the radio panel has room for two columns of them. */
 export const MAX_FREQUENCIES = 8;
 
-const NONE: number[] = [];
-
 /**
  * The VSCS frequencies as VACS frequency objects, down each column from the top and then into the next. Narrower
  * beside the direct access keys (split), as in the vacs client.
@@ -20,8 +18,8 @@ const NONE: number[] = [];
 function RadioPage({split = false}: {split?: boolean}) {
     const stations = useVscsStore(state => state.stations);
     const transmitting = useVscsStore(state => state.transmitting);
-    // Say Again: a frequency where a station is calling over the controller flashes red
-    const blockedFrequencies = useVscsStore(state => state.sayAgain?.blockedFrequencies ?? NONE);
+    // A frequency where a station is calling over the controller flashes red
+    const blockedFrequencies = useVscsStore(state => state.blocked.frequencies);
     const flash = useBlockedFlash();
     const [adding, setAdding] = useState(false);
     const [removing, setRemoving] = useState<RadioStation | undefined>();

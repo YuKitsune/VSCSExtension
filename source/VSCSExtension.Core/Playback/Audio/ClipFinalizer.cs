@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using VSCSExtension.Core.Radio;
 
 namespace VSCSExtension.Core.Playback.Audio;
 
@@ -115,7 +116,7 @@ public sealed class ClipFinalizer : IDisposable
         var frames = OpusCodec.Encode(rec.Pcm, rec.Length);
         string name;
         try { name = rec.Name ?? frequencyName(rec.FrequencyHz); }
-        catch { name = FormatFrequency(rec.FrequencyHz); }
+        catch { name = FrequencyFormat.Megahertz(rec.FrequencyHz); }
 
         var clip = new Clip(store.NextId(), rec.StartUtc, rec.EndUtc, rec.FrequencyHz, name,
                             rec.Callsigns.AsReadOnly(), rec.Blocked, frames, rec.Length, rec.IsOwn, overYou: rec.OverYou);
@@ -130,8 +131,6 @@ public sealed class ClipFinalizer : IDisposable
         }
         ClipAdded?.Invoke(this, clip);
     }
-
-    public static string FormatFrequency(uint hz) => (hz / 1_000_000.0).ToString("0.000");
 
     private static double Rms(short[] pcm, int len)
     {

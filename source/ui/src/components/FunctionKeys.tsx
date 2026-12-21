@@ -4,8 +4,8 @@ import wrenchAndDriver from "../assets/wrench-and-driver.svg";
 import {closeMenu, openMenu, pressSayAgain, setAfk, useVscsStore} from "../lib/store.ts";
 import Button from "./Button.tsx";
 
-// The top row of keys from the vacs client (components/FunctionKeys.tsx). The settings key, and Say Again's AFK, PLAY
-// BACK and SAY AGAIN keys work: the other functions do not exist for vatSys lines yet, so their keys are shown
+// The top row of keys from the vacs client (components/FunctionKeys.tsx). The settings, AFK, PLAY BACK and SAY AGAIN
+// keys work: the other functions do not exist for vatSys lines yet, so their keys are shown
 // disabled, as VACS shows the ones it does not have.
 function FunctionKeys() {
     const menu = useVscsStore(state => state.menu);
@@ -54,15 +54,11 @@ function FunctionKeys() {
 
 // AFK (away from keyboard): blue while on. Turning it on and off marks the PLAY BACK list ("Away from Keyboard 0402Z").
 function AfkKey() {
-    const sayAgain = useVscsStore(state => state.sayAgain);
-    const usable = sayAgain?.available === true;
-    const afk = sayAgain?.afk === true;
+    const afk = useVscsStore(state => state.afk);
 
     return (
         <Button
             color={afk ? "blue" : "cyan"}
-            className={clsx(!usable && "text-slate-400")}
-            disabled={!usable}
             title={afk ? "Away from keyboard: press when you are back" : "Press when you are away from the keyboard"}
             onClick={() => void setAfk(!afk)}
         >
@@ -71,10 +67,10 @@ function AfkKey() {
     );
 }
 
-// Opens Say Again's list of recorded calls, as a menu over the main area. Blue while open.
+// Opens the list of recorded calls, as a menu over the main area. Blue while open.
 function PlayBackKey() {
     const menu = useVscsStore(state => state.menu);
-    const usable = useVscsStore(state => state.sayAgain !== undefined);
+    const usable = useVscsStore(state => state.playback !== undefined);
 
     return (
         <Button
@@ -96,10 +92,10 @@ function PlayBackKey() {
 // who and where in the receiving colour, and BLOCKED in red when a station called over the controller. The UI has no
 // right click, so PLAY BACK's Stop key stops a replay.
 function SayAgainKey() {
-    const sayAgain = useVscsStore(state => state.sayAgain);
-    const usable = sayAgain?.available === true;
-    const blocked = sayAgain?.blocked ?? null;
-    const playback = sayAgain?.playback ?? null;
+    const state = useVscsStore(state => state.playback);
+    const blocked = useVscsStore(state => state.blocked.call);
+    const usable = state?.available === true;
+    const playback = state?.playing ?? null;
 
     let color: "cyan" | "cornflower" | "red" = "cyan";
     let label = (
@@ -109,7 +105,7 @@ function SayAgainKey() {
             AGAIN
         </p>
     );
-    let title = usable ? "Replay the last call" : (sayAgain?.disabledReason ?? "Say Again is not available");
+    let title = usable ? "Replay the last call" : (state?.disabledReason ?? "Calls are not recorded");
 
     if (blocked !== null) {
         color = "red";

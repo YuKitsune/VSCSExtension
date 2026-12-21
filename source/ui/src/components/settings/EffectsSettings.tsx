@@ -1,10 +1,12 @@
-import {useVscsStore} from "../../lib/store.ts";
-import {RESUME_NEVER} from "../../lib/types.ts";
-import {Checkbox, Column, Stepper, setSayAgain} from "./SayAgainControls.tsx";
+import {changeEffectsSettings, useVscsStore} from "../../lib/store.ts";
+import {type EffectsSettings as Effects, RESUME_NEVER} from "../../lib/types.ts";
+import {Checkbox, Column, Stepper} from "./SettingsControls.tsx";
 
-// The Effects tab: what Say Again does to other apps' audio while the radio is busy
+const setEffects = (change: Partial<Effects>) => void changeEffectsSettings(change);
+
+// The Effects tab: what happens to other apps' audio while the radio is busy
 function EffectsSettings() {
-    const settings = useVscsStore(state => state.sayAgainSettings);
+    const settings = useVscsStore(state => state.effectsSettings);
 
     if (settings === undefined) return null;
 
@@ -14,7 +16,7 @@ function EffectsSettings() {
                 <Checkbox
                     label="Pause media playback from other apps' during transmissions"
                     checked={settings.pauseMedia}
-                    onChange={value => setSayAgain({pauseMedia: value})}
+                    onChange={value => setEffects({pauseMedia: value})}
                 >
                     
                 </Checkbox>
@@ -24,12 +26,12 @@ function EffectsSettings() {
                     disabled={!settings.pauseMedia}
                     onDown={
                         settings.mediaResumeSeconds > 1
-                            ? () => setSayAgain({mediaResumeSeconds: settings.mediaResumeSeconds - 1})
+                            ? () => setEffects({mediaResumeSeconds: settings.mediaResumeSeconds - 1})
                             : undefined
                     }
                     onUp={
                         settings.mediaResumeSeconds < RESUME_NEVER
-                            ? () => setSayAgain({mediaResumeSeconds: settings.mediaResumeSeconds + 1})
+                            ? () => setEffects({mediaResumeSeconds: settings.mediaResumeSeconds + 1})
                             : undefined
                     } />
             </Column>
@@ -37,19 +39,19 @@ function EffectsSettings() {
                 <Checkbox
                     label="Lower Discord's volume during transmissions"
                     checked={settings.duckDiscord}
-                    onChange={value => setSayAgain({duckDiscord: value})} />
+                    onChange={value => setEffects({duckDiscord: value})} />
                 <Stepper
                     label="Reduce volume by"
                     value={`${settings.duckPercent}%`}
                     disabled={!settings.duckDiscord}
                     onDown={
                         settings.duckPercent > 10
-                            ? () => setSayAgain({duckPercent: settings.duckPercent - 10})
+                            ? () => setEffects({duckPercent: settings.duckPercent - 10})
                             : undefined
                     }
                     onUp={
                         settings.duckPercent < 100
-                            ? () => setSayAgain({duckPercent: settings.duckPercent + 10})
+                            ? () => setEffects({duckPercent: settings.duckPercent + 10})
                             : undefined
                     }/>
             </Column>

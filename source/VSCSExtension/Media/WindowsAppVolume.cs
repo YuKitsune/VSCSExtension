@@ -40,13 +40,13 @@ internal sealed class WindowsAppVolume : IAppVolume
     private static readonly string[] DiscordNames =
         { "Discord", "DiscordPTB", "DiscordCanary", "DiscordDevelopment", "Vesktop", "Legcord", "ArmCord", "WebCord" };
 
-    /// <summary>How close a level must be to the one Say Again set to count as still Say Again's.</summary>
+    /// <summary>How close a level must be to the one the extension set to count as still the extension's.</summary>
     private const float Same = 0.002f;
 
     private sealed class Lowered
     {
         public float Original; // the level to come back to
-        public float SetTo;    // the level Say Again left it at
+        public float SetTo;    // the level the extension left it at
     }
 
     private readonly string[] names;
@@ -111,8 +111,8 @@ internal sealed class WindowsAppVolume : IAppVolume
                 if (!lowered.TryGetValue(s.Key, out var l))
                     lowered[s.Key] = new Lowered { Original = now, SetTo = now };
                 else if (Math.Abs(now - l.SetTo) > Same)
-                    l.Original = now; // moved since Say Again lowered it: that's the level to come back to now
-                // else: still (or again, for a reopened stream) at Say Again's level: the original stands
+                    l.Original = now; // moved since the extension lowered it: that's the level to come back to now
+                // else: still (or again, for a reopened stream) at the extension's level: the original stands
             }
             int n = 0;
             foreach (var s in sessions)
@@ -303,7 +303,7 @@ internal sealed class WindowsAppVolume : IAppVolume
 
     private static void Check(int hr) { if (hr != 0) Marshal.ThrowExceptionForHR(hr); }
 
-    /// <summary>Every wrapper here is Say Again's own (see <see cref="CoreAudio.Own{T}"/>), so releasing it never touches vatSys's.</summary>
+    /// <summary>Every wrapper here is the extension's own (see <see cref="CoreAudio.Own{T}"/>), so releasing it never touches vatSys's.</summary>
     private static void Release(object? com)
     {
         if (com != null && Marshal.IsComObject(com))
@@ -326,8 +326,8 @@ internal static class CoreAudio
     /// <summary>
     /// Windows hands every caller in a process the same device enumerator (and often the same devices), and
     /// vatSys's NAudio already holds them. .NET normally reuses the wrapper it made for vatSys, typed as NAudio's
-    /// own class, so Say Again's cast failed on every check, and releasing that shared wrapper would break
-    /// vatSys's. So every Windows audio object here gets a wrapper of Say Again's own instead.
+    /// own class, so the extension's cast failed on every check, and releasing that shared wrapper would break
+    /// vatSys's. So every Windows audio object here gets a wrapper of the extension's own instead.
     /// </summary>
     public static IMMDeviceEnumerator CreateEnumerator()
     {
@@ -337,7 +337,7 @@ internal static class CoreAudio
         return Own<IMMDeviceEnumerator>(p) ?? throw new COMException("No audio device enumerator");
     }
 
-    /// <summary>Wraps a Windows object Say Again was just given in a wrapper of its own (never one vatSys holds), and drops the raw reference.</summary>
+    /// <summary>Wraps a Windows object the extension was just given in a wrapper of its own (never one vatSys holds), and drops the raw reference.</summary>
     public static T? Own<T>(IntPtr p) where T : class
     {
         if (p == IntPtr.Zero) return null;

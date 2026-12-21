@@ -3,13 +3,18 @@ using System.Windows.Forms;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using VSCSExtension.Core;
+using VSCSExtension.Core.Afk;
+using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Playback;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Remote;
 using VSCSExtension.Core.Session;
 using VSCSExtension.Hosting;
 using VSCSExtension.VatSys;
+using VSCSExtension.VatSys.Hooks;
 using VSCSExtension.Windows;
 using vatsys;
 using vatsys.Plugin;
@@ -18,8 +23,6 @@ using VatSysExtensions.Core.BackgroundWork;
 using VatSysExtensions.Hosting;
 using VatSysExtensions.MediatR;
 using VatSysExtensions.Messaging;
-using VSCSExtension.Core.SayAgain;
-using VSCSExtension.SayAgain;
 
 namespace VSCSExtension;
 
@@ -82,9 +85,6 @@ public class Extension : IExtension
             .AddSingleton<VatSysSessionProvider>()
             .AddSingleton<ISessionProvider>(sp => sp.GetRequiredService<VatSysSessionProvider>())
             .AddSingleton<ILineColourProvider, VatSysLineColourProvider>()
-            // Say Again: replay of recent calls (the SAY AGAIN and PLAY BACK keys), AFK, and its alerts
-            .AddSingleton<VatSysSayAgain>()
-            .AddSingleton<ISayAgain>(sp => sp.GetRequiredService<VatSysSayAgain>().Service)
             .AddSingleton<VscsWindowController>()
             .AddSingleton<IDesktopWindow>(sp => sp.GetRequiredService<VscsWindowController>())
             // RemoteAccess and WebServer need each other, so RemoteAccess gets the web server when it is first used
@@ -94,6 +94,42 @@ public class Extension : IExtension
             .AddSingleton<IAudioSettings, VatSysAudioSettings>()
             .AddSingleton<RemoteHub>()
             .AddSingleton<WebServer>();
+
+        // Recording and replay (the SAY AGAIN and PLAY BACK keys), AFK, the alerts, and the media effects. Each saves
+        // its own section of the settings. VatSysHooks hooks them into vatSys's audio.
+        services
+            .AddSingleton<AfkService>()
+            .AddSingleton(sp =>
+            {
+                var settings = sp.GetRequiredService<ExtensionSettings>();
+                return new PlaybackService(
+                    settings.Playback,
+                    changed => settings.Save(s => s.Playback = changed),
+                    sp.GetRequiredService<IRadioProvider>(),
+                    sp.GetRequiredService<CoordinationService>(),
+                    sp.GetRequiredService<AfkService>());
+            })
+            .AddSingleton(sp =>
+            {
+                var settings = sp.GetRequiredService<ExtensionSettings>();
+                return new AlertService(
+                    settings.Alerts,
+                    changed => settings.Save(s => s.Alerts = changed),
+                    new VatSysAlertOutput(),
+                    sp.GetRequiredService<IRadioProvider>());
+            })
+            .AddSingleton(sp =>
+            {
+                var settings = sp.GetRequiredService<ExtensionSettings>();
+                return new AudioEffects(
+                    settings.Effects,
+                    changed => settings.Save(s => s.Effects = changed),
+                    sp.GetRequiredService<IRadioProvider>(),
+                    sp.GetRequiredService<CoordinationService>(),
+                    sp.GetRequiredService<PlaybackService>(),
+                    sp.GetRequiredService<AlertService>());
+            })
+            .AddSingleton<VatSysHooks>();
     }
 
     public Task StartAsync(IServiceProvider serviceProvider, CancellationToken cancellationToken)
@@ -102,6 +138,15 @@ public class Extension : IExtension
         VatSysThread.Initialize();
         _errorWindow = serviceProvider.GetRequiredService<IErrorWindow>();
         var logger = serviceProvider.GetRequiredService<ILogger<Extension>>();
+
+        // For the parts that run inside vatSys's audio, which have no logger of their own
+        ExtensionLog.Logger = logger;
+        ExtensionLog.ShowError = message => _ = VatSysThread.Run(() => _errorWindow.Show(message));
+        _stopActions.Push(() =>
+        {
+            ExtensionLog.ShowError = null;
+            ExtensionLog.Logger = null;
+        });
         var settings = serviceProvider.GetRequiredService<ExtensionSettings>();
         _settings = settings;
         _windowController = serviceProvider.GetRequiredService<VscsWindowController>();
@@ -130,10 +175,14 @@ public class Extension : IExtension
         session.Start();
         _stopActions.Push(session.Stop);
 
-        // Before the web server, so that the first UI to connect gets Say Again's state
-        var sayAgain = serviceProvider.GetRequiredService<VatSysSayAgain>();
-        sayAgain.Start();
-        _stopActions.Push(sayAgain.Stop);
+        // Before the web server, so that the first UI to connect gets their state. The services themselves are disposed
+        // with the others, after StopAsync, which wipes every call kept.
+        serviceProvider.GetRequiredService<AfkService>().Start();
+        serviceProvider.GetRequiredService<PlaybackService>().Start();
+        serviceProvider.GetRequiredService<AlertService>().Start();
+        var hooks = serviceProvider.GetRequiredService<VatSysHooks>();
+        hooks.Start();
+        _stopActions.Push(hooks.Stop);
 
         _webServer = serviceProvider.GetRequiredService<WebServer>();
         var warning = _webServer.Start();

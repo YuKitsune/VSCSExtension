@@ -28,7 +28,7 @@ internal sealed class InputPoller : IDisposable
     {
         this.owner = owner;
         this.onPressed = onPressed;
-        thread = new Thread(Loop) { IsBackground = true, Name = "Say Again input" };
+        thread = new Thread(Loop) { IsBackground = true, Name = "VSCS replay keys" };
     }
 
     public void Start() => thread.Start();

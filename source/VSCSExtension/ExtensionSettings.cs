@@ -1,8 +1,11 @@
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using vatsys;
-using VSCSExtension.Core.SayAgain;
+using VSCSExtension.Core.Alerts;
+using VSCSExtension.Core.Audio;
+using VSCSExtension.Core.Playback;
 
 namespace VSCSExtension;
 
@@ -42,16 +45,30 @@ public sealed class ExtensionSettings
     /// <summary>Smaller than the vacs client, so that the VSCS fits beside the radar on smaller screens.</summary>
     public const double DefaultZoom = 0.75;
 
-    /// <summary>
-    /// Say Again's settings, changed on the VSCS's Settings page and in vatSys's Keyboard window. Null until Say Again
-    /// first starts, which brings across the settings of the standalone Say Again plugin, if there are any.
-    /// </summary>
-    public SayAgainSettings? SayAgain { get; set; }
+    /// <summary>Recording and replay (the Play Back settings, and the replay keybinds in vatSys's Keyboard window).</summary>
+    public PlaybackSettings Playback { get; set; } = new();
 
-    // Say Again saves from the web server's threads
+    /// <summary>The handoff and Blocked alerts.</summary>
+    public AlertSettings Alerts { get; set; } = new();
+
+    /// <summary>Pause Media and Duck Discord.</summary>
+    public EffectsSettings Effects { get; set; } = new();
+
+    /// <summary>
+    /// The settings from before recording, the alerts and the effects had their own sections. Read once, into them, and
+    /// then left out of the file.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LegacySayAgainSettings? SayAgain { get; set; }
+
+    // The features save from the web server's threads
     static readonly object SaveLock = new();
 
-    static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
 
     public static string FilePath => Path.Combine(Helpers.GetFilesFolder(), "VSCSExtension.json");
 
@@ -59,25 +76,59 @@ public sealed class ExtensionSettings
     /// Reads the settings. Writes the defaults to the file if there is none. Makes the access key if access from other
     /// devices is on without one (the key was deleted from the file, say).
     /// </summary>
+    /// <remarks>
+    /// A file from before the Playback section was added has its old SayAgain section moved into the new sections. With
+    /// neither, as on the first start, the standalone Say Again plugin's settings are brought across, if it was used on
+    /// this computer.
+    /// </remarks>
     public static ExtensionSettings Load()
     {
-        var settings = File.Exists(FilePath)
-            ? JsonSerializer.Deserialize<ExtensionSettings>(File.ReadAllText(FilePath), JsonOptions)
-              ?? new ExtensionSettings()
-            : null;
+        var json = File.Exists(FilePath) ? File.ReadAllText(FilePath) : null;
+        var settings = json is null ? null : JsonSerializer.Deserialize<ExtensionSettings>(json, JsonOptions);
+        var save = settings is null;
+        settings ??= new ExtensionSettings();
 
-        if (settings is null)
+        if (json is null || !HasProperty(json, nameof(Playback)))
         {
-            settings = new ExtensionSettings();
-            settings.Save();
+            if ((settings.SayAgain ?? LegacySayAgainSettings.ImportFromStandalonePlugin()) is { } legacy)
+            {
+                legacy.MoveTo(settings);
+            }
+
+            settings.SayAgain = null;
+            save = true;
         }
-        else if (settings.AllowRemoteAccess && string.IsNullOrWhiteSpace(settings.AccessKey))
+
+        // A section set to null by hand goes back to its defaults
+        settings.Playback ??= new PlaybackSettings();
+        settings.Alerts ??= new AlertSettings();
+        settings.Effects ??= new EffectsSettings();
+
+        if (settings.AllowRemoteAccess && string.IsNullOrWhiteSpace(settings.AccessKey))
         {
             settings.AccessKey = NewAccessKey();
+            save = true;
+        }
+
+        if (save)
+        {
             settings.Save();
         }
 
         return settings;
+    }
+
+    static bool HasProperty(string json, string name)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty(name, out _);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     // 128 random bits, URL-safe
@@ -97,6 +148,16 @@ public sealed class ExtensionSettings
     {
         lock (SaveLock)
         {
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
+        }
+    }
+
+    /// <summary>Changes the settings and writes them, as one, so that changes from other threads are not lost.</summary>
+    public void Save(Action<ExtensionSettings> change)
+    {
+        lock (SaveLock)
+        {
+            change(this);
             File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
         }
     }

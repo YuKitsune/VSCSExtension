@@ -1,10 +1,12 @@
 using vatsys;
+using VSCSExtension.Core;
 using VSCSExtension.Core.Session;
+using VSCSExtension.VatSys.Hooks;
 
 namespace VSCSExtension.VatSys;
 
 /// <summary>
-/// The controller's connection to VATSIM, from vatSys.
+/// The controller's connection to VATSIM, the pilot selected on the radar, and Request Break, from vatSys.
 /// </summary>
 sealed class VatSysSessionProvider : ISessionProvider, IDisposable
 {
@@ -12,19 +14,37 @@ sealed class VatSysSessionProvider : ISessionProvider, IDisposable
     SessionInfo _session = new(false, null);
     bool _started;
 
+    // vatSys's Request Break has no public API: it is reached by reflection, if this vatSys has what is needed
+    volatile bool _requestBreak;
+
     public event EventHandler? SessionChanged;
 
-    /// <summary>Starts following the connection. Call on vatSys's UI thread.</summary>
+    /// <summary>Starts following the connection and the selected track. Call on vatSys's UI thread.</summary>
     public void Start()
     {
         if (_started)
             return;
-        
+
         _started = true;
-        Network.Connected += OnConnectionChanged;
-        Network.Disconnected += OnConnectionChanged;
-        Network.ValidATCChanged += OnConnectionChanged;
-        
+        Network.Connected += OnChanged;
+        Network.Disconnected += OnChanged;
+        Network.ValidATCChanged += OnChanged;
+        // The selected track can only be read on vatSys's UI thread, so it is kept here as it changes
+        MMI.SelectedTrackChanged += OnChanged;
+        MMI.SelectedGroundTrackChanged += OnChanged;
+
+        var missing = VatSysBridge.ValidateRequestBreak();
+        if (missing is null)
+        {
+            _requestBreak = true;
+        }
+        else
+        {
+            // AFK still keeps your calls; it just cannot request a break
+            ExtensionLog.UserError(
+                $"AFK cannot turn on Request Break with vatSys {VatSysBridge.VatSysVersion} ({missing}). It still keeps your calls.");
+        }
+
         Refresh();
     }
 
@@ -36,15 +56,38 @@ sealed class VatSysSessionProvider : ISessionProvider, IDisposable
         }
     }
 
-    void OnConnectionChanged(object? sender, EventArgs e)
+    public bool? RequestBreak => _requestBreak && VatSysBridge.CanRequestBreak() ? VatSysBridge.RequestBreakOn() : null;
+
+    // vatSys has no setter: the Tools menu's Request Break item toggles it
+    public Task SetRequestBreak(bool on, CancellationToken cancellationToken) => VatSysThread.Run(() =>
     {
-        Refresh();
+        if (RequestBreak is { } current && current != on)
+        {
+            VatSysBridge.ToggleRequestBreak();
+        }
+    });
+
+    // vatSys's events: vatSys must never see an exception
+    void OnChanged(object? sender, EventArgs e)
+    {
+        try
+        {
+            Refresh();
+        }
+        catch (Exception ex)
+        {
+            ExtensionLog.Warn("session refresh failed: " + ex.GetType().Name);
+        }
     }
 
     void Refresh()
     {
         var connected = Network.IsConnected;
-        var session = new SessionInfo(connected, connected ? Network.Callsign : null, connected && Network.ValidATC);
+        var session = new SessionInfo(
+            connected,
+            connected ? Network.Callsign : null,
+            connected && Network.ValidATC,
+            SelectedPilot());
         lock (_gate)
         {
             if (session == _session) return;
@@ -54,17 +97,28 @@ sealed class VatSysSessionProvider : ISessionProvider, IDisposable
         SessionChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    static SelectedPilot? SelectedPilot()
+    {
+        var pilot = (MMI.SelectedTrack ?? MMI.SelectedGroundTrack)?.GetPilot();
+        return pilot is null || string.IsNullOrEmpty(pilot.Callsign)
+            ? null
+            : new SelectedPilot(pilot.Callsign, string.IsNullOrWhiteSpace(pilot.RealName) ? null : pilot.RealName);
+    }
+
     /// <summary>Stops following the connection. Call on vatSys's UI thread.</summary>
     public void Stop()
     {
         if (!_started)
             return;
-        
-        _started = false;
 
-        Network.Connected -= OnConnectionChanged;
-        Network.Disconnected -= OnConnectionChanged;
-        Network.ValidATCChanged -= OnConnectionChanged;
+        _started = false;
+        _requestBreak = false;
+
+        Network.Connected -= OnChanged;
+        Network.Disconnected -= OnChanged;
+        Network.ValidATCChanged -= OnChanged;
+        MMI.SelectedTrackChanged -= OnChanged;
+        MMI.SelectedGroundTrackChanged -= OnChanged;
     }
 
     // StopAsync normally stops the provider first, on the UI thread

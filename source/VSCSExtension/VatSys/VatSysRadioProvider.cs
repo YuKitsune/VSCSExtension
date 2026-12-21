@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using vatsys;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Radio;
+using VSCSExtension.VatSys.Hooks;
 
 namespace VSCSExtension.VatSys;
 
@@ -46,6 +47,18 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
             }
         }
     }
+
+    /// <summary>
+    /// The taps on Audio for VATSIM's receivers, which hear each call as it comes in. Set while the hooks are in; until
+    /// then, and if vatSys cannot be hooked, nothing is receiving and nothing is called over.
+    /// </summary>
+    internal AudioHook? Receivers { get; set; }
+
+    public bool Receiving => Receivers?.IsReceiving ?? false;
+
+    public IReadOnlyList<uint> CalledOverFrequencies() => Receivers?.CalledOverFrequencies() ?? [];
+
+    public string FrequencyName(uint frequencyHz) => VatSysBridge.FrequencyName(frequencyHz);
 
     /// <summary>Starts following vatSys's frequencies. Call on vatSys's UI thread.</summary>
     public void Start()
