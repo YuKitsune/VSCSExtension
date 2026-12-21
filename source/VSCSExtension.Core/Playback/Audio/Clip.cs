@@ -9,6 +9,7 @@ namespace VSCSExtension.Core.Playback.Audio;
 /// </summary>
 public sealed class Clip
 {
+    private readonly object sync = new object(); // the frames are wiped, or copied to decode, one at a time
     private List<byte[]>? frames;
 
     public Clip(long id, DateTime startUtc, DateTime endUtc, uint frequencyHz, string? line,
@@ -50,7 +51,10 @@ public sealed class Clip
 
     public int SampleCount { get; }
     public TimeSpan Duration => TimeSpan.FromSeconds(SampleCount / (double)AudioFormat.SampleRate);
-    public bool IsWiped => frames == null;
+    public bool IsWiped
+    {
+        get { lock (sync) return frames == null; }
+    }
 
     /// <summary>Your own voice: a PTT transmission, or your side of a line.</summary>
     public bool IsOwn { get; }
@@ -76,9 +80,16 @@ public sealed class Clip
     /// <summary>Decodes to float PCM for playback. Returns null once wiped.</summary>
     public float[]? Decode()
     {
-        var f = frames;
-        if (f == null) return null;
-        var pcm = OpusCodec.Decode(f, SampleCount);
+        // A copy, as it may be wiped while it is decoded
+        List<byte[]> copy;
+        lock (sync)
+        {
+            if (frames == null) return null;
+            copy = frames.Select(frame => (byte[])frame.Clone()).ToList();
+        }
+
+        var pcm = OpusCodec.Decode(copy, SampleCount);
+        foreach (var frame in copy) Array.Clear(frame, 0, frame.Length);
         for (int i = 0; i < pcm.Length; i++) pcm[i] *= AudioFormat.StorageHeadroom;
         return pcm;
     }
@@ -86,10 +97,13 @@ public sealed class Clip
     /// <summary>Overwrites the audio with zeros and drops it.</summary>
     public void Wipe()
     {
-        var f = System.Threading.Interlocked.Exchange(ref frames, null);
-        if (f == null) return;
-        foreach (var frame in f) Array.Clear(frame, 0, frame.Length);
-        f.Clear();
+        lock (sync)
+        {
+            if (frames == null) return;
+            foreach (var frame in frames) Array.Clear(frame, 0, frame.Length);
+            frames.Clear();
+            frames = null;
+        }
     }
 }
 
