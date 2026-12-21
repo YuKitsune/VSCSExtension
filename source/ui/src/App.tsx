@@ -1,4 +1,3 @@
-import {clsx} from "clsx";
 import {useEffect} from "react";
 import telephone from "./assets/telephone.svg";
 import Button from "./components/Button.tsx";
