@@ -56,11 +56,9 @@ public sealed class PlaybackService : IDisposable
 
         Store = new ClipStore();
         Player = new ReplayPlayer();
-        Controller = new ReplayController(Store, Player);
         CoordStore = new ClipStore(ClipStore.CoordMaxRetention);
         CoordPlayer = new ReplayPlayer();
-        CoordController = new ReplayController(CoordStore, CoordPlayer);
-        Playlist = new Playlist(Store, Controller, CoordStore, CoordController, logger);
+        Playlist = new Playlist(Store, Player, CoordStore, CoordPlayer, logger);
         Finalizer = new ClipFinalizer(Store, radio.FrequencyName, logger);
 
         // Only one replay at a time, so it is always clear what you are hearing
@@ -86,13 +84,11 @@ public sealed class PlaybackService : IDisposable
     // Frequency calls
     public ClipStore Store { get; }
     public ReplayPlayer Player { get; }
-    public ReplayController Controller { get; }
     public ClipFinalizer Finalizer { get; }
 
     // Line calls: their own store (kept up to 10 minutes), player and keybind
     public ClipStore CoordStore { get; }
     public ReplayPlayer CoordPlayer { get; }
-    public ReplayController CoordController { get; }
     public ClipFinalizer? CoordFinalizer { get; private set; }
     public CoordConversation? CoordConversation { get; private set; }
 
@@ -214,30 +210,48 @@ public sealed class PlaybackService : IDisposable
         SettingsChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>The SAY AGAIN key (and the Replay Last keybind): replays the newest call, or pauses or carries on.</summary>
-    public void PressSayAgain()
-    {
-        if (DisabledReason is not null) return;
-        Controller.Press();
-        StateChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    /// <summary>The Replay Coord keybind: as the SAY AGAIN key, for line calls.</summary>
-    public void PressReplayCoord()
-    {
-        if (DisabledReason is not null) return;
-        CoordController.Press();
-        StateChanged?.Invoke(this, EventArgs.Empty);
-    }
-
     /// <summary>
-    /// PLAY BACK's Play/Pause: pauses or carries on, or plays <paramref name="callId"/> (else the last call played, else
-    /// the newest). A different call picked while one plays plays that one instead.
+    /// Plays a call from the start, instead of any call playing. Played <paramref name="continuously"/>, it carries on
+    /// into the next newer call when it ends.
     /// </summary>
-    public void PlayPause(long? callId) => Playlist.PlayPause(Find(callId));
+    /// <exception cref="InvalidOperationException">The call is no longer kept.</exception>
+    public void Play(long callId, bool continuously)
+    {
+        var clip = Playlist.Items().FirstOrDefault(c => c.Id == callId)
+                   ?? throw new InvalidOperationException("That call is no longer kept");
+        Playlist.Play(clip, continuously);
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
 
-    /// <summary>As <see cref="PlayPause"/>, but each call carries on into the next newer one.</summary>
-    public void PlayContinuous(long? callId) => Playlist.PlayContinuous(Find(callId));
+    /// <summary>Plays the newest frequency call from someone else, if there is one.</summary>
+    public void PlayLatest()
+    {
+        if (DisabledReason is not null) return;
+        Playlist.PlayLatest(coord: false);
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Plays the newest line call from someone else, if there is one.</summary>
+    public void PlayLatestCoord()
+    {
+        if (DisabledReason is not null) return;
+        Playlist.PlayLatest(coord: true);
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Holds the call playing where it is. Does nothing if nothing is playing.</summary>
+    public void Pause()
+    {
+        Playlist.Pause();
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Carries on with the paused call. Does nothing if nothing is paused.</summary>
+    public void Resume()
+    {
+        Playlist.Resume();
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>Stops any replay, frequency or line, and continuous play.</summary>
     public void Stop()
@@ -253,13 +267,6 @@ public sealed class PlaybackService : IDisposable
         Store.Clear();
         CoordStore.Clear();
         StateChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    Clip? Find(long? callId)
-    {
-        if (callId is not { } id) return null;
-        return Playlist.Items().FirstOrDefault(c => c.Id == id)
-               ?? throw new InvalidOperationException("That call is no longer kept");
     }
 
     // ------------------------------------------------------------------ what happens in vatSys

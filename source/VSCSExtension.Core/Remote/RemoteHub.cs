@@ -138,14 +138,20 @@ public sealed class RemoteHub : IDisposable
         /// </summary>
         public const string AudioSetEffects = "audio_set_effects";
 
-        /// <summary>The SAY AGAIN key: replays the newest call, or pauses or carries on. No args.</summary>
-        public const string PlaybackSayAgain = "playback_say_again";
+        /// <summary>
+        /// Plays a call from the start, instead of any call playing. Args: <c>{id, continuous}</c>; played continuously,
+        /// it carries on into the next newer call. Fails if the call is no longer kept.
+        /// </summary>
+        public const string PlaybackPlay = "playback_play";
 
-        /// <summary>PLAY BACK's Play/Pause. Args: <c>{id?}</c>, the call picked in the list.</summary>
-        public const string PlaybackPlayPause = "playback_play_pause";
+        /// <summary>Plays the newest frequency call from someone else, if there is one. No args.</summary>
+        public const string PlaybackPlayLatest = "playback_play_latest";
 
-        /// <summary>As <see cref="PlaybackPlayPause"/>, carrying on into the newer calls. Args: <c>{id?}</c>.</summary>
-        public const string PlaybackPlayContinuous = "playback_play_continuous";
+        /// <summary>Holds the call playing where it is. No args.</summary>
+        public const string PlaybackPause = "playback_pause";
+
+        /// <summary>Carries on with the paused call. No args.</summary>
+        public const string PlaybackResume = "playback_resume";
 
         /// <summary>Stops the replay. No args.</summary>
         public const string PlaybackStop = "playback_stop";
@@ -510,16 +516,20 @@ public sealed class RemoteHub : IDisposable
             case Commands.AudioSetEffects:
                 return _effects.UpdateSettings(GetSettings<EffectsSettings>(args));
 
-            case Commands.PlaybackSayAgain:
-                _playback.PressSayAgain();
+            case Commands.PlaybackPlay:
+                _playback.Play(GetLong(args, "id"), GetBool(args, "continuous"));
                 return null;
 
-            case Commands.PlaybackPlayPause:
-                _playback.PlayPause(GetOptionalLong(args, "id"));
+            case Commands.PlaybackPlayLatest:
+                _playback.PlayLatest();
                 return null;
 
-            case Commands.PlaybackPlayContinuous:
-                _playback.PlayContinuous(GetOptionalLong(args, "id"));
+            case Commands.PlaybackPause:
+                _playback.Pause();
+                return null;
+
+            case Commands.PlaybackResume:
+                _playback.Resume();
                 return null;
 
             case Commands.PlaybackStop:
@@ -588,12 +598,12 @@ public sealed class RemoteHub : IDisposable
             ? value.GetString()!
             : throw new ArgumentException($"The argument {name} is missing");
 
-    static long? GetOptionalLong(JsonElement args, string name) =>
+    static long GetLong(JsonElement args, string name) =>
         args.ValueKind == JsonValueKind.Object
         && args.TryGetProperty(name, out var value)
         && value.ValueKind == JsonValueKind.Number
             ? value.GetInt64()
-            : null;
+            : throw new ArgumentException($"The argument {name} is missing");
 
     static double GetNumber(JsonElement args, string name) =>
         args.ValueKind == JsonValueKind.Object

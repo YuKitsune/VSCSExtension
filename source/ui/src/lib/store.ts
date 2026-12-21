@@ -151,13 +151,12 @@ export const setTransmit = (station: RadioStation, value: boolean) =>
     run(() => transport.invoke("radio_set_tx", {id: station.id, value}));
 export const removeStation = (station: RadioStation) => run(() => transport.invoke("radio_remove", {id: station.id}));
 
-// Recording and replay. The SAY AGAIN key plays the newest call from someone else on a frequency; pressed again, it
-// pauses, then resumes. The PLAY BACK keys act on the chosen call (id), or without one on what is playing, or the
-// newest call.
-export const pressSayAgain = () => run(() => transport.invoke("playback_say_again"));
-export const playPause = (id?: number) => run(() => transport.invoke("playback_play_pause", {id: id ?? null}));
-export const playContinuous = (id?: number) =>
-    run(() => transport.invoke("playback_play_continuous", {id: id ?? null}));
+// Recording and replay. Each command does one thing: the keys choose which, from what is playing (playback.playing).
+export const playCall = (id: number, continuous: boolean) =>
+    run(() => transport.invoke("playback_play", {id, continuous}));
+export const playLatest = () => run(() => transport.invoke("playback_play_latest"));
+export const pausePlayback = () => run(() => transport.invoke("playback_pause"));
+export const resumePlayback = () => run(() => transport.invoke("playback_resume"));
 export const stopPlayback = () => run(() => transport.invoke("playback_stop"));
 export const deleteAllCalls = () => run(() => transport.invoke("playback_delete_all"));
 

@@ -1,7 +1,7 @@
 import {clsx} from "clsx";
 import mission from "../assets/mission.svg";
 import wrenchAndDriver from "../assets/wrench-and-driver.svg";
-import {closeMenu, openMenu, pressSayAgain, setAfk, useVscsStore} from "../lib/store.ts";
+import {closeMenu, openMenu, pausePlayback, playLatest, resumePlayback, setAfk, useVscsStore} from "../lib/store.ts";
 import Button from "./Button.tsx";
 
 // The top row of keys from the vacs client (components/FunctionKeys.tsx). The settings, AFK, PLAY BACK and SAY AGAIN
@@ -129,7 +129,9 @@ function SayAgainKey() {
             className={clsx("overflow-hidden", !usable && "text-slate-400")}
             disabled={!usable}
             title={title}
-            onClick={() => void pressSayAgain()}
+            onClick={() =>
+                void (playback === null ? playLatest() : playback.paused ? resumePlayback() : pausePlayback())
+            }
         >
             {label}
         </Button>

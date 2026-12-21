@@ -514,10 +514,27 @@ public class RemoteHubTests
     {
         using var hub = CreateHub();
 
-        var reply = await Send(hub, """{"type":"invoke","id":"1","cmd":"playback_play_pause","args":{"id":42}}""");
+        var reply = await Send(hub, """{"type":"invoke","id":"1","cmd":"playback_play","args":{"id":42,"continuous":false}}""");
 
         reply.GetProperty("ok").GetBoolean().ShouldBeFalse();
         reply.GetProperty("error").GetString().ShouldBe("That call is no longer kept");
+    }
+
+    [Theory]
+    [InlineData("playback_play_latest")]
+    [InlineData("playback_pause")]
+    [InlineData("playback_resume")]
+    [InlineData("playback_stop")]
+    public async Task PlaybackCommands_DoNothing_WithNothingToPlay(string command)
+    {
+        using var hub = CreateHub();
+
+        var reply = await Send(hub, $$"""{"type":"invoke","id":"1","cmd":"{{command}}"}""");
+        var state = await Send(hub, """{"type":"invoke","id":"2","cmd":"state_get"}""");
+
+        reply.GetProperty("ok").GetBoolean().ShouldBeTrue();
+        state.GetProperty("data").GetProperty("playback").GetProperty("state").GetProperty("playing").ValueKind
+            .ShouldBe(JsonValueKind.Null);
     }
 
     [Theory]

@@ -120,9 +120,15 @@ camelCase strings.
 | `audio_meter_stop` | none. Stops this UI's meter |
 | `calls_clear` | none. Forgets the call history. The history (`CallHistory`, Core) is worked out from the lines' states as they change: ringing in is an incoming call, ringing out an outgoing one, and either is answered once it connects. A line that connects at once is outgoing if a UI called it in the last 10 seconds. It keeps the last 100 calls while the extension runs |
 | `audio_set_effects` | `{settings}`. Applies and saves the media effects (pause media, duck Discord), and returns them as applied (in range) |
-| `playback_say_again` | none. The SAY AGAIN key: plays the newest frequency call from someone else; pressed again, pauses, then resumes |
-| `playback_play_pause`, `playback_play_continuous` | `{id?}`. Plays the call (or the one playing, or the newest), or pauses or resumes the one playing. Continuous plays on into the newer calls. Fails if the call is no longer kept |
-| `playback_stop` | none. PLAY BACK's Stop, and the END key while anything plays |
+| `playback_play` | `{id, continuous}`. Plays the call from the start, instead of any call playing. Played continuously, it carries on into the newer calls. Fails if the call is no longer kept |
+| `playback_play_latest` | none. Plays the newest frequency call from someone else, if there is one |
+| `playback_pause`, `playback_resume` | none. Holds the call playing where it is, or carries on with it |
+| `playback_stop` | none. Stops the replay, and continuous play |
+
+The playback commands each do one thing, and the UI chooses which from `playback:state`'s `playing`. The SAY AGAIN key
+pauses or resumes the call playing, or else plays the latest. PLAY BACK's play keys pause or resume the chosen call if it
+is the one playing, or else play it. The END key stops a replay. The Replay Last and Replay Coord keybinds, read by the
+extension itself, act as the SAY AGAIN key does.
 | `playback_delete_all` | none. PLAY BACK's DELETE ALL: stops any replay and deletes every call kept |
 | `playback_set_settings` | `{settings}`. Applies and saves the replay and recording settings, and returns them as applied (in range). The keybinds in it are ignored: they are set in vatSys's Keyboard window |
 | `afk_set` | `{value}`. The AFK key: turns AFK, and vatSys's Request Break, on or off. Marks the PLAY BACK list |

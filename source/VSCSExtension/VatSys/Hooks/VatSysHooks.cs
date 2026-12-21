@@ -250,16 +250,25 @@ sealed class VatSysHooks(
         }
     }
 
+    // The Replay keybinds act as the SAY AGAIN key does: pause or resume the replay, else play the latest call
+    void PlayPauseLatest(Action playLatest)
+    {
+        var playing = playback.GetState().Playing;
+        if (playing is null) playLatest();
+        else if (playing.Paused) playback.Resume();
+        else playback.Pause();
+    }
+
     // Replay Last and Replay Coord, set in vatSys's Keyboard window
     void StartKeybinds()
     {
         var inputLogger = loggerFactory.CreateLogger<InputPoller>();
-        var replay = new InputPoller(() => VatSysBridge.MainForm, playback.PressSayAgain, inputLogger);
+        var replay = new InputPoller(() => VatSysBridge.MainForm, () => PlayPauseLatest(playback.PlayLatest), inputLogger);
         replay.SetBinding(playback.Settings.ReplayBinding);
         replay.Start();
         _stopActions.Push(replay.Dispose);
 
-        var coord = new InputPoller(() => VatSysBridge.MainForm, playback.PressReplayCoord, inputLogger);
+        var coord = new InputPoller(() => VatSysBridge.MainForm, () => PlayPauseLatest(playback.PlayLatestCoord), inputLogger);
         coord.SetBinding(playback.Settings.CoordReplayBinding);
         coord.Start();
         _stopActions.Push(coord.Dispose);

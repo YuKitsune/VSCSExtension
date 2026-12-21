@@ -1,52 +1,35 @@
 using Microsoft.Extensions.Logging;
 using VSCSExtension.Core.Playback.Audio;
 
-
 namespace VSCSExtension.Core.Playback;
 
 /// <summary>
-/// What the PLAY BACK page's keys do: frequency and coord calls in one list, newest first (the list's order).
-/// Play/Pause plays the call picked, or pauses or carries on. A call that finishes just stops, unless it was started with continuous play, which carries on into the next newer call.
-/// The replay keys are separate (see <see cref="ReplayController"/>).
+/// Replays the recorded calls, frequency and line, one at a time. A call played continuously carries on into the next
+/// newer call when it ends.
 /// </summary>
-/// <remarks>Thread-safe: the web UI's commands arrive on the web server's threads.</remarks>
+/// <remarks>Thread-safe: the UIs' commands arrive on the web server's threads.</remarks>
 public sealed class Playlist
 {
     readonly ClipStore store, coordStore;
+    readonly ReplayPlayer player, coordPlayer;
     readonly ILogger logger;
-    readonly ReplayController controller, coordController;
     readonly object sync = new();
-    Clip? current;
     bool continuous;
 
-    public Playlist(ClipStore store, ReplayController controller, ClipStore coordStore, ReplayController coordController, ILogger logger)
+    public Playlist(ClipStore store, ReplayPlayer player, ClipStore coordStore, ReplayPlayer coordPlayer, ILogger logger)
     {
         this.store = store;
-        this.logger = logger;
-        this.controller = controller;
+        this.player = player;
         this.coordStore = coordStore;
-        this.coordController = coordController;
-        controller.Player.Finished += OnFinished;
-        coordController.Player.Finished += OnFinished;
+        this.coordPlayer = coordPlayer;
+        this.logger = logger;
+        player.Finished += OnFinished;
+        coordPlayer.Finished += OnFinished;
     }
 
-    /// <summary>Frequency and coord calls together, newest first.</summary>
+    /// <summary>Frequency and line calls together, newest first.</summary>
     public List<Clip> Items() =>
         store.Snapshot().Concat(coordStore.Snapshot()).OrderByDescending(c => c.EndUtc).ToList();
-
-    /// <summary>The call playing or paused, else the last one played from the page (if still kept).</summary>
-    public Clip? Current
-    {
-        get
-        {
-            var active = ActivePlayer()?.PlayingClip;
-            if (active is not null) return active;
-            lock (sync)
-            {
-                return current is { IsWiped: false } c && Items().Contains(c) ? c : null;
-            }
-        }
-    }
 
     /// <summary>The call playing (or paused) carries on into the next newer call when it ends.</summary>
     public bool Continuous
@@ -58,61 +41,46 @@ public sealed class Playlist
     }
 
     ReplayPlayer? ActivePlayer() =>
-        controller.Player.IsPlaying ? controller.Player
-        : coordController.Player.IsPlaying ? coordController.Player
+        player.IsPlaying ? player
+        : coordPlayer.IsPlaying ? coordPlayer
         : null;
 
-    /// <summary>Pauses, carries on, or (when nothing is loaded) plays the selected call, else the newest.</summary>
-    public void PlayPause(Clip? selected) => PlayPause(selected, false);
-
-    /// <summary>As <see cref="PlayPause(Clip?)"/>, but the call carries on into the newer calls after it.</summary>
-    public void PlayContinuous(Clip? selected) => PlayPause(selected, true);
-
-    void PlayPause(Clip? selected, bool continuously)
+    /// <summary>Plays <paramref name="clip"/> from the start, instead of any call playing.</summary>
+    public void Play(Clip clip, bool continuously)
     {
-        lock (sync)
-        {
-            var active = ActivePlayer();
-            if (active is not null)
-            {
-                // A different row picked while playing: play that instead
-                if (selected is not null && selected != active.PlayingClip)
-                {
-                    Play(selected, continuously);
-                    return;
-                }
-
-                // The same call: continuous play turns on (or off) without starting it again
-                continuous = continuously;
-                if (active.IsPaused) active.Resume();
-                else active.Pause();
-                return;
-            }
-
-            Play(selected ?? Current ?? Items().FirstOrDefault(c => c.IsPlayable), continuously);
-        }
+        lock (sync) PlayNow(clip, continuously);
     }
 
-    /// <summary>Plays a call once (the SAY AGAIN key's replays are never continuous).</summary>
-    public void Play(Clip? clip)
+    /// <summary>
+    /// Plays the newest frequency call, or line call, with something to play that isn't the controller's own. Does
+    /// nothing if there is none.
+    /// </summary>
+    public void PlayLatest(bool coord)
     {
-        lock (sync) Play(clip, false);
+        var latest = (coord ? coordStore : store).Snapshot().FirstOrDefault(c => !c.IsOwn && c.IsPlayable);
+        if (latest is null) return;
+        lock (sync) PlayNow(latest, false);
     }
 
-    // Call under sync
-    void Play(Clip? clip, bool continuously)
-    {
-        if (clip is not { IsPlayable: true }) return;
-        current = clip;
-        continuous = continuously;
-        (clip.IsCoord ? coordController : controller).Play(clip);
-    }
+    /// <summary>Holds the call playing where it is. Does nothing if nothing is playing.</summary>
+    public void Pause() => ActivePlayer()?.Pause();
+
+    /// <summary>Carries on with the paused call. Does nothing if nothing is paused.</summary>
+    public void Resume() => ActivePlayer()?.Resume();
 
     public void Stop()
     {
         lock (sync) continuous = false;
-        controller.Stop();
-        coordController.Stop();
+        player.Stop();
+        coordPlayer.Stop();
+    }
+
+    // Call under sync. Starting one player stops the other.
+    void PlayNow(Clip clip, bool continuously)
+    {
+        if (!clip.IsPlayable) return;
+        continuous = continuously;
+        (clip.IsCoord ? coordPlayer : player).Play(clip);
     }
 
     // On the audio thread: decoding the next call is too slow to do there
@@ -140,7 +108,7 @@ public sealed class Playlist
                         return;
                     }
 
-                    Play(items[next], true);
+                    PlayNow(items[next], true);
                 }
             }
             catch (Exception ex)

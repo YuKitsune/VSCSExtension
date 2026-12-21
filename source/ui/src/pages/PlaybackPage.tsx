@@ -4,7 +4,7 @@ import {createPortal} from "react-dom";
 import Button from "../components/Button.tsx";
 import CloseButton from "../components/CloseButton.tsx";
 import List from "../components/telephone/List.tsx";
-import {deleteAllCalls, playContinuous, playPause, stopPlayback, useVscsStore} from "../lib/store.ts";
+import {deleteAllCalls, pausePlayback, playCall, resumePlayback, stopPlayback, useVscsStore} from "../lib/store.ts";
 import type {PlaybackRow, RecordedCall} from "../lib/types.ts";
 
 // The PLAY BACK window, in a blue frame over the panels (App.tsx sizes it), as a VSCS's: the records kept on
@@ -30,10 +30,17 @@ function PlaybackPage() {
         playback !== null && playback.lengthSeconds > 0
             ? Math.min(1, Math.max(0, playback.positionSeconds / playback.lengthSeconds))
             : 0;
-    const playing = playback !== null && !playback.paused;
+    // The chosen record is playing: the Play key pauses it
+    const pausable = playback !== null && playback.callId === chosenId && !playback.paused;
 
     const pilot = settings?.highlightSelectedPilot ? selectedPilot : null;
     const playingAt = playback === null ? -1 : rows.findIndex(r => r.call?.id === playback.callId);
+
+    // The play keys pause or resume the record playing, and play any other from the start
+    function playOrPause(id: number, continuous: boolean) {
+        if (playback?.callId === id) return playback.paused ? resumePlayback() : pausePlayback();
+        return playCall(id, continuous);
+    }
 
     return (
         <div className="h-full w-full bg-blue-700 p-1.5 flex flex-col rounded-sm">
@@ -57,7 +64,7 @@ function PlaybackPage() {
                             }}
                             onActivate={index => {
                                 const call = rows[index].call;
-                                if (call !== null && !call.silent) void playPause(call.id);
+                                if (call !== null && !call.silent) void playOrPause(call.id, false);
                             }}
                             background={row =>
                                 row.call === null
@@ -96,17 +103,17 @@ function PlaybackPage() {
                         color="gray"
                         className={clsx("w-[4.5rem]", !playable && "text-slate-400")}
                         disabled={!playable}
-                        title={playing ? "Pause" : "Play the selected record"}
-                        onClick={() => void playPause(chosenId)}
+                        title={pausable ? "Pause" : "Play the selected record"}
+                        onClick={() => chosenId !== undefined && void playOrPause(chosenId, false)}
                     >
-                        {playing ? <PauseIcon /> : <PlayIcon />}
+                        {pausable ? <PauseIcon /> : <PlayIcon />}
                     </Button>
                     <Button
                         color={playback?.continuous ? "blue" : "gray"}
                         className={clsx("w-[4.5rem]", !playable && "text-slate-400")}
                         disabled={!playable}
                         title="Play the selected record, and on into the newer records"
-                        onClick={() => void playContinuous(chosenId)}
+                        onClick={() => chosenId !== undefined && void playOrPause(chosenId, true)}
                     >
                         <PlayContinuousIcon />
                     </Button>
