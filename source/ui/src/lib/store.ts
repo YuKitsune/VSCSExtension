@@ -57,6 +57,10 @@ type VscsState = {
     fullscreen: boolean;
     /** The vatSys window is kept above other windows. */
     alwaysOnTop: boolean;
+    /** The vatSys window is shrunk to one key (mini mode). */
+    mini: boolean;
+    /** The ID of the frequency the last transmission was received on, if any since the UI linked. */
+    lastReceived: string | undefined;
     /** The last error from a command, shown in the info grid until the next command. */
     error: string | undefined;
     /**
@@ -91,7 +95,7 @@ export const DEFAULT_LINE_COLOURS: LineColours = {
 };
 
 // The UI's own view of the window, kept when the link to the extension drops
-type ViewState = "filter" | "zoom" | "fullscreen" | "alwaysOnTop";
+type ViewState = "filter" | "zoom" | "fullscreen" | "alwaysOnTop" | "mini";
 
 // Everything that comes from the extension, and the menus and errors over it: what the UI shows while not linked
 const UNLINKED: Omit<VscsState, ViewState> = {
@@ -102,6 +106,7 @@ const UNLINKED: Omit<VscsState, ViewState> = {
     tabs: [],
     activeTab: undefined,
     stations: [],
+    lastReceived: undefined,
     transmitting: false,
     audioKeys: {muteInput: false, speakerTones: false},
     calls: [],
@@ -126,6 +131,7 @@ export const useVscsStore = create<VscsState>()(() => ({
     zoom: 1,
     fullscreen: false,
     alwaysOnTop: false,
+    mini: false,
 }));
 
 /** The UI is in the vatSys window (?desktop), not a browser. */
@@ -172,6 +178,10 @@ export const setMuteInput = (value: boolean) => run(() => transport.invoke("audi
 
 export const setSpeakerTones = (value: boolean) =>
     run(() => transport.invoke("audio_set_speaker_tones", {value}));
+
+/** Shrinks the vatSys window to one key, or gives it back its size. */
+export const setMini = (value: boolean) =>
+    run(async () => useVscsStore.setState({mini: await transport.invoke<boolean>("window_set_mini", {value})}));
 
 export const setAfk = (value: boolean) => run(() => transport.invoke("afk_set", {value}));
 
@@ -246,6 +256,7 @@ export function connectToExtension() {
                     blocked: alerts.blocked,
                     alertSettings: alerts.settings,
                     effectsSettings: effects,
+                    lastReceived: snapshot.stations.find(s => s.receiving)?.id,
                     linked: true,
                 });
                 if (isDesktopWindow) {
@@ -253,6 +264,7 @@ export function connectToExtension() {
                         fullscreen: await transport.invoke<boolean>("window_get_fullscreen"),
                         zoom: await transport.invoke<number>("window_get_zoom"),
                         alwaysOnTop: await transport.invoke<boolean>("window_get_always_on_top"),
+                        mini: await transport.invoke<boolean>("window_get_mini"),
                     });
                 }
             } catch (e) {
@@ -276,7 +288,19 @@ export function connectToExtension() {
                     useVscsStore.setState({tabs: payload as DirectAccessTab[]});
                     break;
                 case "radio:stations":
-                    useVscsStore.setState({stations: payload as RadioStation[]});
+                    useVscsStore.setState(state => {
+                        const stations = payload as RadioStation[];
+                        // A frequency that has started receiving is where the last transmission was received
+                        const started = stations.find(
+                            s => s.receiving && !state.stations.some(old => old.id === s.id && old.receiving),
+                        );
+                        return {stations, lastReceived: started?.id ?? state.lastReceived};
+                    });
+                    break;
+                case "window:mini":
+                    if (isDesktopWindow) {
+                        useVscsStore.setState({mini: payload as boolean});
+                    }
                     break;
                 case "window:always_on_top":
                     useVscsStore.setState({alwaysOnTop: payload as boolean});

@@ -95,6 +95,8 @@ export type Command =
     | "window_get_zoom"
     | "window_set_fullscreen"
     | "window_get_fullscreen"
+    | "window_set_mini"
+    | "window_get_mini"
     | "window_set_always_on_top"
     | "window_get_always_on_top"
     | "remote_access_get"
@@ -128,6 +130,7 @@ export type EventPayloads = {
     "radio:transmitting": boolean;
     "window:fullscreen": boolean;
     "window:always_on_top": boolean;
+    "window:mini": boolean;
     "calls:history": CallRecord[];
     "audio:input_level": number;
     "audio:volumes": AudioVolumes;

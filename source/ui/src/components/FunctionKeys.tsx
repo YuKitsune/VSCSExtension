@@ -5,11 +5,13 @@ import {callsigns, frequencies, positions} from "../lib/recordings.ts";
 import type {Recording} from "../lib/types.ts";
 import {
     closeMenu,
+    isDesktopWindow,
     openMenu,
     pausePlayback,
     playLatest,
     resumePlayback,
     setAfk,
+    setMini,
     setMuteInput,
     setSpeakerTones,
     useVscsStore,
@@ -17,7 +19,7 @@ import {
 import Button from "./Button.tsx";
 
 // The top row of keys from the vacs client (components/FunctionKeys.tsx), with vatSys's Mute Input and Speaker Tones
-// in place of its SUITE PICKUP and TRANS. The audio, settings, AFK, PLAY BACK and SAY AGAIN keys work: the other functions do not exist for vatSys lines yet, so their keys are shown
+// in place of its SUITE PICKUP and TRANS, and MINI in place of CONF. The audio, MINI, settings, AFK, PLAY BACK and SAY AGAIN keys work: the other functions do not exist for vatSys lines yet, so their keys are shown
 // disabled, as VACS shows the ones it does not have.
 function FunctionKeys() {
     const menu = useVscsStore(state => state.menu);
@@ -30,9 +32,7 @@ function FunctionKeys() {
             <Button color="cyan" className="text-slate-400" disabled>
                 HOLD
             </Button>
-            <Button color="cyan" className="text-slate-400" disabled>
-                CONF
-            </Button>
+            <MiniKey />
             <MuteInputKey />
             <SpeakerTonesKey />
             <AfkKey />
@@ -52,6 +52,24 @@ function FunctionKeys() {
                 <img src={mission} alt="Mission" className="h-14 w-14 opacity-50" draggable={false} />
             </Button>
         </div>
+    );
+}
+
+// Shrinks the vatSys window to one key (MiniPage), with a key to maximise it again. Only the vatSys window has it: a browser cannot be shrunk.
+function MiniKey() {
+    const linked = useVscsStore(state => state.linked);
+    const usable = isDesktopWindow && linked;
+
+    return (
+        <Button
+            color="cyan"
+            className={clsx(!usable && "text-slate-400")}
+            disabled={!usable}
+            title={isDesktopWindow ? "Shrink the VSCS to one key" : "Only in the vatSys window"}
+            onClick={() => void setMini(true)}
+        >
+            MINI
+        </Button>
     );
 }
 

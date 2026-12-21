@@ -227,6 +227,19 @@ sealed class FakeDesktopWindow : IDesktopWindow
 
     public Task<bool> IsAlwaysOnTop(CancellationToken cancellationToken) => Task.FromResult(AlwaysOnTop);
 
+    public bool Mini { get; private set; }
+
+    public event Action<bool>? MiniChanged;
+
+    public Task<bool> SetMini(bool mini, CancellationToken cancellationToken)
+    {
+        Mini = mini;
+        MiniChanged?.Invoke(mini);
+        return Task.FromResult(Mini);
+    }
+
+    public Task<bool> IsMini(CancellationToken cancellationToken) => Task.FromResult(Mini);
+
     public void RaiseFullscreenChanged(bool fullscreen)
     {
         Fullscreen = fullscreen;

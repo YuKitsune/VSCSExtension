@@ -79,6 +79,12 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Returns whether the vatSys window is full screen. No args.</summary>
         public const string WindowGetFullscreen = "window_get_fullscreen";
 
+        /// <summary>Shrinks the vatSys window to one key (mini mode), or not. Args: <c>{value}</c>. Returns whether it is.</summary>
+        public const string WindowSetMini = "window_set_mini";
+
+        /// <summary>Returns whether the vatSys window is in mini mode. No args.</summary>
+        public const string WindowGetMini = "window_get_mini";
+
         /// <summary>Keeps the vatSys window above other windows, or not. Args: <c>{value}</c>. Returns whether it is.</summary>
         public const string WindowSetAlwaysOnTop = "window_set_always_on_top";
 
@@ -201,6 +207,9 @@ public sealed class RemoteHub : IDisposable
 
         /// <summary>Payload: true while the vatSys window is full screen.</summary>
         public const string WindowFullscreen = "window:fullscreen";
+
+        /// <summary>Payload: true while the vatSys window is in mini mode.</summary>
+        public const string WindowMini = "window:mini";
 
         /// <summary>Whether the vatSys window is kept above other windows, when that changes.</summary>
         public const string WindowAlwaysOnTop = "window:always_on_top";
@@ -335,6 +344,7 @@ public sealed class RemoteHub : IDisposable
         {
             _window.FullscreenChanged += OnFullscreenChanged;
             _window.AlwaysOnTopChanged += OnAlwaysOnTopChanged;
+            _window.MiniChanged += OnMiniChanged;
         }
 
         _playback.StateChanged += OnPlaybackStateChanged;
@@ -465,6 +475,12 @@ public sealed class RemoteHub : IDisposable
 
             case Commands.WindowGetFullscreen:
                 return await GetWindow().IsFullscreen(cancellationToken);
+
+            case Commands.WindowSetMini:
+                return await GetWindow().SetMini(GetBool(args, "value"), cancellationToken);
+
+            case Commands.WindowGetMini:
+                return await GetWindow().IsMini(cancellationToken);
 
             case Commands.WindowSetAlwaysOnTop:
                 return await GetWindow().SetAlwaysOnTop(GetBool(args, "value"), cancellationToken);
@@ -663,6 +679,8 @@ public sealed class RemoteHub : IDisposable
 
     void OnAlwaysOnTopChanged(bool alwaysOnTop) => Emit(Events.WindowAlwaysOnTop, alwaysOnTop);
 
+    void OnMiniChanged(bool mini) => Emit(Events.WindowMini, mini);
+
     void SendInputLevel(IReadOnlyCollection<string> clientIds, double level) =>
         Send?.Invoke(clientIds, Serialize(new { type = "event", name = Events.InputLevel, payload = level }));
 
@@ -773,6 +791,7 @@ public sealed class RemoteHub : IDisposable
         {
             _window.FullscreenChanged -= OnFullscreenChanged;
             _window.AlwaysOnTopChanged -= OnAlwaysOnTopChanged;
+            _window.MiniChanged -= OnMiniChanged;
         }
 
         _playback.StateChanged -= OnPlaybackStateChanged;

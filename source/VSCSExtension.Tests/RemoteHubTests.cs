@@ -365,6 +365,23 @@ public class RemoteHubTests
     }
 
     [Fact]
+    public async Task Mini_IsSet_AndToldToEveryUi()
+    {
+        var window = new FakeDesktopWindow();
+        using var hub = CreateHub(window: window);
+        var events = new List<string>();
+        hub.Broadcast += events.Add;
+
+        var on = await Send(hub, """{"type":"invoke","id":"1","cmd":"window_set_mini","args":{"value":true}}""");
+        var get = await Send(hub, """{"type":"invoke","id":"2","cmd":"window_get_mini"}""");
+
+        window.Mini.ShouldBeTrue();
+        on.GetProperty("data").GetBoolean().ShouldBeTrue();
+        get.GetProperty("data").GetBoolean().ShouldBeTrue();
+        events.ShouldContain(e => e.Contains("\"window:mini\"") && e.Contains("\"payload\":true"));
+    }
+
+    [Fact]
     public async Task GetState_IncludesTheLineColours()
     {
         var colours = new LineColours("#ebeb00", "#00eb00", "#00ebeb", "#5b447a");

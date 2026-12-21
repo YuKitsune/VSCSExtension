@@ -30,6 +30,7 @@ sealed class VscsWindowController : IDesktopWindow, IDisposable
             {
                 _window.FullscreenChanged -= OnFullscreenChanged;
                 _window.AlwaysOnTopChanged -= OnAlwaysOnTopChanged;
+                _window.MiniChanged -= OnMiniChanged;
             }
 
             _window = value;
@@ -37,6 +38,7 @@ sealed class VscsWindowController : IDesktopWindow, IDisposable
             {
                 _window.FullscreenChanged += OnFullscreenChanged;
                 _window.AlwaysOnTopChanged += OnAlwaysOnTopChanged;
+                _window.MiniChanged += OnMiniChanged;
                 UpdateTitle();
             }
         }
@@ -45,6 +47,18 @@ sealed class VscsWindowController : IDesktopWindow, IDisposable
     public event Action<bool>? FullscreenChanged;
 
     public event Action<bool>? AlwaysOnTopChanged;
+
+    public event Action<bool>? MiniChanged;
+
+    public Task<bool> SetMini(bool mini, CancellationToken cancellationToken)
+    {
+        return VatSysThread.Run(() => GetWindow().SetMini(mini));
+    }
+
+    public Task<bool> IsMini(CancellationToken cancellationToken)
+    {
+        return VatSysThread.Run(() => _window is { IsDisposed: false, IsMini: true });
+    }
 
     public Task<bool> SetAlwaysOnTop(bool alwaysOnTop, CancellationToken cancellationToken)
     {
@@ -91,6 +105,11 @@ sealed class VscsWindowController : IDesktopWindow, IDisposable
     void OnFullscreenChanged(bool fullscreen)
     {
         FullscreenChanged?.Invoke(fullscreen);
+    }
+
+    void OnMiniChanged(bool mini)
+    {
+        MiniChanged?.Invoke(mini);
     }
 
     void OnStationsChanged(object? sender, EventArgs e)

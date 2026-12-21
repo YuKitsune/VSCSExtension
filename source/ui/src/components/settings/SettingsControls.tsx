@@ -85,7 +85,8 @@ export function Dropdown<T extends string>(props: {
     );
 }
 
-// A value with − and + keys, like the zoom's. A key without its handler is at the end of the range.
+// A value with − and + keys, like the zoom's, at the right: the label takes the rest of the row, and wraps. A key
+// without its handler is at the end of the range.
 export function Stepper(props: {
     label: string;
     value: string;
@@ -98,11 +99,11 @@ export function Stepper(props: {
         <div className="flex flex-col gap-1">
             <div
                 className={clsx(
-                    "h-12 flex flex-row items-center gap-2 [&>button]:h-full",
+                    "h-12 flex flex-row items-center gap-2 [&>button]:h-full [&>button]:shrink-0",
                     props.disabled && "text-gray-500",
                 )}
             >
-                <p className="w-24 shrink-0 font-semibold leading-4">{props.label}</p>
+                <p className="flex-1 min-w-0 font-semibold leading-4">{props.label}</p>
                 <Button
                     color="gray"
                     className="w-12 text-xl"
@@ -111,7 +112,7 @@ export function Stepper(props: {
                 >
                     −
                 </Button>
-                <p className="w-16 text-center font-semibold whitespace-nowrap">{props.value}</p>
+                <p className="w-16 shrink-0 text-center font-semibold whitespace-nowrap">{props.value}</p>
                 <Button
                     color="gray"
                     className="w-12 text-xl"

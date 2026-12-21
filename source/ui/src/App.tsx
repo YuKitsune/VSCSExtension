@@ -21,24 +21,32 @@ import {
 } from "./lib/store.ts";
 import {useWakeLock} from "./lib/wake-lock.ts";
 import {useBrowserZoom} from "./lib/zoom.ts";
+import MiniPage from "./pages/MiniPage.tsx";
 import PhonePage from "./pages/PhonePage.tsx";
 import PlaybackPage from "./pages/PlaybackPage.tsx";
 import RadioPage, {useRadioPanelWidth} from "./pages/RadioPage.tsx";
 import SettingsPage from "./pages/SettingsPage.tsx";
 import TelephonePage from "./pages/TelephonePage.tsx";
 
-// The layout of the vacs client's main window (App.tsx), with its tabbed profile layout: the radio panel on the left
-// and the direct access keys beside it, each with its tabs along the bottom, the filters down the right of the keys,
-// and the calls on the far right.
+// The whole VSCS, or in mini mode one key. Either way, the same link to the extension.
 function App() {
-    const menu = useVscsStore(state => state.menu);
-    // A call is being replayed, from the SAY AGAIN key or PLAY BACK (playing or paused)
-    const playing = useVscsStore(state => state.playback?.playing != null);
-    const radio = useRadioPanelWidth();
+    const mini = useVscsStore(state => state.mini);
 
     useEffect(() => connectToExtension(), []);
     useBrowserZoom();
     useWakeLock();
+
+    return mini ? <MiniPage /> : <Vscs />;
+}
+
+// The layout of the vacs client's main window (App.tsx), with its tabbed profile layout: the radio panel on the left
+// and the direct access keys beside it, each with its tabs along the bottom, the filters down the right of the keys,
+// and the calls on the far right.
+function Vscs() {
+    const menu = useVscsStore(state => state.menu);
+    // A call is being replayed, from the SAY AGAIN key or PLAY BACK (playing or paused)
+    const playing = useVscsStore(state => state.playback?.playing != null);
+    const radio = useRadioPanelWidth();
 
     return (
         <div className="h-full flex flex-col">

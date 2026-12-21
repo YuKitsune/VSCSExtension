@@ -154,7 +154,7 @@ const TYPE_LABELS: Record<LineType, string | undefined> = {
     monitorOut: "MON OUT",
 };
 
-function LineKey({line}: {line: CoordinationLine}) {
+export function LineKey({line}: {line: CoordinationLine}) {
     const blink = useBlink();
     const lineColours = useVscsStore(state => state.lineColours);
     const {color, highlight, custom} = lineColors(line, blink, lineColours);
