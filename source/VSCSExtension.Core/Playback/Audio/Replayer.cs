@@ -9,18 +9,21 @@ namespace VSCSExtension.Core.Playback.Audio;
 /// headset and extra outputs as the real thing, at the vatSys volume. A recording played continuously carries on into
 /// the next newer recording when it ends.
 /// </summary>
-/// <remarks>Thread-safe: the UIs' commands arrive on the web server's threads, and the mixers read on the audio threads.</remarks>
+/// <remarks>
+/// <para>A recording is decoded, and sped up, as it plays (see <see cref="ReplayStream"/>), so that however long it is,
+/// only a few milliseconds of it are ever held decoded.</para>
+/// <para>Thread-safe: the UIs' commands arrive on the web server's threads, and the mixers read on the audio threads.</para>
+/// </remarks>
 public sealed class Replayer
 {
     static readonly WaveFormat Format = WaveFormat.CreateIeeeFloatWaveFormat(AudioFormat.SampleRate, 1);
 
     readonly ClipStore store;
     readonly ILogger logger;
-    readonly object commands = new(); // one command at a time; decoding happens under this, never under sync
+    readonly object commands = new(); // one command at a time, so that continuous play never undoes a command
     readonly object sync = new(); // what is playing, which the audio threads read
     Clip? clip;
-    float[]? pcm;
-    int position;
+    ReplayStream? stream;
     bool paused;
     bool continuous;
 
@@ -51,13 +54,13 @@ public sealed class Replayer
     {
         lock (sync)
         {
-            if (clip is null || pcm is null) return null;
+            if (clip is null || stream is null) return null;
             return new ReplayStatus(
                 clip,
                 paused,
                 continuous,
-                position / (double)AudioFormat.SampleRate,
-                pcm.Length / (double)AudioFormat.SampleRate);
+                stream.Position / (double)AudioFormat.SampleRate,
+                stream.Length / (double)AudioFormat.SampleRate);
         }
     }
 
@@ -85,7 +88,7 @@ public sealed class Replayer
     public void Pause()
     {
         lock (sync)
-            if (pcm is not null) paused = true;
+            if (stream is not null) paused = true;
     }
 
     /// <summary>Carries on with the paused recording. Does nothing if nothing is paused.</summary>
@@ -112,19 +115,17 @@ public sealed class Replayer
             if (clip is not null && clip.IsCoord == lineCall) Wipe();
     }
 
-    // Under commands: decoding is too slow to do under sync, which the audio threads wait on
+    // Under commands
     void Load(Clip recording, bool continuously)
     {
         if (!recording.IsPlayable) return;
-        var decoded = recording.Decode();
-        if (decoded is null || decoded.Length == 0) return;
-        var stretched = TimeStretch.Apply(decoded, Speed);
-        if (!ReferenceEquals(stretched, decoded)) Array.Clear(decoded, 0, decoded.Length);
+        var loaded = new ReplayStream(recording, Speed);
+        if (loaded.Length == 0) return;
         lock (sync)
         {
             Wipe();
             clip = recording;
-            pcm = stretched;
+            stream = loaded;
             continuous = continuously;
         }
     }
@@ -137,13 +138,12 @@ public sealed class Replayer
         lock (sync)
         {
             var written = 0;
-            if (pcm is not null && clip!.IsCoord == lineCalls && !paused)
+            if (stream is not null && clip!.IsCoord == lineCalls && !paused)
             {
                 var volume = Volume;
-                written = Math.Min(count, pcm.Length - position);
-                for (var i = 0; i < written; i++) buffer[offset + i] = pcm[position + i] * volume;
-                position += written;
-                if (position >= pcm.Length)
+                written = stream.Read(buffer, offset, count);
+                for (var i = 0; i < written; i++) buffer[offset + i] *= volume;
+                if (stream.Position >= stream.Length || written < count)
                 {
                     if (continuous) finished = clip;
                     Wipe();
@@ -153,7 +153,7 @@ public sealed class Replayer
             if (written < count) Array.Clear(buffer, offset + written, count - written);
         }
 
-        // Decoding the next recording is too slow to do on the audio thread
+        // Looking through the recordings for the next is too slow to do on the audio thread
         if (finished is not null) ThreadPool.QueueUserWorkItem(_ => CarryOn(finished));
         return count;
     }
@@ -166,7 +166,7 @@ public sealed class Replayer
             {
                 // Something else started meanwhile
                 lock (sync)
-                    if (pcm is not null) return;
+                    if (stream is not null) return;
 
                 // Newest first, so the next newer is the nearest playable one before it. Nothing if it is no longer kept.
                 var items = store.Snapshot();
@@ -190,10 +190,9 @@ public sealed class Replayer
     // Under sync. Clears the audio, so a stopped replay leaves nothing in memory.
     void Wipe()
     {
-        if (pcm is not null) Array.Clear(pcm, 0, pcm.Length);
-        pcm = null;
+        stream?.Wipe();
+        stream = null;
         clip = null;
-        position = 0;
         paused = false;
         continuous = false;
     }

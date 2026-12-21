@@ -21,22 +21,30 @@ public class ClipTests
             Tone.Select(frame => (byte[])frame.Clone()).ToList(), AudioFormat.SampleRate * 2);
 
     [Fact]
-    public void Wiping_WhileItIsDecoded_DecodesItWholeOrNotAtAll()
+    public void Wiping_WhileItIsRead_ReadsEachFrameWholeOrNotAtAll()
     {
         for (var i = 0; i < 50; i++)
         {
             var clip = Transmission();
             using var started = new ManualResetEventSlim();
-            var decoding = Task.Run(() =>
+            var reading = Task.Run(() =>
             {
                 started.Set();
-                return clip.Decode();
+                var buffer = new byte[OpusCodec.MaxPacket];
+                var frames = new List<byte[]>();
+                for (var f = 0; f < clip.FrameCount; f++)
+                {
+                    var length = clip.ReadFrame(f, buffer);
+                    if (length < 0) break;
+                    frames.Add(buffer.Take(length).ToArray());
+                }
+                return frames;
             });
             started.Wait();
             clip.Wipe();
 
-            var pcm = decoding.GetAwaiter().GetResult();
-            if (pcm is not null) pcm.Length.ShouldBe(AudioFormat.SampleRate * 2);
+            var read = reading.GetAwaiter().GetResult();
+            for (var f = 0; f < read.Count; f++) read[f].ShouldBe(Tone[f]);
             clip.IsWiped.ShouldBeTrue();
         }
     }

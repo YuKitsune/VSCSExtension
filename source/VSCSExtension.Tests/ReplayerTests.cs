@@ -23,9 +23,9 @@ public class ReplayerTests
 
     DateTime Now => _time.GetUtcNow().UtcDateTime;
 
-    static List<byte[]> Tone()
+    static List<byte[]> Tone(int samples = Samples)
     {
-        var pcm = new short[Samples];
+        var pcm = new short[samples];
         for (var i = 0; i < pcm.Length; i++) pcm[i] = (short)(8000 * Math.Sin(2 * Math.PI * 1000 * i / AudioFormat.SampleRate));
         return OpusCodec.Encode(pcm, pcm.Length);
     }
@@ -116,6 +116,71 @@ public class ReplayerTests
         SpinWait.SpinUntil(() => _replayer.Status() is not null, TimeSpan.FromSeconds(5)).ShouldBeTrue();
         _replayer.Status()!.Clip.ShouldBe(lineCall);
         _replayer.Status()!.Continuous.ShouldBeTrue();
+    }
+
+    // Speech-like: a wavering tone with noise, a few seconds long
+    Clip Long(double seconds)
+    {
+        var samples = (int)(seconds * AudioFormat.SampleRate);
+        var random = new Random(1);
+        var pcm = new short[samples];
+        for (var i = 0; i < samples; i++)
+            pcm[i] = (short)(6000 * Math.Sin(2 * Math.PI * (300 + 200 * Math.Sin(i / 9000.0)) * i / AudioFormat.SampleRate)
+                             + random.Next(-500, 500));
+        var clip = new Clip(_store.NextId(), Now.AddSeconds(-seconds), Now, 118_500_000, null,
+            [new FrequencyParticipant("QFA1", null, 118_500_000)], false, OpusCodec.Encode(pcm, samples), samples);
+        _store.Add(clip);
+        return clip;
+    }
+
+    // Everything the replay plays, read in blocks of block samples
+    List<float> PlayAll(Clip clip, float speed, int block)
+    {
+        _replayer.Speed = speed;
+        _replayer.Play(clip, false);
+        var played = new List<float>();
+        var buffer = new float[block];
+        while (_replayer.Status() is { } status)
+        {
+            _replayer.TransmissionOutput.Read(buffer, 0, block);
+            played.AddRange(buffer.Take(Math.Min(block, (int)Math.Round((status.Length - status.Position) * AudioFormat.SampleRate))));
+        }
+        return played;
+    }
+
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(1.5f)]
+    public void ARecording_PlaysTheSame_HoweverTheMixerReadsIt(float speed)
+    {
+        var clip = Long(3);
+
+        PlayAll(clip, speed, 4096).ShouldBe(PlayAll(clip, speed, 441));
+    }
+
+    [Fact]
+    public void FasterReplay_IsShorter()
+    {
+        var clip = Long(3);
+
+        _replayer.Speed = 1.5f;
+        _replayer.Play(clip, false);
+
+        _replayer.Status()!.Length.ShouldBe(2, 0.01);
+        Hears(_replayer.TransmissionOutput).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ARecordingWiped_StopsReplaying()
+    {
+        var clip = Long(3);
+        _replayer.Play(clip, false);
+        Hears(_replayer.TransmissionOutput).ShouldBeTrue();
+
+        clip.Wipe();
+
+        Hears(_replayer.TransmissionOutput).ShouldBeFalse();
+        _replayer.Status().ShouldBeNull();
     }
 
     [Fact]

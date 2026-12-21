@@ -9,7 +9,7 @@ namespace VSCSExtension.Core.Playback.Audio;
 /// </summary>
 public sealed class Clip
 {
-    private readonly object sync = new object(); // the frames are wiped, or copied to decode, one at a time
+    private readonly object sync = new object(); // the frames are wiped, or one is read, at a time
     private List<byte[]>? frames;
 
     public Clip(long id, DateTime startUtc, DateTime endUtc, uint frequencyHz, string? line,
@@ -27,6 +27,7 @@ public sealed class Clip
         Participants = participants;
         Blocked = blocked;
         this.frames = frames;
+        FrameCount = frames.Count;
         SampleCount = sampleCount;
         KeepFromUtc = endUtc;
     }
@@ -50,6 +51,9 @@ public sealed class Clip
     public bool BlockedWhileTransmitting { get; }
 
     public int SampleCount { get; }
+
+    /// <summary>How many 20 ms Opus frames it is stored as, at <see cref="OpusCodec.StoredRate"/>.</summary>
+    public int FrameCount { get; }
     public TimeSpan Duration => TimeSpan.FromSeconds(SampleCount / (double)AudioFormat.SampleRate);
     public bool IsWiped
     {
@@ -77,21 +81,19 @@ public sealed class Clip
     /// <summary>A line call (hotline or coldline) rather than a transmission.</summary>
     public bool IsCoord => FrequencyHz == 0;
 
-    /// <summary>Decodes to float PCM for playback. Returns null once wiped.</summary>
-    public float[]? Decode()
+    /// <summary>
+    /// Copies Opus frame <paramref name="index"/> into <paramref name="buffer"/>, at least <see cref="OpusCodec.MaxPacket"/>
+    /// long, and returns its length; or returns -1 once it is wiped, as it may be while it plays.
+    /// </summary>
+    public int ReadFrame(int index, byte[] buffer)
     {
-        // A copy, as it may be wiped while it is decoded
-        List<byte[]> copy;
         lock (sync)
         {
-            if (frames == null) return null;
-            copy = frames.Select(frame => (byte[])frame.Clone()).ToList();
+            if (frames == null) return -1;
+            var frame = frames[index];
+            Buffer.BlockCopy(frame, 0, buffer, 0, frame.Length);
+            return frame.Length;
         }
-
-        var pcm = OpusCodec.Decode(copy, SampleCount);
-        foreach (var frame in copy) Array.Clear(frame, 0, frame.Length);
-        for (int i = 0; i < pcm.Length; i++) pcm[i] *= AudioFormat.StorageHeadroom;
-        return pcm;
     }
 
     /// <summary>Overwrites the audio with zeros and drops it.</summary>

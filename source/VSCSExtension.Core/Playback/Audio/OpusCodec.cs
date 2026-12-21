@@ -9,15 +9,15 @@ namespace VSCSExtension.Core.Playback.Audio;
 /// Compresses clips in memory with the Opus codec Concentus 1.1.7 (pure C#, merged into the extension by ILRepack).
 /// Clips are recorded at 8 kHz (radio/telephone bandwidth, which is all AFV voice carries in
 /// practice): audio is filtered and taken down from 48 kHz before encoding, and brought back up
-/// to 48 kHz for playback. About 1.5 KB per second, so 10 minutes is under 1 MB.
+/// to 48 kHz as it plays (<see cref="ClipDecoder"/>). About 1.5 KB per second, so 10 minutes is under 1 MB.
 /// </summary>
 public static class OpusCodec
 {
     public const int StoredRate = 8000;
-    private const int Factor = AudioFormat.SampleRate / StoredRate;     // 6
-    private const int StoredFrame = StoredRate / 50;                    // 20 ms = 160 samples
+    internal const int Factor = AudioFormat.SampleRate / StoredRate;     // 6
+    internal const int StoredFrame = StoredRate / 50;                    // 20 ms = 160 samples
     private const int Bitrate = 12000;
-    private const int MaxPacket = 1275;
+    public const int MaxPacket = 1275;
 
     // Low-pass at 3.6 kHz (48 kHz design) for the rate change both ways: Blackman-windowed sinc.
     private const int Taps = 121;
@@ -60,27 +60,34 @@ public static class OpusCodec
         return output;
     }
 
-    /// <summary>8 kHz -> 48 kHz, filtered, no delay.</summary>
-    internal static float[] Up(float[] low, int lowCount, int outCount)
+    /// <summary>
+    /// One sample of the 8 kHz audio brought back up to 48 kHz, filtered, no delay: sample <paramref name="n"/> at 48 kHz,
+    /// from the 8 kHz samples <paramref name="lowStart"/> on, which must include those from <see cref="FirstNeeded"/> to
+    /// <see cref="LastNeeded"/> that there are.
+    /// </summary>
+    internal static float Upsample(float[] low, int lowStart, int lowCount, int n)
     {
-        var output = new float[outCount];
-        int mid = Taps / 2;
-        for (int n = 0; n < outCount; n++)
+        double acc = 0;
+        int end = lowStart + lowCount;
+        // Only every 6th input position is non-zero after zero-stuffing.
+        for (int k = Math.Max(FirstNeeded(n), lowStart); k < end; k++)
         {
-            double acc = 0;
-            // Only every 6th input position is non-zero after zero-stuffing.
-            int first = n + mid - (Taps - 1);
-            int k0 = first <= 0 ? 0 : (first + Factor - 1) / Factor;
-            for (int k = k0; k < lowCount; k++)
-            {
-                int j = n + mid - k * Factor;
-                if (j < 0) break;
-                if (j < Taps) acc += Lowpass[j] * low[k];
-            }
-            output[n] = (float)(acc * Factor);
+            int j = n + Taps / 2 - k * Factor;
+            if (j < 0) break;
+            if (j < Taps) acc += Lowpass[j] * low[k - lowStart];
         }
-        return output;
+        return (float)(acc * Factor);
     }
+
+    /// <summary>The first 8 kHz sample that sample <paramref name="n"/> at 48 kHz is made from.</summary>
+    internal static int FirstNeeded(int n)
+    {
+        int first = n + Taps / 2 - (Taps - 1);
+        return first <= 0 ? 0 : (first + Factor - 1) / Factor;
+    }
+
+    /// <summary>The last 8 kHz sample that sample <paramref name="n"/> at 48 kHz is made from.</summary>
+    internal static int LastNeeded(int n) => (n + Taps / 2) / Factor;
 
     /// <param name="pcm">48 kHz 16-bit mono.</param>
     public static List<byte[]> Encode(short[] pcm, int count)
@@ -107,21 +114,5 @@ public static class OpusCodec
         Array.Clear(frame, 0, frame.Length);
         Array.Clear(packet, 0, packet.Length);
         return frames;
-    }
-
-    /// <returns>48 kHz float audio, <paramref name="sampleCount"/> samples long.</returns>
-    public static float[] Decode(List<byte[]> frames, int sampleCount)
-    {
-        var decoder = OpusDecoder.Create(StoredRate, 1);
-        var low = new float[frames.Count * StoredFrame];
-        int pos = 0;
-        foreach (var packet in frames)
-        {
-            pos += decoder.Decode(packet, 0, packet.Length, low, pos, StoredFrame);
-        }
-        int outCount = Math.Min(sampleCount, pos * Factor);
-        var output = Up(low, pos, outCount);
-        Array.Clear(low, 0, low.Length);
-        return output;
     }
 }
