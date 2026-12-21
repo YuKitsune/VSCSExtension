@@ -1,15 +1,16 @@
 import {clsx} from "clsx";
-import {type ReactNode, useEffect, useRef, useState} from "react";
+import {type PointerEvent, type ReactNode, useEffect, useRef, useState} from "react";
 
 const HEADER_REM = 2;
 const ROW_REM = 2.75;
 
 /**
  * A list as the vacs client's (components/ui/List.tsx): a header (if given), rows with lines between them, the chosen
- * row in blue, and arrow keys down the right that move the rows a step at a time. As many rows as fit show, stretched to
- * fill the height; the rest are empty rows. The page never scrolls. The lines are each cell's right and bottom borders,
- * not gaps between the cells: Chromium rounds a border to whole screen pixels, so at any zoom or display scale every
- * line is as thick as the others, where a 1px gap comes out thicker for some rows and gone for some columns.
+ * row in blue, and down the right arrow keys that move the rows a step at a time, with a scroll bar between them to
+ * drag (or press above or below it, a page at a time). A mouse wheel moves the rows too. As many rows as fit show,
+ * stretched to fill the height; the rest are empty rows. The page never scrolls. The lines are each cell's right and
+ * bottom borders, not gaps between the cells: Chromium rounds a border to whole screen pixels, so at any zoom or display
+ * scale every line is as thick as the others, where a 1px gap comes out thicker for some rows and gone for some columns.
  */
 function List<T>(props: {
     items: T[];
@@ -68,6 +69,7 @@ function List<T>(props: {
             <div
                 ref={ref}
                 className="flex-1 min-w-0 h-full grid overflow-hidden"
+                onWheel={e => setOffset(Math.max(0, Math.min(maxOffset, start + Math.sign(e.deltaY) * 3)))}
                 style={{
                     gridTemplateColumns: props.columns.join(" "),
                     gridTemplateRows: `${props.header === undefined ? "" : `${HEADER_REM}rem `}repeat(${rows}, minmax(0, 1fr))`,
@@ -87,8 +89,10 @@ function List<T>(props: {
                 {Array.from({length: rows}, (_, n) => {
                     const index = start + n;
                     const item = props.items[index];
+                    // Only rows with an item can be chosen: the empty rows that fill the list are not asked about
                     const selected =
-                        typeof props.selected === "function" ? props.selected(index) : index === props.selected;
+                        item !== undefined &&
+                        (typeof props.selected === "function" ? props.selected(index) : index === props.selected);
                     const cells = item === undefined ? props.columns.map(() => null) : props.row(item);
                     return cells.map((content, column) => (
                         <div
@@ -108,13 +112,63 @@ function List<T>(props: {
             </div>
             <div className="w-16 h-full shrink-0 flex flex-col border-r border-b border-gray-500">
                 <ArrowKey direction="up" enabled={start > 0} onClick={() => setOffset(Math.max(0, start - 1))} />
-                <div className="flex-1 bg-gray-300 border-y border-gray-500" />
+                <ScrollBar
+                    rows={rows}
+                    items={props.items.length}
+                    start={start}
+                    onScroll={offset => setOffset(Math.max(0, Math.min(maxOffset, offset)))}
+                />
                 <ArrowKey
                     direction="down"
                     enabled={start < maxOffset}
                     onClick={() => setOffset(Math.min(maxOffset, start + 1))}
                 />
             </div>
+        </div>
+    );
+}
+
+// The bar between the arrow keys: its thumb is as long, and as far down, as the rows shown are of them all. Dragging it
+// moves the rows with it; pressing above or below it moves them a page. Without more rows than fit, it is empty.
+function ScrollBar(props: {rows: number; items: number; start: number; onScroll: (offset: number) => void}) {
+    const track = useRef<HTMLDivElement>(null);
+    const drag = useRef<{y: number; start: number} | undefined>(undefined);
+    const scrollable = props.items > props.rows;
+    const size = scrollable ? props.rows / props.items : 1;
+    const top = scrollable ? props.start / props.items : 0;
+
+    // Rows per pixel of the track
+    const scale = () => props.items / Math.max(1, track.current?.clientHeight ?? 1);
+
+    const onTrack = (e: PointerEvent<HTMLDivElement>) => {
+        if (!scrollable || e.target !== e.currentTarget) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        const above = e.clientY - rect.top < top * rect.height;
+        props.onScroll(props.start + (above ? -props.rows : props.rows));
+    };
+
+    return (
+        <div
+            ref={track}
+            className="relative flex-1 min-h-0 bg-gray-300 border-y border-gray-500 touch-none"
+            onPointerDown={onTrack}
+        >
+            {scrollable && (
+                <div
+                    className="absolute inset-x-1 min-h-8 bg-gray-400 border-2 border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700 rounded cursor-grab active:cursor-grabbing"
+                    style={{top: `${top * 100}%`, height: `${size * 100}%`}}
+                    onPointerDown={e => {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        drag.current = {y: e.clientY, start: props.start};
+                    }}
+                    onPointerMove={e => {
+                        if (drag.current === undefined) return;
+                        props.onScroll(drag.current.start + Math.round((e.clientY - drag.current.y) * scale()));
+                    }}
+                    onPointerUp={() => (drag.current = undefined)}
+                    onPointerCancel={() => (drag.current = undefined)}
+                />
+            )}
         </div>
     );
 }
