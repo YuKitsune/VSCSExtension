@@ -19,6 +19,7 @@ import type {
     PlaybackState,
     RadioStation,
     RemoteAccessInfo,
+    SelectedPilot,
     SessionInfo,
     StateSnapshot,
 } from "./types.ts";
@@ -30,6 +31,8 @@ type VscsState = {
     /** The WebSocket to the extension is open and the state has loaded. */
     linked: boolean;
     session: SessionInfo;
+    /** The pilot selected on the radar, or null. */
+    selectedPilot: SelectedPilot | null;
     lines: CoordinationLine[];
     /** The direct access tabs, with their keys at their cells. */
     tabs: DirectAccessTab[];
@@ -88,7 +91,8 @@ export const DEFAULT_LINE_COLOURS: LineColours = {
 
 export const useVscsStore = create<VscsState>()(() => ({
     linked: false,
-    session: {connected: false, callsign: null, canTransmit: false, selectedPilot: null},
+    session: {connected: false, callsign: null, canTransmit: false},
+    selectedPilot: null,
     lines: [],
     tabs: [],
     activeTab: undefined,
@@ -166,7 +170,11 @@ type FeatureSettings = {
 };
 
 /** Changes a feature's settings: shown at once, then as the extension applied them (in range). */
-function changeSettings<K extends keyof FeatureSettings>(key: K, command: Command, change: Partial<FeatureSettings[K]>) {
+function changeSettings<K extends keyof FeatureSettings>(
+    key: K,
+    command: Command,
+    change: Partial<FeatureSettings[K]>,
+) {
     const current = useVscsStore.getState()[key] as FeatureSettings[K] | undefined;
     if (current === undefined) return;
 
@@ -244,6 +252,9 @@ export function connectToExtension() {
             switch (name) {
                 case "session":
                     useVscsStore.setState({session: payload as SessionInfo});
+                    break;
+                case "radar:selected_pilot":
+                    useVscsStore.setState({selectedPilot: payload as SelectedPilot | null});
                     break;
                 case "coordination:lines":
                     useVscsStore.setState({lines: payload as CoordinationLine[]});

@@ -9,6 +9,7 @@ using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Playback;
+using VSCSExtension.Core.Radar;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Remote;
 using VSCSExtension.Core.Session;
@@ -84,6 +85,8 @@ public class Extension : IExtension
             .AddSingleton<IRadioProvider>(sp => sp.GetRequiredService<VatSysRadioProvider>())
             .AddSingleton<VatSysSessionProvider>()
             .AddSingleton<ISessionProvider>(sp => sp.GetRequiredService<VatSysSessionProvider>())
+            .AddSingleton<VatSysSelectedPilotProvider>()
+            .AddSingleton<ISelectedPilotProvider>(sp => sp.GetRequiredService<VatSysSelectedPilotProvider>())
             .AddSingleton<ILineColourProvider, VatSysLineColourProvider>()
             .AddSingleton<VscsWindowController>()
             .AddSingleton<IDesktopWindow>(sp => sp.GetRequiredService<VscsWindowController>())
@@ -102,6 +105,7 @@ public class Extension : IExtension
             .AddSingleton<ISettingsProvider<AlertSettings>>(sp => sp.GetRequiredService<SettingsProvider>())
             .AddSingleton<ISettingsProvider<EffectsSettings>>(sp => sp.GetRequiredService<SettingsProvider>())
             .AddSingleton<IAlertOutput, VatSysAlertOutput>()
+            .AddSingleton<IRequestBreak, VatSysRequestBreak>()
             .AddSingleton<AfkService>()
             .AddSingleton<PlaybackService>()
             .AddSingleton<AlertService>()
@@ -134,6 +138,7 @@ public class Extension : IExtension
         serviceProvider.GetRequiredService<VatSysCoordinationProvider>().Start();
         serviceProvider.GetRequiredService<VatSysRadioProvider>().Start();
         serviceProvider.GetRequiredService<VatSysSessionProvider>().Start();
+        serviceProvider.GetRequiredService<VatSysSelectedPilotProvider>().Start();
 
         // Before the web server, so that the first UI to connect gets their state
         serviceProvider.GetRequiredService<AfkService>().Start();

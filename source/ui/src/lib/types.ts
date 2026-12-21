@@ -55,12 +55,14 @@ export type SessionInfo = {
     callsign: string | null;
     /** Connected as a controller, who may transmit. False for observers. */
     canTransmit: boolean;
-    /** The pilot selected on the radar. PLAY BACK highlights their calls. */
-    selectedPilot: {callsign: string; name: string | null} | null;
 };
+
+/** The pilot selected on the radar. PLAY BACK highlights their calls. */
+export type SelectedPilot = {callsign: string; name: string | null};
 
 export type StateSnapshot = {
     session: SessionInfo;
+    selectedPilot: SelectedPilot | null;
     lines: CoordinationLine[];
     tabs: DirectAccessTab[];
     stations: RadioStation[];
@@ -115,6 +117,7 @@ export type Command =
 
 export type EventPayloads = {
     session: SessionInfo;
+    "radar:selected_pilot": SelectedPilot | null;
     "coordination:lines": CoordinationLine[];
     "coordination:tabs": DirectAccessTab[];
     "radio:stations": RadioStation[];

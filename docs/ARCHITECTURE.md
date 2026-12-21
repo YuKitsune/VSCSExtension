@@ -31,7 +31,9 @@ call, which rings until it is answered, like a coldline. It has no hotlines.
 │  ├─ VatSys/                                                             │
 │  │   ├─ VatSysCoordinationProvider   Audio.VSCSLines, Call/Answer/HangUp│
 │  │   ├─ VatSysRadioProvider          Audio.VSCSFrequencies, Rx/Tx, PTT  │
-│  │   ├─ VatSysSessionProvider        connection, selected pilot, break  │
+│  │   ├─ VatSysSessionProvider        Network.IsConnected, Callsign      │
+│  │   ├─ VatSysSelectedPilotProvider  the track selected on the radar    │
+│  │   ├─ VatSysRequestBreak           Request Break, for AFK             │
 │  │   ├─ VatSysAudioSettings          volumes, audio devices             │
 │  │   ├─ BuiltInVscsWindow            shows/hides MMI.VSCSWindow         │
 │  │   ├─ VatSysThread                 runs code on vatSys's UI thread    │
@@ -50,9 +52,10 @@ call, which rings until it is answered, like a coldline. It has no hotlines.
 │  ├─ Coordination/   ICoordinationProvider, CoordinationService          │
 │  ├─ Radio/          IRadioProvider, RadioStation                        │
 │  ├─ Session/        ISessionProvider                                    │
+│  ├─ Radar/          ISelectedPilotProvider                              │
 │  ├─ Audio/          IAudioSettings, AudioEffects (pause media, duck)    │
 │  ├─ Playback/       PlaybackService: recording, replay (SAY AGAIN)      │
-│  ├─ Afk/            AfkService: AFK, through Request Break              │
+│  ├─ Afk/            AfkService, IRequestBreak                           │
 │  ├─ Alerts/         AlertService: Blocked, handoff tones                │
 │  └─ Remote/         RemoteHub: the UI protocol, without the transport   │
 └─────────────────────────────────────────────────────────────────────────┘
@@ -90,7 +93,7 @@ camelCase strings.
 
 | Command | Args |
 |---|---|
-| `state_get` | none. Returns the session, lines, direct access tabs (`tabs`), stations, whether transmitting and cross-coupled, the call history (`calls`), the line keys' colours from the vatSys profile (`lineColours`, null before the profile loads), recording and replay (`playback`: `{state, calls, settings}`), whether AFK is on (`afk`), the alerts (`alerts`: `{blocked, settings}`) and the media effects' settings (`effects`). |
+| `state_get` | none. Returns the session, the pilot selected on the radar (`selectedPilot`, or null), lines, direct access tabs (`tabs`), stations, whether transmitting and cross-coupled, the call history (`calls`), the line keys' colours from the vatSys profile (`lineColours`, null before the profile loads), recording and replay (`playback`: `{state, calls, settings}`), whether AFK is on (`afk`), the alerts (`alerts`: `{blocked, settings}`) and the media effects' settings (`effects`). |
 | `coordination_call`, `coordination_answer`, `coordination_hangup` | `{provider, id}` |
 | `coordination_hangup_all` | none (the END key) |
 | `radio_set_rx`, `radio_set_tx` | `{id, value}`. TX on turns RX on; RX off turns TX off |
@@ -125,7 +128,7 @@ camelCase strings.
 | `afk_set` | `{value}`. The AFK key: turns AFK, and vatSys's Request Break, on or off. Marks the PLAY BACK list |
 | `alerts_set_settings` | `{settings}`. Applies and saves the Blocked and handoff alerts' settings (`blockedTone`: `off`, `during` or `after`), and returns them as applied |
 
-Events: `session`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`, `window:always_on_top`, `calls:history`, `audio:volumes` and `audio:devices` (after any UI changes them, and the devices after vatSys's `Audio.DevicesChanged`), `remote_access` (after it is turned on or off), `playback:state` (sent only when it changes, checked about every 200 ms), `playback:calls` (the PLAY BACK list of recordings, newest first), `playback:settings`, `afk`, `alerts:blocked` (who called over the controller, and the frequencies being called on over them; sent only when it changes), `alerts:settings` and `audio:effects`. Each carries the whole new value, so every UI's settings follow the others. `audio:input_level` (a number, 0 to 1) goes only to the UIs metering.
+Events: `session`, `radar:selected_pilot`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`, `window:always_on_top`, `calls:history`, `audio:volumes` and `audio:devices` (after any UI changes them, and the devices after vatSys's `Audio.DevicesChanged`), `remote_access` (after it is turned on or off), `playback:state` (sent only when it changes, checked about every 200 ms), `playback:calls` (the PLAY BACK list of recordings, newest first), `playback:settings`, `afk`, `alerts:blocked` (who called over the controller, and the frequencies being called on over them; sent only when it changes), `alerts:settings` and `audio:effects`. Each carries the whole new value, so every UI's settings follow the others. `audio:input_level` (a number, 0 to 1) goes only to the UIs metering.
 
 The `window_*` commands and event are for the UI in the vatSys window, which opens the page with `?desktop`. A UI in a browser zooms itself and uses the browser's full screen.
 
@@ -222,15 +225,15 @@ reaches vatSys through the providers like the rest:
 
 - **Playback** (`Core/Playback`): `PlaybackService` records, stores and replays the calls (SAY AGAIN and PLAY BACK).
   It follows transmitting through `IRadioProvider`, and the lines through `CoordinationService`.
-- **AFK** (`Core/Afk`): `AfkService` turns vatSys's Request Break on and off through `ISessionProvider`, and turns AFK
-  off when the controller comes back. Playback marks the PLAY BACK list.
+- **AFK** (`Core/Afk`): `AfkService` turns Request Break on and off through `IRequestBreak`, and turns AFK off when
+  the controller turns Request Break off. Playback marks the PLAY BACK list.
 - **Alerts** (`Core/Alerts`): `AlertService` shows and sounds Blocked, and plays the handoff tones through
   `IAlertOutput`.
 - **Audio effects** (`Core/Audio`): `AudioEffects` pauses media and lowers Discord's volume while the radio is busy.
 - **Extension** (`VSCSExtension/VatSys/Hooks`): `VatSysHooks` hooks vatSys, feeds the features, and undoes every hook
-  in `Stop`. `VatSysBridge` holds the reflection into vatSys, Audio for VATSIM and Mumble. The session provider gives
-  the selected pilot and Request Break, and the radio provider who is being received and who calls over the
-  controller.
+  in `Stop`. `VatSysBridge` holds the reflection into vatSys, Audio for VATSIM and Mumble. `VatSysRequestBreak` reaches
+  Request Break, and the radio provider gives who is being received and who calls over the controller. The PLAY BACK
+  page highlights the calls of the pilot selected on the radar (`ISelectedPilotProvider`), which the hub sends.
 - **UI**: the SAY AGAIN, PLAY BACK and AFK keys (`FunctionKeys.tsx`), the PLAY BACK window (`PlaybackPage.tsx`: each
   record's type (Rx, Tx, or Ph for a line call), start time and ID (the frequency, the other party, or CONF), in the
   call list's table (`List.tsx`), and Play, Play continuous, Stop and DELETE ALL, which asks first), the red flash

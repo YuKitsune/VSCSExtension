@@ -17,7 +17,7 @@ function PlaybackPage() {
     const state = useVscsStore(state => state.playback);
     const rows = useVscsStore(state => state.playbackCalls);
     const settings = useVscsStore(state => state.playbackSettings);
-    const selectedPilot = useVscsStore(state => state.session.selectedPilot);
+    const selectedPilot = useVscsStore(state => state.selectedPilot);
     const [chosen, setChosen] = useState<number>();
     const [confirmingDelete, setConfirmingDelete] = useState(false);
 

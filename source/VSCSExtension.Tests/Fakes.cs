@@ -1,7 +1,9 @@
 using VSCSExtension.Core;
+using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Radar;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Remote;
 using VSCSExtension.Core.Session;
@@ -153,13 +155,33 @@ sealed class FakeSessionProvider : ISessionProvider
     public event EventHandler? SessionChanged;
 
     public void RaiseSessionChanged() => SessionChanged?.Invoke(this, EventArgs.Empty);
+}
 
-    public bool? RequestBreak { get; set; }
+sealed class FakeRequestBreak : IRequestBreak
+{
+    public bool Available { get; set; } = true;
 
-    public Task SetRequestBreak(bool on, CancellationToken cancellationToken)
+    public bool On { get; set; }
+
+    public Task Set(bool on, CancellationToken cancellationToken)
     {
-        if (RequestBreak is not null) RequestBreak = on;
+        if (Available) On = on;
         return Task.CompletedTask;
+    }
+}
+
+sealed class FakeSelectedPilotProvider : ISelectedPilotProvider
+{
+    public SelectedPilot? Pilot { get; private set; }
+
+    public SelectedPilot? GetSelectedPilot() => Pilot;
+
+    public event EventHandler? SelectedPilotChanged;
+
+    public void Select(SelectedPilot? pilot)
+    {
+        Pilot = pilot;
+        SelectedPilotChanged?.Invoke(this, EventArgs.Empty);
     }
 }
 

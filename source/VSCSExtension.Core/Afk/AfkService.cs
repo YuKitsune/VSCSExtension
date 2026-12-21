@@ -1,10 +1,9 @@
 using Microsoft.Extensions.Logging;
-using VSCSExtension.Core.Session;
 
 namespace VSCSExtension.Core.Afk;
 
 /// <summary>
-/// The AFK key: away from the keyboard. Keeps vatSys's Request Break in step with it, through the session provider,
+/// The AFK key: away from the keyboard. Keeps the controller's Request Break (<see cref="IRequestBreak"/>) in step with it,
 /// and tells PLAY BACK (<see cref="Changed"/>) so that it keeps the calls made while away and marks the list.
 /// </summary>
 /// <remarks>Thread-safe: the UIs' commands arrive on the web server's threads.</remarks>
@@ -18,14 +17,14 @@ public sealed class AfkService : IDisposable
     Timer? _timer;
     bool _failed;
 
-    public AfkService(ISessionProvider session, ILogger<AfkService> logger, Func<DateTime>? clock = null)
+    public AfkService(IRequestBreak requestBreak, ILogger<AfkService> logger, Func<DateTime>? clock = null)
     {
         _logger = logger;
         _mode = new AfkMode(
-            canRequestBreak: () => session.RequestBreak is not null,
-            breakOn: () => session.RequestBreak == true,
+            canRequestBreak: () => requestBreak.Available,
+            breakOn: () => requestBreak.On,
             // AFK only reads Request Break again once it is set, so it waits for it
-            setBreak: on => session.SetRequestBreak(on, CancellationToken.None).GetAwaiter().GetResult(),
+            setBreak: on => requestBreak.Set(on, CancellationToken.None).GetAwaiter().GetResult(),
             clock);
         _mode.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -65,7 +64,7 @@ public sealed class AfkService : IDisposable
             catch (Exception ex)
             {
                 _failed = true;
-                // The session provider tells the controller if Request Break fails
+                // IRequestBreak tells the controller if Request Break fails
                 _logger.LogError(ex, "AFK stopped following Request Break");
             }
         }

@@ -6,6 +6,7 @@ using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Playback;
+using VSCSExtension.Core.Radar;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Remote;
 
@@ -16,6 +17,8 @@ public class RemoteHubTests
     readonly FakeCoordinationProvider _vatSys = new("vatsys");
     readonly FakeRadioProvider _radio = new();
     readonly FakeSessionProvider _session = new();
+    readonly FakeSelectedPilotProvider _selectedPilot = new();
+    readonly FakeRequestBreak _requestBreak = new();
 
     RemoteHub CreateHub(
         IAudioSettings? audio = null,
@@ -24,15 +27,15 @@ public class RemoteHubTests
         ILineColourProvider? lineColours = null)
     {
         var coordination = new CoordinationService([_vatSys]);
-        var afk = new AfkService(_session, NullLogger<AfkService>.Instance);
+        var afk = new AfkService(_requestBreak, NullLogger<AfkService>.Instance);
         var playback = new PlaybackService(
             new FakeSettingsProvider<PlaybackSettings>(), _radio, coordination, afk, NullLogger<PlaybackService>.Instance);
         var alerts = new AlertService(
             new FakeSettingsProvider<AlertSettings>(), new FakeAlertOutput(), _radio, NullLogger<AlertService>.Instance);
         var effects = new AudioEffects(
             new FakeSettingsProvider<EffectsSettings>(), _radio, coordination, playback, alerts, NullLogger<AudioEffects>.Instance);
-        return new RemoteHub(coordination, _radio, _session, audio ?? new FakeAudioSettings(), playback, afk, alerts, effects,
-            window, remoteAccess, lineColours);
+        return new RemoteHub(coordination, _radio, _session, _selectedPilot, audio ?? new FakeAudioSettings(), playback, afk,
+            alerts, effects, window, remoteAccess, lineColours);
     }
 
     static async Task<JsonElement> Send(RemoteHub hub, string message)
@@ -457,20 +460,36 @@ public class RemoteHubTests
     [Fact]
     public async Task Afk_TurnsOnRequestBreak_AndIsToldToEveryUi()
     {
-        _session.RequestBreak = false;
         using var hub = CreateHub();
         var events = new List<JsonElement>();
         hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement.Clone());
 
         await Send(hub, """{"type":"invoke","id":"1","cmd":"afk_set","args":{"value":true}}""");
-        var on = _session.RequestBreak;
+        var on = _requestBreak.On;
         await Send(hub, """{"type":"invoke","id":"2","cmd":"afk_set","args":{"value":false}}""");
 
-        on.ShouldBe(true);
-        _session.RequestBreak.ShouldBe(false);
+        on.ShouldBeTrue();
+        _requestBreak.On.ShouldBeFalse();
         events.Where(e => e.GetProperty("name").GetString() == "afk")
             .Select(e => e.GetProperty("payload").GetBoolean())
             .ShouldBe([true, false]);
+    }
+
+    [Fact]
+    public async Task SelectedPilot_IsInTheState_AndFollowed()
+    {
+        _selectedPilot.Select(new SelectedPilot("QFA1", "Jo Bloggs"));
+        using var hub = CreateHub();
+        var events = new List<JsonElement>();
+        hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement.Clone());
+
+        var state = await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}""");
+        _selectedPilot.Select(null);
+
+        state.GetProperty("data").GetProperty("selectedPilot").GetProperty("callsign").GetString().ShouldBe("QFA1");
+        var changed = events.ShouldHaveSingleItem();
+        changed.GetProperty("name").GetString().ShouldBe("radar:selected_pilot");
+        changed.GetProperty("payload").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
     [Fact]

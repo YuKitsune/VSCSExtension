@@ -5,6 +5,7 @@ using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Playback;
+using VSCSExtension.Core.Radar;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Session;
 
@@ -173,6 +174,9 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Payload: <see cref="SessionInfo"/>.</summary>
         public const string Session = "session";
 
+        /// <summary>Payload: the <see cref="Radar.SelectedPilot"/>, or null.</summary>
+        public const string SelectedPilot = "radar:selected_pilot";
+
         /// <summary>Payload: every <see cref="CoordinationLine"/>.</summary>
         public const string Lines = "coordination:lines";
 
@@ -234,6 +238,7 @@ public sealed class RemoteHub : IDisposable
     /// <summary>Everything the UI shows. The UI asks for it when it connects, then follows the events.</summary>
     public sealed record StateSnapshot(
         SessionInfo Session,
+        SelectedPilot? SelectedPilot,
         IReadOnlyList<CoordinationLine> Lines,
         IReadOnlyList<DirectAccessTab> Tabs,
         IReadOnlyList<RadioStation> Stations,
@@ -256,6 +261,7 @@ public sealed class RemoteHub : IDisposable
     readonly CoordinationService _coordination;
     readonly IRadioProvider _radio;
     readonly ISessionProvider _session;
+    readonly ISelectedPilotProvider _selectedPilot;
     readonly IDesktopWindow? _window;
     readonly IRemoteAccess? _remoteAccess;
     readonly ILineColourProvider? _lineColours;
@@ -278,6 +284,7 @@ public sealed class RemoteHub : IDisposable
         CoordinationService coordination,
         IRadioProvider radio,
         ISessionProvider session,
+        ISelectedPilotProvider selectedPilot,
         IAudioSettings audio,
         PlaybackService playback,
         AfkService afk,
@@ -291,6 +298,7 @@ public sealed class RemoteHub : IDisposable
         _coordination = coordination;
         _radio = radio;
         _session = session;
+        _selectedPilot = selectedPilot;
         _window = window;
         _remoteAccess = remoteAccess;
         _lineColours = lineColours;
@@ -310,6 +318,7 @@ public sealed class RemoteHub : IDisposable
         _radio.TransmittingChanged += OnTransmittingChanged;
         _radio.CrossCoupledChanged += OnCrossCoupledChanged;
         _session.SessionChanged += OnSessionChanged;
+        _selectedPilot.SelectedPilotChanged += OnSelectedPilotChanged;
         if (_window is not null)
         {
             _window.FullscreenChanged += OnFullscreenChanged;
@@ -541,6 +550,7 @@ public sealed class RemoteHub : IDisposable
         var lines = _coordination.GetLines();
         return new StateSnapshot(
             _session.GetSession(),
+            _selectedPilot.GetSelectedPilot(),
             lines,
             _coordination.GetTabs(lines),
             _radio.GetStations(),
@@ -630,6 +640,8 @@ public sealed class RemoteHub : IDisposable
 
     void OnSessionChanged(object? sender, EventArgs e) => Emit(Events.Session, _session.GetSession());
 
+    void OnSelectedPilotChanged(object? sender, EventArgs e) => Emit(Events.SelectedPilot, _selectedPilot.GetSelectedPilot());
+
     void OnFullscreenChanged(bool fullscreen) => Emit(Events.WindowFullscreen, fullscreen);
 
     void OnAlwaysOnTopChanged(bool alwaysOnTop) => Emit(Events.WindowAlwaysOnTop, alwaysOnTop);
@@ -684,7 +696,7 @@ public sealed class RemoteHub : IDisposable
         Broadcast?.Invoke(message);
     }
 
-    void Emit(string name, object payload) => Broadcast?.Invoke(Serialize(new { type = "event", name, payload }));
+    void Emit(string name, object? payload) => Broadcast?.Invoke(Serialize(new { type = "event", name, payload }));
 
     static string Serialize(object value) => JsonSerializer.Serialize(value, JsonOptions);
 
@@ -736,6 +748,7 @@ public sealed class RemoteHub : IDisposable
         _radio.TransmittingChanged -= OnTransmittingChanged;
         _radio.CrossCoupledChanged -= OnCrossCoupledChanged;
         _session.SessionChanged -= OnSessionChanged;
+        _selectedPilot.SelectedPilotChanged -= OnSelectedPilotChanged;
         _meter.Dispose();
         _audio.DevicesChanged -= OnDevicesChanged;
         if (_window is not null)
