@@ -17,9 +17,6 @@ public enum StationSource
     /// <summary>The controller's own position: its sectors, its controller info, and its callsign.</summary>
     OwnPosition,
 
-    /// <summary>Audio for Voice: a station in range of the controller.</summary>
-    InRange,
-
     /// <summary>The profile: another sector in its Sectors.xml.</summary>
     Profile
 }

@@ -204,8 +204,8 @@ export type StationOption = {
     positionId: string | null;
     /** Its frequency in Hz, if it is known. */
     frequency: number | null;
-    /** Where it comes from: the controller's own position, AFV's stations in range, or the profile's other sectors. */
-    source: "ownPosition" | "inRange" | "profile";
+    /** Where it comes from: the controller's own position, or the profile's other sectors. */
+    source: "ownPosition" | "profile";
 };
 
 /** A call in the history, as the telephone page's call list shows it. */

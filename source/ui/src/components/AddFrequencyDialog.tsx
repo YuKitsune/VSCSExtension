@@ -6,20 +6,23 @@ import type {StationOption} from "../lib/types.ts";
 import Button from "./Button.tsx";
 import List from "./telephone/List.tsx";
 
-// A station's key: 8.5rem by 3.5rem
-const KEY_WIDTH_REM = 8.5;
-const KEY_HEIGHT_REM = 3.5;
+// The lists the dialog shows: the controller's own position's stations, or the profile's other sectors (from
+// Sectors.xml)
+type Shown = "own" | "profile";
 
-// Adds a station's frequencies to the VSCS: the controller's own position's stations first, as keys with their
-// frequencies, then every AFV station in range, or the profile's other sectors (from Sectors.xml), in a list as the
-// telephone's call list. Any number can be chosen, and are added together. Nothing to type, so a tablet's keyboard does
-// not come up. The list moves with its arrow keys, as the page does not scroll.
+// The characters of a callsign or a position ID (A-Z, 0-9, - and _), and the frequency's point
+const FILTER_CHARACTERS = /^[A-Z0-9_.-]$/;
+
+// Adds a station's frequencies to the VSCS. It opens on the controller's own position's stations. The profile's other
+// sectors, a long list, have a filter typed on keys of its own, so a tablet's keyboard does not come up (a computer's
+// keys type into it too). Any number can be chosen, from either list, and are added together.
 function AddFrequencyDialog(props: {onClose: () => void}) {
     const [options, setOptions] = useState<StationOption[] | undefined>();
     // The stations chosen to add, in the order they were chosen
     const [chosen, setChosen] = useState<string[]>([]);
-    // The list the grid shows: AFV's stations in range, or the profile's other sectors (undefined: the default)
-    const [shownList, setShownList] = useState<"inRange" | "profile" | undefined>();
+    // The list shown (undefined: the default)
+    const [shownList, setShownList] = useState<Shown | undefined>();
+    const [filter, setFilter] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | undefined>();
 
@@ -36,6 +39,28 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
                 setError(message(e));
             });
     }, [linked]);
+
+    const own = options?.filter(o => o.source === "ownPosition") ?? [];
+    const profile = options?.filter(o => o.source === "profile") ?? [];
+    // The own position's stations, unless there are none
+    const shown: Shown = shownList ?? (own.length > 0 || profile.length === 0 ? "own" : "profile");
+    const filtered = shown === "profile";
+    const listed = filtered ? profile.filter(o => matches(o, filter)) : own;
+
+    // A computer's keys type into the filter, as its own keys do
+    useEffect(() => {
+        if (!filtered) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.ctrlKey || e.altKey || e.metaKey) return;
+            if (e.key === "Backspace") setFilter(f => f.slice(0, -1));
+            else if (e.key === "Escape") setFilter("");
+            else if (FILTER_CHARACTERS.test(e.key.toUpperCase())) setFilter(f => f + e.key.toUpperCase());
+            else return;
+            e.preventDefault();
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [filtered]);
 
     // Adds the chosen stations one after another. Those that fail stay chosen, with what went wrong; when all are
     // added, the dialog closes.
@@ -65,90 +90,76 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
     const toggle = (name: string) =>
         setChosen(current => (current.includes(name) ? current.filter(n => n !== name) : [...current, name]));
 
-    const own = options?.filter(o => o.source === "ownPosition") ?? [];
-    const inRange = options?.filter(o => o.source === "inRange") ?? [];
-    const profile = options?.filter(o => o.source === "profile") ?? [];
-    // The stations in range, unless there are none or the profile's are chosen
-    const list = shownList ?? (inRange.length === 0 && profile.length > 0 ? "profile" : "inRange");
-    const listed = list === "profile" ? profile : inRange;
-
-    const frequency = (option: StationOption) =>
-        option.frequency !== null ? (option.frequency / 1_000_000).toFixed(3) : "---.---";
-
-    const key = (option: StationOption) => (
-        <Button
-            key={option.callsign}
-            color={chosen.includes(option.callsign) ? "blue" : "cyan"}
-            className="shrink-0 px-1"
-            style={{width: `${KEY_WIDTH_REM}rem`, height: `${KEY_HEIGHT_REM}rem`}}
-            title={option.callsign}
-            disabled={busy}
-            onClick={() => toggle(option.callsign)}
-        >
-            <p className="w-full truncate leading-5 font-semibold">{option.positionId ?? option.callsign}</p>
-            <p className="w-full truncate leading-4 text-sm font-normal">
-                {frequency(option)}
-                {option.positionId !== null && <span className="text-xs"> {option.callsign}</span>}
-            </p>
-        </Button>
-    );
+    const show = (list: Shown) => {
+        setShownList(list);
+        setFilter("");
+    };
 
     // In the page body, so no panel's stacking can put anything over it
     return createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={props.onClose}>
             <div
-                className="w-[48rem] max-w-[95vw] h-[85vh] overflow-hidden flex flex-col gap-3 p-4 bg-gray-300 border-2 border-gray-700 rounded-md"
+                className="w-[48rem] max-w-[95vw] h-[85vh] overflow-hidden flex flex-col gap-2 p-4 bg-gray-300 border-2 border-gray-700 rounded-md"
                 onClick={e => e.stopPropagation()}
             >
                 <p className="text-lg font-bold">Add frequency</p>
 
                 {options === undefined ? (
-                    <p className="grow">Loading the stations from AFV...</p>
+                    <p className="grow">Loading the stations...</p>
                 ) : (
                     <>
-                        {own.length > 0 && (
-                            <div className="flex flex-col gap-1 shrink-0">
-                                <span className="text-sm font-semibold">Your position's stations</span>
-                                <div className="flex flex-row flex-wrap gap-1">{own.map(key)}</div>
-                            </div>
-                        )}
-                        <div className="grow min-h-0 flex flex-col gap-1">
-                            <div className="h-9 shrink-0 flex flex-row items-center gap-1">
-                                <span className="text-sm font-semibold">Other stations</span>
-                                <ListButton
-                                    label={`In range (${inRange.length})`}
-                                    active={list === "inRange"}
-                                    onClick={() => setShownList("inRange")}
-                                />
-                                <ListButton
-                                    label={`Profile (${profile.length})`}
-                                    active={list === "profile"}
-                                    onClick={() => setShownList("profile")}
-                                />
-                            </div>
-                            {listed.length === 0 ? (
-                                <p className="grow text-sm">
-                                    {list === "inRange"
-                                        ? "None. Connect to VATSIM, with Audio for Voice, to see the stations in range."
-                                        : "None. The profile has no other sectors with a frequency."}
-                                </p>
-                            ) : (
-                                <List
-                                    key={list}
-                                    className="w-full grow min-h-0"
-                                    items={listed}
-                                    selected={index => chosen.includes(listed[index].callsign)}
-                                    onSelect={index => !busy && toggle(listed[index].callsign)}
-                                    header={[{title: "Position"}, {title: "Callsign"}, {title: "Frequency"}]}
-                                    columns={["1fr", "2fr", "1fr"]}
-                                    row={o => [
-                                        <p className="truncate">{o.positionId ?? ""}</p>,
-                                        <p className="truncate">{o.callsign}</p>,
-                                        <p className="truncate">{frequency(o)}</p>,
-                                    ]}
-                                />
+                        <div className="h-10 shrink-0 flex flex-row items-center gap-1">
+                            <ListButton
+                                label={`Your position (${own.length})`}
+                                active={shown === "own"}
+                                onClick={() => show("own")}
+                            />
+                            <ListButton
+                                label={`Profile (${profile.length})`}
+                                active={shown === "profile"}
+                                onClick={() => show("profile")}
+                            />
+                            {filtered && (
+                                // Typed on the keys under the list: not a text field, which would bring up a tablet's
+                                // keyboard
+                                <div className="h-full grow min-w-0 px-2 flex items-center bg-yellow-50 border-2 border-t-gray-700 border-l-gray-700 border-r-gray-100 border-b-gray-100 rounded font-semibold">
+                                    {filter === "" ? (
+                                        <span className="truncate font-normal text-slate-500">
+                                            Callsign, position or frequency
+                                        </span>
+                                    ) : (
+                                        <span className="truncate">{filter}</span>
+                                    )}
+                                </div>
                             )}
                         </div>
+
+                        {listed.length === 0 ? (
+                            <p className="grow text-sm">{emptyText(shown, filter)}</p>
+                        ) : (
+                            <List
+                                key={`${shown}/${filter}`}
+                                className="w-full grow min-h-0"
+                                items={listed}
+                                selected={index => chosen.includes(listed[index].callsign)}
+                                onSelect={index => !busy && toggle(listed[index].callsign)}
+                                header={[{title: "Position"}, {title: "Callsign"}, {title: "Frequency"}]}
+                                columns={["1fr", "2fr", "1fr"]}
+                                row={o => [
+                                    <p className="truncate">{o.positionId ?? ""}</p>,
+                                    <p className="truncate">{o.callsign}</p>,
+                                    <p className="truncate">{frequencyText(o)}</p>,
+                                ]}
+                            />
+                        )}
+
+                        {filtered && (
+                            <FilterKeys
+                                onType={character => setFilter(f => f + character)}
+                                onDelete={() => setFilter(f => f.slice(0, -1))}
+                                onClear={() => setFilter("")}
+                            />
+                        )}
                     </>
                 )}
 
@@ -174,17 +185,75 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
     );
 }
 
-// A key choosing which list the grid shows: blue while it is shown
+// The filter's keys: the characters of a callsign (A-Z, 0-9, - and _) and the frequency's point, a key to delete the
+// last one, and one to clear them all
+function FilterKeys(props: {onType: (character: string) => void; onDelete: () => void; onClear: () => void}) {
+    const rows = ["1234567890", "QWERTYUIOP-", "ASDFGHJKL_.", "ZXCVBNM"];
+
+    return (
+        <div className="shrink-0 grid grid-cols-11 gap-1">
+            {/* Placed first, so the characters flow around it: after the digits */}
+            <Button
+                color="gray"
+                className="h-9 w-full text-base col-start-11 row-start-1"
+                title="Delete"
+                onClick={props.onDelete}
+            >
+                ⌫
+            </Button>
+            {rows.map(row =>
+                [...row].map(character => (
+                    <Button
+                        key={character}
+                        color="gray"
+                        className="h-9 w-full text-base"
+                        onClick={() => props.onType(character)}
+                    >
+                        {character}
+                    </Button>
+                )),
+            )}
+            <Button color="gray" className="h-9 w-full text-base col-span-4" onClick={props.onClear}>
+                Clear
+            </Button>
+        </div>
+    );
+}
+
+// A key choosing which list is shown: blue while it is
 function ListButton(props: {label: string; active: boolean; onClick: () => void}) {
     return (
         <Button
             color={props.active ? "blue" : "gray"}
-            className="h-full w-auto px-3 text-sm whitespace-nowrap"
+            className="h-full w-auto shrink-0 px-3 text-sm whitespace-nowrap"
             onClick={props.onClick}
         >
             {props.label}
         </Button>
     );
+}
+
+const frequencyText = (option: StationOption) =>
+    option.frequency !== null ? (option.frequency / 1_000_000).toFixed(3) : "---.---";
+
+// A station matches if its callsign or position ID has the filter in it, or its frequency has the filter's digits in it
+// ("1244" and "124.4" both find 124.400)
+function matches(option: StationOption, filter: string): boolean {
+    if (filter === "") return true;
+    if (option.callsign.toUpperCase().includes(filter)) return true;
+    if (option.positionId?.toUpperCase().includes(filter)) return true;
+    const digits = filter.replace(/\./g, "");
+    return /^[0-9]+$/.test(digits) && frequencyText(option).replace(".", "").includes(digits);
+}
+
+function emptyText(shown: Shown, filter: string): string {
+    if (filter !== "") return `Nothing matches ${filter}.`;
+    switch (shown) {
+        case "own":
+            return "None. Your position's stations are all on the VSCS already.";
+        case "profile":
+            return "None. The profile has no other sectors with a frequency.";
+    }
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));

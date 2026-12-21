@@ -127,13 +127,12 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
     }
 
     // First the stations vatSys's own add frequency page offers: the callsigns of the controller's position, its
-    // sectors' and its controller info's, then the controller's own callsign. Then every AFV station in range of the
-    // controller, by name. Each with its frequency from AFV; a station in range without one cannot be added, so it is
-    // left out. Then the profile's other sectors, by position ID, with their frequencies from Sectors.xml. Stations
-    // already on the VSCS are left out.
+    // sectors' and its controller info's, then the controller's own callsign, each with its frequency from AFV. Then the
+    // profile's other sectors, by position ID, with their frequencies from Sectors.xml. Stations already on the VSCS are
+    // left out.
     public async Task<IReadOnlyList<StationOption>> GetStationOptions(CancellationToken cancellationToken)
     {
-        var (own, callsign, api, loaded) = await VatSysThread.Run(() =>
+        var (own, api, loaded) = await VatSysThread.Run(() =>
         {
             var callsigns = new List<string>();
             var position = MMI.PrimePosition;
@@ -157,46 +156,36 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
             var onVscs = new HashSet<string>(
                 Audio.VSCSFrequencies.Where(f => f?.Name is not null).Select(f => f.Name),
                 StringComparer.OrdinalIgnoreCase);
-            return (names, Network.IsConnected ? Network.Callsign : null, AfvStations.GetApi(), onVscs);
+            return (names, AfvStations.GetApi(), onVscs);
         });
 
-        IReadOnlyList<string> inRange = [];
         IReadOnlyDictionary<string, uint?> frequencies = new Dictionary<string, uint?>();
-        if (api is not null && !string.IsNullOrWhiteSpace(callsign))
+        if (api is not null)
         {
             try
             {
-                inRange = await AfvStations.InRange(api, callsign!);
-                frequencies = await AfvStations.FrequenciesOf(api, own.Concat(inRange), cancellationToken);
+                frequencies = await AfvStations.FrequenciesOf(api, own, cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Cannot read the stations in range from AFV");
+                logger.LogWarning(ex, "Cannot read the stations' frequencies from AFV");
             }
         }
-
-        var ownSet = new HashSet<string>(own, StringComparer.OrdinalIgnoreCase);
-        var others = inRange
-            .Where(n => !ownSet.Contains(n) && frequencies.TryGetValue(n, out var f) && f is not null)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
-            .ToList();
 
         // Position IDs, and the rest of the profile's sectors (Sectors.xml) with their own frequencies, are read on
         // vatSys's thread
         return await VatSysThread.Run<IReadOnlyList<StationOption>>(() =>
         {
-            var options = own.Select(n => (Name: n, Source: StationSource.OwnPosition))
-                .Concat(others.Select(n => (Name: n, Source: StationSource.InRange)))
-                .Where(s => !loaded.Contains(s.Name))
-                .Select(s => new StationOption(
-                    s.Name,
-                    PositionIds.FindByCallsign(s.Name),
-                    frequencies.TryGetValue(s.Name, out var f) ? f : null,
-                    s.Source))
+            var options = own
+                .Where(n => !loaded.Contains(n))
+                .Select(n => new StationOption(
+                    n,
+                    PositionIds.FindByCallsign(n),
+                    frequencies.TryGetValue(n, out var f) ? f : null,
+                    StationSource.OwnPosition))
                 .ToList();
 
-            var offered = new HashSet<string>(own.Concat(others), StringComparer.OrdinalIgnoreCase);
+            var offered = new HashSet<string>(own, StringComparer.OrdinalIgnoreCase);
             options.AddRange(PositionIds.All()
                 .Where(s => s.Frequency > 0 && !offered.Contains(s.Callsign) && !loaded.Contains(s.Callsign))
                 .GroupBy(s => s.Callsign, StringComparer.OrdinalIgnoreCase)

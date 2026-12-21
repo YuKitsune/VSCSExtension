@@ -5,8 +5,7 @@ using vatsys;
 namespace VSCSExtension.VatSys;
 
 /// <summary>
-/// Reads Audio for Voice's stations through vatSys's own AFV client: the stations in range of the controller, and each
-/// one's frequency. vatSys's add frequency page looks stations up the same way (AFV.GetFrequencies). These are reads
+/// Reads Audio for Voice's stations' frequencies through vatSys's own AFV client. vatSys's add frequency page looks stations up the same way (AFV.GetFrequencies). These are reads
 /// from the AFV API with vatSys's own session; nothing is sent to the VATSIM network.
 /// </summary>
 /// <remarks>
@@ -33,16 +32,6 @@ static class AfvStations
             return null;
 
         return client.GetType().GetProperty("ApiServerConnection")?.GetValue(client);
-    }
-
-    /// <summary>The names of the stations in range of the callsign, as AFV gives them.</summary>
-    public static async Task<IReadOnlyList<string>> InRange(object api, string callsign)
-    {
-        var method = api.GetType().GetMethod("GetStationsInRange", [typeof(string)]);
-        if (method?.Invoke(api, [callsign]) is not Task<IEnumerable<string>> task)
-            return [];
-
-        return (await task.ConfigureAwait(false))?.Where(n => !string.IsNullOrWhiteSpace(n)).ToList() ?? [];
     }
 
     /// <summary>The stations' frequencies in Hz, looked up a few at a time. A station AFV has no frequency for is null.</summary>
