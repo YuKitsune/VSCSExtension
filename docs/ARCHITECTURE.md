@@ -94,7 +94,7 @@ camelCase strings.
 
 | Command | Args |
 |---|---|
-| `state_get` | none. Returns the session, the pilot selected on the radar (`selectedPilot`, or null), lines, direct access tabs (`tabs`), stations, whether transmitting and cross-coupled, the call history (`calls`), the line keys' colours from the vatSys profile (`lineColours`, null before the profile loads), recording and replay (`playback`: `{state, calls, settings}`), AFK (`afk`: `{on, periods}`, the recent times away as `{startUtc, endUtc}`), the alerts (`alerts`: `{blocked, settings}`) and the media effects' settings (`effects`). |
+| `state_get` | none. Returns the session, the pilot selected on the radar (`selectedPilot`, or null), lines, direct access tabs (`tabs`), stations, whether transmitting, the call history (`calls`), the line keys' colours from the vatSys profile (`lineColours`, null before the profile loads), recording and replay (`playback`: `{state, calls, settings}`), AFK (`afk`: `{on, periods}`, the recent times away as `{startUtc, endUtc}`), the alerts (`alerts`: `{blocked, settings}`) and the media effects' settings (`effects`). |
 | `coordination_call`, `coordination_answer`, `coordination_hangup` | `{provider, id}` |
 | `coordination_hangup_all` | none (the END key) |
 | `radio_set_rx`, `radio_set_tx` | `{id, value}`. TX on turns RX on; RX off turns TX off |
@@ -102,7 +102,6 @@ camelCase strings.
 | `radio_add` | `{name, group}`. Adds (the UI always sends `group: false`; with it, vatSys also adds the station's AFV VCCS stations, which are usually none) a station's frequencies (`Audio.LoadFrequency`, as vatSys's own add page); they arrive as a `radio:stations` event. Needs a VATSIM connection |
 | `radio_remove` | `{id}`. Removes a frequency (`Audio.RemoveFrequency`, as vatSys's own remove page) |
 | `radio_ptt` | `{value}`. Presses or releases push to talk for this UI. The extension transmits while any UI holds it, and a UI that disconnects lets go. vatSys has no public API for this, so it sets the private `Audio.Transmitting`, as vatSys's own PTT keys do; it never releases a transmission from the PTT key |
-| `radio_set_cross_coupled` | `{value}`. Turns cross-coupling (CPL) on or off: vatSys's `Audio.GroupFrequencies`, which makes vatSys cross-couple the frequencies with TX on in Audio for Voice. The extension turns it on when it starts |
 | `window_zoom` | `{change}`: `increase`, `decrease` or `reset`. Zooms the vatSys window; returns the new zoom |
 | `window_get_zoom` | none. Returns the vatSys window's zoom (the settings page shows it) |
 | `window_set_fullscreen` | `{value}`. Returns whether the vatSys window is full screen |
@@ -135,7 +134,7 @@ extension itself, act as the SAY AGAIN key does.
 | `afk_set` | `{value}`. The AFK key: turns AFK, and vatSys's Request Break, on or off |
 | `alerts_set_settings` | `{settings}`. Applies and saves the Blocked and handoff alerts' settings (`blockedTone`: `off`, `during` or `after`), and returns them as applied |
 
-Events: `session`, `radar:selected_pilot`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`, `window:always_on_top`, `calls:history`, `audio:volumes` and `audio:devices` (after any UI changes them, and the devices after vatSys's `Audio.DevicesChanged`), `remote_access` (after it is turned on or off), `playback:state` (sent only when it changes, checked about every 200 ms), `playback:recordings` (the recordings kept, newest first), `playback:settings`, `afk`, `alerts:blocked` (who blocked the controller, and the frequencies on which they are being blocked; sent only when it changes), `alerts:settings` and `audio:effects`. Each carries the whole new value, so every UI's settings follow the others. `audio:input_level` (a number, 0 to 1) goes only to the UIs metering.
+Events: `session`, `radar:selected_pilot`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `window:fullscreen`, `window:always_on_top`, `calls:history`, `audio:volumes` and `audio:devices` (after any UI changes them, and the devices after vatSys's `Audio.DevicesChanged`), `remote_access` (after it is turned on or off), `playback:state` (sent only when it changes, checked about every 200 ms), `playback:recordings` (the recordings kept, newest first), `playback:settings`, `afk`, `alerts:blocked` (who blocked the controller, and the frequencies on which they are being blocked; sent only when it changes), `alerts:settings` and `audio:effects`. Each carries the whole new value, so every UI's settings follow the others. `audio:input_level` (a number, 0 to 1) goes only to the UIs metering.
 
 The `window_*` commands and event are for the UI in the vatSys window, which opens the page with `?desktop`. A UI in a browser zooms itself and uses the browser's full screen.
 

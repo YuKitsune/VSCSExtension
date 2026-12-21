@@ -88,7 +88,11 @@ export const DEFAULT_LINE_COLOURS: LineColours = {
     openColdline: "#5b447a",
 };
 
-export const useVscsStore = create<VscsState>()(() => ({
+// The UI's own view of the window, kept when the link to the extension drops
+type ViewState = "filter" | "zoom" | "fullscreen" | "alwaysOnTop";
+
+// Everything that comes from the extension, and the menus and errors over it: what the UI shows while not linked
+const UNLINKED: Omit<VscsState, ViewState> = {
     linked: false,
     session: {connected: false, callsign: null, canTransmit: false, positionId: null},
     selectedPilot: null,
@@ -98,12 +102,8 @@ export const useVscsStore = create<VscsState>()(() => ({
     stations: [],
     transmitting: false,
     calls: [],
-    filter: "all",
     menu: undefined,
     lineColours: DEFAULT_LINE_COLOURS,
-    zoom: 1,
-    fullscreen: false,
-    alwaysOnTop: false,
     error: undefined,
     volumes: undefined,
     audioDevices: undefined,
@@ -115,6 +115,14 @@ export const useVscsStore = create<VscsState>()(() => ({
     playbackSettings: undefined,
     alertSettings: undefined,
     effectsSettings: undefined,
+};
+
+export const useVscsStore = create<VscsState>()(() => ({
+    ...UNLINKED,
+    filter: "all",
+    zoom: 1,
+    fullscreen: false,
+    alwaysOnTop: false,
 }));
 
 /** The UI is in the vatSys window (?desktop), not a browser. */
@@ -243,7 +251,8 @@ export function connectToExtension() {
                 setError(e);
             }
         },
-        onClose: () => useVscsStore.setState({linked: false}),
+        // Nothing from the extension stays on show once the link drops: it may have changed, or gone, meanwhile
+        onClose: () => useVscsStore.setState(UNLINKED),
         onEvent: (name, payload) => {
             switch (name) {
                 case "session":
