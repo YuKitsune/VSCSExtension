@@ -59,7 +59,7 @@ public sealed class PlaybackService : IDisposable
         CoordStore = new ClipStore(ClipStore.CoordMaxRetention);
         CoordPlayer = new ReplayPlayer();
         Playlist = new Playlist(Store, Player, CoordStore, CoordPlayer, logger);
-        Finalizer = new ClipFinalizer(Store, radio.FrequencyName, logger);
+        Finalizer = new ClipFinalizer(Store, logger);
 
         // Only one replay at a time, so it is always clear what you are hearing
         Player.PlaybackStarted += (_, _) => CoordPlayer.Stop();
@@ -142,7 +142,7 @@ public sealed class PlaybackService : IDisposable
     public void EnableCoord()
     {
         if (CoordRecorder is not null) return;
-        CoordFinalizer = new ClipFinalizer(CoordStore, _ => "Coord", _logger);
+        CoordFinalizer = new ClipFinalizer(CoordStore, _logger);
         CoordConversation = new CoordConversation(
             CoordFinalizer.Enqueue,
             Store.Snapshot,
@@ -346,7 +346,7 @@ public sealed class PlaybackService : IDisposable
     static RecordedCall ToCall(Clip clip) => new(
         clip.Id,
         clip.IsCoord ? CallDirection.Coord : clip.IsOwn ? CallDirection.Tx : CallDirection.Rx,
-        clip.IsCoord && clip.FrequencyName is "Hotline" or "Coldline" ? clip.FrequencyName : null,
+        clip.Line,
         clip.StartUtc,
         clip.EndUtc,
         clip.IsSilent ? 0 : Math.Round(clip.Duration.TotalSeconds, 1),

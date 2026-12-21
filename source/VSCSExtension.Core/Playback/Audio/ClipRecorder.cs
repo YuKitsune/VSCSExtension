@@ -27,8 +27,8 @@ public sealed class RawRecording
     /// <summary>Your own voice (PTT on frequency, or your side of a line).</summary>
     public bool IsOwn;
 
-    /// <summary>Overrides the frequency name (coord calls: "Hotline" or "Coldline").</summary>
-    public string? Name;
+    /// <summary>For a line call: "Hotline" or "Coldline", if known.</summary>
+    public string? Line;
 
     /// <summary>A line call where nobody spoke: logged (who, when, how long) with no audio.</summary>
     public bool IsSilent;

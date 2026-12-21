@@ -11,7 +11,7 @@ public sealed class Clip
 {
     private List<byte[]>? frames;
 
-    public Clip(long id, DateTime startUtc, DateTime endUtc, uint frequencyHz, string frequencyName,
+    public Clip(long id, DateTime startUtc, DateTime endUtc, uint frequencyHz, string? line,
                 IReadOnlyList<Participant> participants, bool blocked, List<byte[]> frames, int sampleCount, bool isOwn = false,
                 bool isSilent = false, bool blockedWhileTransmitting = false)
     {
@@ -22,7 +22,7 @@ public sealed class Clip
         StartUtc = startUtc;
         EndUtc = endUtc;
         FrequencyHz = frequencyHz;
-        FrequencyName = frequencyName;
+        Line = line;
         Participants = participants;
         Blocked = blocked;
         this.frames = frames;
@@ -34,7 +34,8 @@ public sealed class Clip
     public DateTime StartUtc { get; }
     public DateTime EndUtc { get; }
     public uint FrequencyHz { get; }
-    public string FrequencyName { get; }
+    /// <summary>For a line call: "Hotline" or "Coldline", if known.</summary>
+    public string? Line { get; }
     public IReadOnlyList<Participant> Participants { get; }
 
     /// <summary>The callsigns heard on a frequency call.</summary>

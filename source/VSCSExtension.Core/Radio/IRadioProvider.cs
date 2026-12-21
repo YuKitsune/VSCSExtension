@@ -76,9 +76,6 @@ public interface IRadioProvider
     /// </summary>
     IReadOnlyList<uint> BlockedFrequencies();
 
-    /// <summary>The name to keep with a frequency's recorded calls, e.g. "BIK 125.600". Can be called on any thread.</summary>
-    string FrequencyName(uint frequencyHz);
-
     /// <summary>
     /// Cross-coupling (CPL): the frequencies the controller transmits on are joined, so what is said on one goes out on
     /// all of them, pilots included.

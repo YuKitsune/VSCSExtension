@@ -58,8 +58,6 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
 
     public IReadOnlyList<uint> BlockedFrequencies() => Receivers?.BlockedFrequencies() ?? [];
 
-    public string FrequencyName(uint frequencyHz) => VatSysBridge.FrequencyName(frequencyHz);
-
     /// <summary>Starts following vatSys's frequencies. Call on vatSys's UI thread.</summary>
     public void Start()
     {

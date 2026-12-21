@@ -77,8 +77,6 @@ sealed class FakeRadioProvider : IRadioProvider
 
     public IReadOnlyList<uint> BlockedFrequencies() => Blocked.ToList();
 
-    public string FrequencyName(uint frequencyHz) => $"{frequencyHz / 1_000_000.0:0.000}";
-
     public event EventHandler? StationsChanged;
 
     public event EventHandler? TransmittingChanged;

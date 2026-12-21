@@ -530,7 +530,7 @@ public class RemoteHubTests
     {
         using var hub = CreateHub();
         var start = new DateTime(2026, 12, 21, 4, 0, 0, DateTimeKind.Utc);
-        _playback!.Store.Add(new Clip(1, start, start.AddSeconds(2), 118_500_000, "118.500",
+        _playback!.Store.Add(new Clip(1, start, start.AddSeconds(2), 118_500_000, null,
             [new FrequencyParticipant("ML-ELW_CTR", "ELW", 118_500_000), new FrequencyParticipant("ML-ELW_CTR", "ELW", 124_200_000)],
             false, [], 0, isOwn: true));
         _playback.CoordStore.Add(new Clip(2, start.AddSeconds(5), start.AddSeconds(9), 0, "Hotline",

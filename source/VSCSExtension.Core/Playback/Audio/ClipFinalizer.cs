@@ -21,16 +21,14 @@ public sealed class ClipFinalizer : IDisposable
 
     private readonly ClipStore store;
     private readonly ILogger logger;
-    private readonly Func<uint, string> frequencyName;
     private readonly BlockingCollection<RawRecording> queue = new BlockingCollection<RawRecording>();
     private readonly Thread worker;
     private readonly Dictionary<long, double> rmsById = new Dictionary<long, double>();
 
-    public ClipFinalizer(ClipStore store, Func<uint, string> frequencyName, ILogger logger)
+    public ClipFinalizer(ClipStore store, ILogger logger)
     {
         this.store = store;
         this.logger = logger;
-        this.frequencyName = frequencyName;
         worker = new Thread(Run) { IsBackground = true, Name = "AFVReplay finalizer", Priority = ThreadPriority.BelowNormal };
         worker.Start();
     }
@@ -89,7 +87,7 @@ public sealed class ClipFinalizer : IDisposable
         if (rec.IsSilent)
         {
             // A line call nobody spoke on: a log entry, no audio.
-            var silent = new Clip(store.NextId(), rec.StartUtc, rec.EndUtc, rec.FrequencyHz, rec.Name ?? frequencyName(rec.FrequencyHz),
+            var silent = new Clip(store.NextId(), rec.StartUtc, rec.EndUtc, rec.FrequencyHz, rec.Line,
                                   ParticipantsOf(rec), false, new List<byte[]>(), 0, rec.IsOwn, isSilent: true);
             store.Add(silent);
             ClipAdded?.Invoke(this, silent);
@@ -117,11 +115,7 @@ public sealed class ClipFinalizer : IDisposable
         }
 
         var frames = OpusCodec.Encode(rec.Pcm, rec.Length);
-        string name;
-        try { name = rec.Name ?? frequencyName(rec.FrequencyHz); }
-        catch { name = FrequencyFormat.Megahertz(rec.FrequencyHz); }
-
-        var clip = new Clip(store.NextId(), rec.StartUtc, rec.EndUtc, rec.FrequencyHz, name,
+        var clip = new Clip(store.NextId(), rec.StartUtc, rec.EndUtc, rec.FrequencyHz, rec.Line,
                             ParticipantsOf(rec), rec.Blocked, frames, rec.Length, rec.IsOwn, blockedWhileTransmitting: rec.BlockedWhileTransmitting);
         clip.SpeechLevel = AudioLevel.Speech(rec.Pcm, rec.Length);
         rmsById[clip.Id] = rms;

@@ -265,18 +265,6 @@ internal static class VatSysBridge
 
     public static Form? MainForm => MmiMainForm.GetValue(null) as Form;
 
-    public static string FrequencyName(uint hz)
-    {
-        string freq = FrequencyFormat.Megahertz(hz);
-        try
-        {
-            var f = vatsys.Audio.VSCSFrequencies.FirstOrDefault(x => x.Frequency == hz);
-            if (f != null && !string.IsNullOrWhiteSpace(f.Name)) return f.Name + " " + freq;
-        }
-        catch { }
-        return freq;
-    }
-
     // Optional: vatSys's alert sound output, for handoff tones.
     private static readonly FieldInfo AudioInstance = typeof(vatsys.Audio).GetField("Instance", Stat)!;
     private static readonly PropertyInfo AudioAlertEngine = typeof(vatsys.Audio).GetProperty("AlertSoundsEngine", Inst)!;

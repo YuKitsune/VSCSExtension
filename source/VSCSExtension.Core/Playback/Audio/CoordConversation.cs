@@ -181,7 +181,7 @@ public sealed class CoordConversation
             FrequencyHz = 0,
             Participants = names,
             IsOwn = speakers.Count == 0, // only you spoke: the replay key skips it
-            Name = withLines.Select(l => l.Type).FirstOrDefault(),
+            Line = withLines.Select(l => l.Type).FirstOrDefault(),
         };
     }
 
@@ -213,7 +213,7 @@ public sealed class CoordConversation
             EndUtc = end,
             FrequencyHz = 0,
             Participants = WhoWith(withLines, new List<string>()),
-            Name = withLines.Select(l => l.Type).FirstOrDefault(),
+            Line = withLines.Select(l => l.Type).FirstOrDefault(),
             IsSilent = true,
         };
     }
