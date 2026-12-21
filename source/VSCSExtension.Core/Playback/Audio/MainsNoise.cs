@@ -4,13 +4,13 @@ using NAudio.Wave;
 namespace VSCSExtension.Core.Playback.Audio;
 
 /// <summary>
-/// A faint 50 Hz mains hum for your own frequency transmissions, measured off the background of an
+/// Mains background noise: a faint 50 Hz mains hum for your own frequency transmissions, measured off the background of an
 /// Airservices voice recording (FOI release): 50 Hz and its 2nd, 3rd, 5th, 9th and 10th harmonics, with
 /// 250 Hz and 50 Hz dominant, all at their recorded balance. Raised 25.8 dB from the recording: -56.4 dBFS
 /// RMS in all before AFV's mic gain, roughly 38 dB under speech.
 /// Endless and phase-continuous, so it can sit in vatSys's mic mixer without clicks.
 /// </summary>
-public sealed class TxHum : ISampleProvider
+public sealed class MainsNoise : ISampleProvider
 {
     // (frequency Hz, RMS level dBFS, start phase).
     internal static readonly (double hz, double rmsDb, double phase)[] Partials =
@@ -26,7 +26,7 @@ public sealed class TxHum : ISampleProvider
     private readonly double[] amp, step, phase;
     private readonly int channels;
 
-    public TxHum(int sampleRate, int channels)
+    public MainsNoise(int sampleRate, int channels)
     {
         if (sampleRate <= 0) throw new ArgumentOutOfRangeException(nameof(sampleRate));
         this.channels = Math.Max(1, channels);

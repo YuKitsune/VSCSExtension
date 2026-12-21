@@ -342,6 +342,8 @@ export type EffectsSettings = {
     duckDiscord: boolean;
     /** 10-100, in tens. */
     duckPercent: number;
+    /** A faint mains hum in the controller's frequency transmissions. */
+    mainsNoise: boolean;
 };
 
 /** mediaResumeSeconds for "never resume". */

@@ -1,8 +1,8 @@
 namespace VSCSExtension.Core.Audio;
 
 /// <summary>
-/// What happens to other apps' audio while the radio is busy. The extension keeps them in the <c>Effects</c> section
-/// of VSCSExtension.json.
+/// What happens to other apps' audio while the radio is busy, and the mains background noise on the controller's
+/// transmissions. The extension keeps them in the <c>Effects</c> section of VSCSExtension.json.
 /// </summary>
 public sealed class EffectsSettings
 {
@@ -24,6 +24,11 @@ public sealed class EffectsSettings
 
     /// <summary>How much to lower Discord by: 10-100 percent, in tens (100 = silent).</summary>
     public int DuckPercent { get; set; } = 50;
+
+    /// <summary>
+    /// Mix a faint mains hum, as on a real console, into the controller's frequency transmissions. On by default.
+    /// </summary>
+    public bool MainsNoise { get; set; } = true;
 
     /// <summary>Brings every value into its range.</summary>
     public void Normalise()

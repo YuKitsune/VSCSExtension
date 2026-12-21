@@ -9,9 +9,9 @@ namespace VSCSExtension.VatSys.Hooks;
 /// Listens to your own mic exactly as vatSys sends it: the AFV mic (recorded while PTT is held)
 /// and the coord mic (recorded while vatSys is sending it to an open line). Read-only towards
 /// vatSys: one event handler on each, re-attached when vatSys restarts its audio, removed on Unhook.
-/// The one exception is the Tx Hum: a faint mains hum source added to vatSys's AFV mic mixer, so it goes
-/// out with your frequency transmissions (never on lines). Moved across when vatSys restarts its audio,
-/// removed on Unhook.
+/// The one exception is the mains background noise (<see cref="MainsNoise"/>), when it is turned on: a faint mains hum
+/// added to vatSys's AFV mic mixer, so it goes out with your frequency transmissions (never on lines). Moved across when
+/// vatSys restarts its audio, and removed when it is turned off or on Unhook.
 /// </summary>
 internal sealed class MicHook : IDisposable
 {
@@ -26,13 +26,16 @@ internal sealed class MicHook : IDisposable
     private Timer? timer;
     private object? afvInput, coordInput, mumble;
     private Delegate? afvSub, coordSub;
-    private TxHum? hum;
-    private object? humMix;   // the AFV mic mix the hum is currently in, or null
-    private bool humFailed;
+    private readonly Func<bool> mainsNoiseOn;
+    private MainsNoise? noise;
+    private object? noiseMix;   // the AFV mic mix the noise is currently in, or null
+    private bool noiseFailed;
 
+    /// <param name="mainsNoiseOn">The mains background noise is turned on. Read every tick.</param>
     public MicHook(Func<object?> getAfvInput, Func<object?> getMumble, OwnTxRecorder ownTx, CoordRecorder coord, Func<string?> ownCallsign,
-                   ILogger logger, Func<object?, bool>? isCoordSending = null)
+                   Func<bool> mainsNoiseOn, ILogger logger, Func<object?, bool>? isCoordSending = null)
     {
+        this.mainsNoiseOn = mainsNoiseOn;
         this.isCoordSending = isCoordSending ?? VatSysBridge.IsCoordSending;
         this.getAfvInput = getAfvInput;
         this.getMumble = getMumble;
@@ -41,13 +44,13 @@ internal sealed class MicHook : IDisposable
         this.coord = coord;
         this.ownCallsign = ownCallsign;
         var missing = VatSysBridge.ValidateMicMixer();
-        if (missing != null) { humFailed = true; logger.LogWarning("tx hum unavailable: {Missing}", missing); }
+        if (missing != null) { noiseFailed = true; logger.LogWarning("mains noise unavailable: {Missing}", missing); }
     }
 
     public bool AfvHooked { get { lock (sync) return afvSub != null; } }
     public bool CoordHooked { get { lock (sync) return coordSub != null; } }
-    /// <summary>True while the Tx Hum is in vatSys's AFV mic mix.</summary>
-    public bool HumActive { get { lock (sync) return humMix != null; } }
+    /// <summary>True while the mains background noise is in vatSys's AFV mic mix.</summary>
+    public bool MainsNoiseActive { get { lock (sync) return noiseMix != null; } }
 
     public void Start(TimeSpan interval)
     {
@@ -66,7 +69,7 @@ internal sealed class MicHook : IDisposable
                 afvSub = a == null ? null : VatSysBridge.SubscribeInput(a, (buf, off, len) => ownTx.Feed(buf, off, len), logger);
                 afvInput = a;
             }
-            UpdateHum();
+            UpdateMainsNoise();
 
             var m = getMumble();
             var c = m == null ? null : VatSysBridge.GetMumbleInputMix(m);
@@ -81,34 +84,34 @@ internal sealed class MicHook : IDisposable
         ownTx.Tick();
     }
 
-    /// <summary>Keeps the hum in the current AFV mic mix. Call under sync.</summary>
-    private void UpdateHum()
+    /// <summary>Keeps the mains noise in the current AFV mic mix while it is on, and out of it while off. Call under sync.</summary>
+    private void UpdateMainsNoise()
     {
-        object? want = humFailed ? null : afvInput;
-        if (ReferenceEquals(want, humMix)) return;
-        RemoveHum();
+        object? want = noiseFailed || !mainsNoiseOn() ? null : afvInput;
+        if (ReferenceEquals(want, noiseMix)) return;
+        RemoveMainsNoise();
         if (want == null) return;
         try
         {
             var fmt = VatSysBridge.GetInputMixFormat(want);
-            hum = new TxHum(fmt.SampleRate, fmt.Channels);
-            VatSysBridge.AddInputMixSource(want, hum);
-            humMix = want;
+            noise = new MainsNoise(fmt.SampleRate, fmt.Channels);
+            VatSysBridge.AddInputMixSource(want, noise);
+            noiseMix = want;
         }
         catch (Exception ex)
         {
             // Don't retry every tick: a vatSys that refuses it once will refuse it again.
-            humFailed = true;
-            hum = null;
-            logger.LogWarning("tx hum unavailable: {Error}", (ex.InnerException ?? ex).GetType().Name);
+            noiseFailed = true;
+            noise = null;
+            logger.LogWarning("mains noise unavailable: {Error}", (ex.InnerException ?? ex).GetType().Name);
         }
     }
 
-    private void RemoveHum()
+    private void RemoveMainsNoise()
     {
-        if (humMix != null && hum != null) { try { VatSysBridge.RemoveInputMixSource(humMix, hum); } catch { } }
-        humMix = null;
-        hum = null;
+        if (noiseMix != null && noise != null) { try { VatSysBridge.RemoveInputMixSource(noiseMix, noise); } catch { } }
+        noiseMix = null;
+        noise = null;
     }
 
     private void OnCoordMic(byte[] buf, int off, int len)
@@ -124,7 +127,7 @@ internal sealed class MicHook : IDisposable
         {
             if (afvSub != null) { try { VatSysBridge.UnsubscribeInput(afvInput!, afvSub); } catch { } }
             if (coordSub != null) { try { VatSysBridge.UnsubscribeInput(coordInput!, coordSub); } catch { } }
-            RemoveHum();
+            RemoveMainsNoise();
             afvSub = coordSub = null;
             afvInput = coordInput = mumble = null;
         }

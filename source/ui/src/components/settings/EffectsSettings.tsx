@@ -1,10 +1,10 @@
 import {changeEffectsSettings, useVscsStore} from "../../lib/store.ts";
 import {type EffectsSettings as Effects, RESUME_NEVER} from "../../lib/types.ts";
-import {Checkbox, Column, Stepper} from "./SettingsControls.tsx";
+import {Checkbox, Column, Help, Stepper} from "./SettingsControls.tsx";
 
 const setEffects = (change: Partial<Effects>) => void changeEffectsSettings(change);
 
-// The Effects tab: what happens to other apps' audio while the radio is busy
+// The Effects tab: what happens to other apps' audio while the radio is busy, and the mains background noise
 function EffectsSettings() {
     const settings = useVscsStore(state => state.effectsSettings);
 
@@ -35,7 +35,7 @@ function EffectsSettings() {
                             : undefined
                     } />
             </Column>
-            <Column heading="Discord" last>
+            <Column heading="Discord">
                 <Checkbox
                     label="Lower Discord's volume during transmissions"
                     checked={settings.duckDiscord}
@@ -54,6 +54,15 @@ function EffectsSettings() {
                             ? () => setEffects({duckPercent: settings.duckPercent + 10})
                             : undefined
                     }/>
+            </Column>
+            <Column heading="Transmissions" last>
+                <Checkbox
+                    label="Mains background noise"
+                    checked={settings.mainsNoise}
+                    onChange={value => setEffects({mainsNoise: value})}
+                >
+                    <Help>A faint mains hum in your frequency transmissions, as on a real console.</Help>
+                </Checkbox>
             </Column>
         </div>
     );

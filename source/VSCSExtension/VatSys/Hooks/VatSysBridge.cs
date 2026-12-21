@@ -93,7 +93,7 @@ internal static class VatSysBridge
         return missing.Count == 0 ? null : string.Join(", ", missing);
     }
 
-    // Adding a source to vatSys's mic mixer (for the Tx Hum). Optional: if missing, only the hum is off.
+    // Adding a source to vatSys's mic mixer (for the mains background noise). Optional: if missing, only the noise is off.
     private static readonly MethodInfo InputMixAdd = InputMixType?.GetMethod("AddMixerInput", Inst, null, new[] { typeof(NAudio.Wave.ISampleProvider) }, null)!;
     private static readonly MethodInfo InputMixRemove = InputMixType?.GetMethod("RemoveMixerInput", Inst, null, new[] { typeof(NAudio.Wave.ISampleProvider) }, null)!;
     private static readonly PropertyInfo InputMixFormat = InputMixType?.GetProperty("WaveFormat", Inst)!;

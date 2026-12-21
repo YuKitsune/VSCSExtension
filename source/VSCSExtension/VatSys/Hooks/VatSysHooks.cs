@@ -186,7 +186,7 @@ sealed class VatSysHooks(
         // Without line calls, your side of a line call has nowhere to go: a recorder that drops it
         var coord = playback.CoordRecorder ?? new CoordRecorder(r => Array.Clear(r.Pcm, 0, r.Length), null);
         var hook = new MicHook(VatSysBridge.GetAfvInputMix, VatSysBridge.GetMumble, playback.OwnTx!, coord, () => Network.Callsign,
-            loggerFactory.CreateLogger<MicHook>());
+            () => effects.Settings.MainsNoise, loggerFactory.CreateLogger<MicHook>());
         hook.Start(LineInterval);
         _stopActions.Push(hook.Dispose);
     }

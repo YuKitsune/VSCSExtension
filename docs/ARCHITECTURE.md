@@ -162,7 +162,7 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
 | `OpenOnStart` | true | Open our VSCS, and hide vatSys's, when vatSys starts |
 | `Playback` | | The settings' Play Back tab: replay volume and speed, how long calls are kept, and the Replay keybinds (set in vatSys's Keyboard window). |
 | `Alerts` | | The Alerts tab: Blocked (`ShowBlocked`, `BlockedTone`) and the handoff alert. |
-| `Effects` | | The Effects tab: pausing media and lowering Discord's volume while the radio is busy. |
+| `Effects` | | The Effects tab: pausing media and lowering Discord's volume while the radio is busy, and the mains background noise on the controller's transmissions (on by default). |
 
 ## Constraints
 
@@ -256,7 +256,7 @@ What it hooks, none of it public API:
 | Frequency calls | A tap on each Audio for VATSIM receiver, in the client's soundcard mixer. Who called comes from the receiver |
 | Blocked (a station transmitting at the same time as the controller) | The same receivers, while transmitting: Audio for VATSIM drops that audio unheard, so the tap keeps it |
 | Line calls | vatSys's Mumble client (both sides mixed) |
-| The controller's own transmissions, and Tx Hum | Audio for VATSIM's microphone mix |
+| The controller's own transmissions, and the mains background noise | Audio for VATSIM's microphone mix |
 | Replay | A player added to vatSys's own output mixers, so it is heard where the radio is |
 | The keybinds | Two rows (Replay Last, Replay Coord) added to vatSys's Keyboard window, read with DirectInput |
 
