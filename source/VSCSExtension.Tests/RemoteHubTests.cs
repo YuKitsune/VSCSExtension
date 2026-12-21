@@ -618,9 +618,27 @@ public class RemoteHubTests
     }
 
     [Fact]
+    public void TheFrequenciesBlocked_AreThoseAReceiverStillHearsBlocking()
+    {
+        using var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(), new FakeAlertOutput(), _radio, _bus,
+            _time, NullLogger<AlertService>.Instance);
+
+        _bus.Publish(new BlockingStarted(124_200_000));
+        _bus.Publish(new BlockingStarted(118_500_000));
+        _bus.Publish(new BlockingStarted(118_500_000));
+        _bus.Publish(new BlockingEnded(118_500_000));
+        var oneReceiverLeft = alerts.GetBlocked().Frequencies;
+        _bus.Publish(new BlockingEnded(118_500_000));
+        _bus.Publish(new BlockingEnded(124_200_000));
+
+        oneReceiverLeft.ShouldBe([118_500_000u, 124_200_000u]);
+        alerts.GetBlocked().Frequencies.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Blocked_IsHidden_WhenItIsNotDisplayed()
     {
-        _radio.Blocked.Add(118_500_000);
+        _bus.Publish(new BlockingStarted(118_500_000));
         using var alerts = new AlertService(
             new FakeSettingsProvider<AlertSettings>(new() { ShowBlocked = false }),
             new FakeAlertOutput(),

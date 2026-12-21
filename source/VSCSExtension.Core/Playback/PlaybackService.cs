@@ -35,6 +35,7 @@ public sealed class PlaybackService : IDisposable
     readonly IDisposable[] _subscriptions;
     PlaybackSettings _settings;
     ITimer? _timer;
+    IFrequencyReceivers? _receivers;
     int _callsChanged;
     bool _disposed;
 
@@ -129,6 +130,9 @@ public sealed class PlaybackService : IDisposable
     /// <summary>A replay is playing (not paused).</summary>
     public bool Replaying => Replays(Player) || Replays(CoordPlayer);
 
+    /// <summary>A frequency call is being received now, as the receivers hear it. False until <see cref="EnableFrequencyCalls"/>.</summary>
+    public bool Receiving => _receivers?.Receiving ?? false;
+
     /// <summary>Line audio is coming or going now, as the line recorder hears it.</summary>
     public bool LineAudio => CoordRecorder?.LineOpen ?? false;
 
@@ -165,6 +169,12 @@ public sealed class PlaybackService : IDisposable
         CoordConversation = new CoordConversation(CoordFinalizer, Store, _time);
         CoordRecorder = new CoordRecorder(CoordConversation, _bus, _time);
     }
+
+    /// <summary>Follows the receivers that frequency calls are recorded from, for <see cref="Receiving"/>.</summary>
+    public void EnableFrequencyCalls(IFrequencyReceivers receivers) => _receivers = receivers;
+
+    /// <summary>The receivers are no longer hooked: nothing is being received.</summary>
+    public void DisableFrequencyCalls() => _receivers = null;
 
     /// <summary>Records the controller's own frequency transmissions, from <paramref name="microphone"/>.</summary>
     public void EnableOwnTransmissions(IMicrophone microphone)

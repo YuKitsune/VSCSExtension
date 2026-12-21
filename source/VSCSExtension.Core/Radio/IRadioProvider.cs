@@ -65,18 +65,6 @@ public interface IRadioProvider
     event EventHandler? TransmittingChanged;
 
     /// <summary>
-    /// True while a frequency the controller listens to is receiving a call. Taken from the audio itself, so it follows
-    /// each transmission more closely than <see cref="RadioStation.Receiving"/>. Can be read on any thread, quickly.
-    /// </summary>
-    bool Receiving { get; }
-
-    /// <summary>
-    /// The frequencies (in Hz) on which a station is blocking the controller's own transmission now. Can be called
-    /// on any thread, quickly.
-    /// </summary>
-    IReadOnlyList<uint> BlockedFrequencies();
-
-    /// <summary>
     /// Cross-coupling (CPL): the frequencies the controller transmits on are joined, so what is said on one goes out on
     /// all of them, pilots included.
     /// </summary>

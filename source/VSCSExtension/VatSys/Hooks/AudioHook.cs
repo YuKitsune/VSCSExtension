@@ -16,7 +16,7 @@ namespace VSCSExtension.VatSys.Hooks;
 /// AFV adds and removes receivers as frequencies change and rebuilds everything on reconnect,
 /// so this re-checks twice a second.
 /// </summary>
-internal sealed class AudioHook : IDisposable
+internal sealed class AudioHook : IFrequencyReceivers, IDisposable
 {
     private readonly IRecordingSink sink;
     private readonly ReplayPlayer player;
@@ -46,14 +46,7 @@ internal sealed class AudioHook : IDisposable
 
     public int TapCount { get { lock (tickLock) return taps.Count; } }
 
-    /// <summary>True while any frequency you're listening to is receiving a call.</summary>
-    public bool IsReceiving { get { lock (tickLock) return taps.Values.Any(t => t.IsRecording); } }
-
-    /// <summary>Frequencies on which a station is blocking your transmission right now.</summary>
-    public uint[] BlockedFrequencies()
-    {
-        lock (tickLock) return taps.Values.Where(t => t.IsBlocked).Select(t => t.Receiver.Frequency).Distinct().ToArray();
-    }
+    public bool Receiving { get { lock (tickLock) return taps.Values.Any(t => t.IsRecording); } }
 
     public void Start(TimeSpan interval)
     {

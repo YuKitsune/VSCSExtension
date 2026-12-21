@@ -34,7 +34,7 @@ public sealed class AudioEffects : IEffectsState, IDisposable
     bool _disposed;
 
     /// <param name="store">Where the settings are kept.</param>
-    /// <param name="radio">Receiving and transmitting make the radio busy.</param>
+    /// <param name="radio">Transmitting makes the radio busy.</param>
     /// <param name="coordination">An open line makes the radio busy.</param>
     /// <param name="playback">A replay makes the radio busy.</param>
     /// <param name="alerts">A tone makes the radio busy.</param>
@@ -120,7 +120,7 @@ public sealed class AudioEffects : IEffectsState, IDisposable
             {
                 return _playback.Replaying
                        || _alerts.Tones.IsPlaying
-                       || _radio.Receiving
+                       || _playback.Receiving
                        || _radio.Transmitting
                        || _playback.LineAudio
                        || _coordination.GetLines()

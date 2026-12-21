@@ -32,7 +32,9 @@ public sealed class AlertService : IDisposable
     readonly object _settingsSync = new();
     readonly BlockedAlert _blocked = new();
     readonly TimeProvider _time;
-    readonly IDisposable _subscription;
+    readonly IDisposable[] _subscriptions;
+    readonly Dictionary<uint, int> _blockingOn = []; // receivers blocked on each frequency, under _blockingSync
+    readonly object _blockingSync = new();
     AlertSettings _settings;
     ITimer? _timer;
 
@@ -58,7 +60,12 @@ public sealed class AlertService : IDisposable
         _logger = logger;
         Tones = new AlertPlayer(output, time, logger);
         _radio.TransmittingChanged += OnTransmittingChanged;
-        _subscription = bus.Subscribe<BlockedWhileTransmitting>(OnBlocked);
+        _subscriptions =
+        [
+            bus.Subscribe<BlockedWhileTransmitting>(OnBlocked),
+            bus.Subscribe<BlockingStarted>(m => CountBlocking(m.FrequencyHz, 1)),
+            bus.Subscribe<BlockingEnded>(m => CountBlocking(m.FrequencyHz, -1)),
+        ];
     }
 
     public AlertSettings Settings
@@ -108,17 +115,21 @@ public sealed class AlertService : IDisposable
         BlockedCall? call = null;
         if (_blocked.Current(Now()) is { } current) call = new BlockedCall(current.Callsign, current.Where);
 
-        IReadOnlyList<uint> frequencies = [];
-        try
-        {
-            frequencies = _radio.BlockedFrequencies();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning("blocked frequencies failed: {Error}", ex.GetType().Name);
-        }
+        uint[] frequencies;
+        lock (_blockingSync) frequencies = _blockingOn.Keys.OrderBy(f => f).ToArray();
 
         return new BlockedState(call, frequencies);
+    }
+
+    void CountBlocking(uint frequencyHz, int change)
+    {
+        lock (_blockingSync)
+        {
+            _blockingOn.TryGetValue(frequencyHz, out var count);
+            count += change;
+            if (count > 0) _blockingOn[frequencyHz] = count;
+            else _blockingOn.Remove(frequencyHz);
+        }
     }
 
     // On the audio thread, once a transmission. With a Blocked tone, it plays now if its timing is During, otherwise when
@@ -146,7 +157,7 @@ public sealed class AlertService : IDisposable
 
     public void Dispose()
     {
-        _subscription.Dispose();
+        foreach (var subscription in _subscriptions) subscription.Dispose();
         _radio.TransmittingChanged -= OnTransmittingChanged;
         _timer?.Dispose();
     }

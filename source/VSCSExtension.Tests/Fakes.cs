@@ -71,12 +71,6 @@ sealed class FakeRadioProvider : IRadioProvider
 
     public bool Transmitting { get; set; }
 
-    public bool Receiving { get; set; }
-
-    public List<uint> Blocked { get; } = [];
-
-    public IReadOnlyList<uint> BlockedFrequencies() => Blocked.ToList();
-
     public event EventHandler? StationsChanged;
 
     public event EventHandler? TransmittingChanged;

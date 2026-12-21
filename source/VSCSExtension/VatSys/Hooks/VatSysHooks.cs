@@ -26,7 +26,6 @@ sealed class VatSysHooks(
     PlaybackService playback,
     AlertService alerts,
     AudioEffects effects,
-    VatSysRadioProvider radio,
     IMessageBus bus,
     TimeProvider time,
     ILoggerFactory loggerFactory,
@@ -128,10 +127,10 @@ sealed class VatSysHooks(
         var hook = new AudioHook(playback.Finalizer, playback.Player, bus, time, loggerFactory.CreateLogger<AudioHook>());
         hook.Start(HookInterval);
         _hook = hook;
-        radio.Receivers = hook;
+        playback.EnableFrequencyCalls(hook);
         _stopActions.Push(() =>
         {
-            radio.Receivers = null;
+            playback.DisableFrequencyCalls();
             hook.Dispose();
             _hook = null;
         });

@@ -241,13 +241,15 @@ reaches vatSys through the providers like the rest:
   `IRecordingSink` (`ClipFinalizer` stores them; `CoordConversation` joins line speech into calls first). The time
   comes from `TimeProvider`, so the tests can move it. What happened goes on `IMessageBus`, a small in-process bus
   (`Core/Messaging`): a recorder publishes `FrequencyCallStarted` and `LineSpeechStarted` (a replay stops, when the
-  settings say so), a receiver tap publishes `BlockedWhileTransmitting` (`AlertService` shows it), and `AfkService`
-  publishes `AfkChanged` (new calls are held while away, and the hub tells the UIs). A subscription lasts until it
-  is disposed, and the handlers run on the publisher's thread. The hub's own events to the UIs are still C# events.
-  MediatR is used only for messages to and from other vatSys plugins.
+  settings say so), a receiver tap publishes `BlockedWhileTransmitting`, `BlockingStarted` and `BlockingEnded`
+  (`AlertService` shows who blocked the controller, and the frequencies flash red), and `AfkService` publishes
+  `AfkChanged` (new calls are held while away, and the hub tells the UIs). A subscription lasts until it is disposed,
+  and the handlers run on the publisher's thread. The hub's own events to the UIs are still C# events. MediatR is used
+  only for messages to and from other vatSys plugins. Whether a frequency call is being received, for the media
+  effects, comes from the receivers through `IFrequencyReceivers` on `PlaybackService`.
 - **Extension** (`VSCSExtension/VatSys/Hooks`): `VatSysHooks` hooks vatSys, feeds the features, and undoes every hook
   in `Stop`. `VatSysBridge` holds the reflection into vatSys, Audio for VATSIM and Mumble. `VatSysRequestBreak` reaches
-  Request Break, and the radio provider gives who is being received and who is blocking the controller. The PLAY BACK
+  Request Break, and the radio provider gives who is being received on each frequency. The PLAY BACK
   page highlights the calls of the pilot selected on the radar (`ISelectedPilotProvider`), which the hub sends.
 - **UI**: the SAY AGAIN, PLAY BACK and AFK keys (`FunctionKeys.tsx`), the PLAY BACK window (`PlaybackPage.tsx`: each
   record's type (Rx, Tx, or Ph for a line call), start time and ID (the frequencies and who was on them, the other
