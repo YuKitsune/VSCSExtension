@@ -2,7 +2,7 @@
   "schemaVersion": "1.0.0",
   "id": "dev.eoinmotherway.vscsextension",
   "name": "VSCS Extension",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "description": "A vatSys extension made from the vatSys Extension Template.",
   "entryAssembly": "VSCSExtension.dll"
 }
