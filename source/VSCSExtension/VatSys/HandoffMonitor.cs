@@ -1,10 +1,11 @@
-using System;
 using System.Collections.Generic;
 using System.Windows.Forms;
-using VSCSExtension.Core;
+using System;
+using Microsoft.Extensions.Logging;
+using Timer = System.Windows.Forms.Timer;
+using VatSysExtensions.Core;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.VatSys.Hooks;
-using Timer = System.Windows.Forms.Timer;
 
 namespace VSCSExtension.VatSys;
 
@@ -19,16 +20,20 @@ internal sealed class HandoffMonitor : IDisposable
     private readonly AlertPlayer player;
     private readonly Func<bool> enabled;
     private readonly Func<TimeSpan?> repeat;
+    private readonly ILogger logger;
+    private readonly IErrorWindow errorWindow;
     private readonly Func<IEnumerable<TrackSnapshot>> snapshots;
     private readonly Timer timer = new Timer { Interval = 250 };
     private readonly DateTime started = DateTime.UtcNow;
     private bool failed, checkedForOldPlugin;
 
-    public HandoffMonitor(AlertPlayer player, Func<bool> enabled, Func<TimeSpan?> repeat, Func<IEnumerable<TrackSnapshot>>? snapshots = null)
+    public HandoffMonitor(AlertPlayer player, Func<bool> enabled, Func<TimeSpan?> repeat, ILogger logger, IErrorWindow errorWindow, Func<IEnumerable<TrackSnapshot>>? snapshots = null)
     {
         this.player = player;
         this.enabled = enabled;
         this.repeat = repeat;
+        this.logger = logger;
+        this.errorWindow = errorWindow;
         this.snapshots = snapshots ?? VatSysBridge.GetHandoffSnapshots;
         timer.Tick += (s, e) => Tick();
     }
@@ -55,7 +60,7 @@ internal sealed class HandoffMonitor : IDisposable
             // Never let it affect vatSys or the rest of the extension.
             failed = true;
             timer.Stop();
-            ExtensionLog.UserError("Handoff alerts stopped working and have been switched off until vatSys restarts.", ex);
+            errorWindow.ShowError(logger, "Handoff alerts stopped working and have been switched off until vatSys restarts.", ex);
         }
     }
 
@@ -68,7 +73,7 @@ internal sealed class HandoffMonitor : IDisposable
         }
         catch (Exception ex)
         {
-            ExtensionLog.Warn("handoff refusal check failed: " + ex.GetType().Name);
+            logger.LogWarning("handoff refusal check failed: {Error}", ex.GetType().Name);
         }
     }
 
@@ -82,7 +87,7 @@ internal sealed class HandoffMonitor : IDisposable
         if (checkedForOldPlugin || DateTime.UtcNow - started < TimeSpan.FromSeconds(10)) return;
         checkedForOldPlugin = true;
         if (VatSysBridge.HandoffAlertPluginLoaded())
-            ExtensionLog.UserError("The VSCS Extension now includes Handoff Alert. The separate Handoff Alert plugin is also installed, so with both on you'll hear each handoff tone twice. Remove HandoffAlertPlugin.dll from your Plugins folder.");
+            errorWindow.ShowError(logger, "The VSCS Extension now includes Handoff Alert. The separate Handoff Alert plugin is also installed, so with both on you'll hear each handoff tone twice. Remove HandoffAlertPlugin.dll from your Plugins folder.");
     }
 
     public void Dispose()

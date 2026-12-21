@@ -93,11 +93,10 @@ public class Extension : IExtension
                 sp.GetRequiredService<WebServer>))
             .AddSingleton<IAudioSettings, VatSysAudioSettings>()
             .AddSingleton<RemoteHub>()
-            .AddSingleton<WebServer>();
+            .AddSingleton<WebServer>()
 
-        // Recording and replay (the SAY AGAIN and PLAY BACK keys), AFK, the alerts, and the media effects. Each saves
-        // its own section of the settings. VatSysHooks hooks them into vatSys's audio.
-        services
+            // Recording and replay (the SAY AGAIN and PLAY BACK keys), AFK, the alerts, and the media effects. Each saves
+            // its own section of the settings. VatSysHooks hooks them into vatSys's audio.
             .AddSingleton<FeatureSettings>()
             .AddSingleton<ISettingsProvider<PlaybackSettings>>(sp => sp.GetRequiredService<FeatureSettings>())
             .AddSingleton<ISettingsProvider<AlertSettings>>(sp => sp.GetRequiredService<FeatureSettings>())
@@ -116,15 +115,6 @@ public class Extension : IExtension
         VatSysThread.Initialize();
         _errorWindow = serviceProvider.GetRequiredService<IErrorWindow>();
         var logger = serviceProvider.GetRequiredService<ILogger<Extension>>();
-
-        // For the parts that run inside vatSys's audio, which have no logger of their own
-        ExtensionLog.Logger = logger;
-        ExtensionLog.ShowError = message => _ = VatSysThread.Run(() => _errorWindow.Show(message));
-        _stopActions.Push(() =>
-        {
-            ExtensionLog.ShowError = null;
-            ExtensionLog.Logger = null;
-        });
         var settings = serviceProvider.GetRequiredService<ExtensionSettings>();
         _settings = settings;
         _windowController = serviceProvider.GetRequiredService<VscsWindowController>();

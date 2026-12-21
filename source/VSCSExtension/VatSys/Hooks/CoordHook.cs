@@ -1,7 +1,7 @@
-using System;
 using System.Threading;
+using System;
+using Microsoft.Extensions.Logging;
 using NAudio.Wave.SampleProviders;
-using VSCSExtension.Core;
 using VSCSExtension.Core.Playback.Audio;
 
 namespace VSCSExtension.VatSys.Hooks;
@@ -18,6 +18,7 @@ internal sealed class CoordHook : IDisposable
     private readonly CoordRecorder recorder;
     private readonly ReplayPlayer player;
     private readonly ClipStore store;
+    private readonly ILogger logger;
     private readonly Action? onTick;
     private readonly object sync = new object();
     private Timer? timer;
@@ -25,10 +26,11 @@ internal sealed class CoordHook : IDisposable
     private Delegate? subscription;
     private MixingSampleProvider? mixer;
 
-    public CoordHook(Func<object?> getMumble, CoordRecorder recorder, ReplayPlayer player, ClipStore store, Action? onTick = null)
+    public CoordHook(Func<object?> getMumble, CoordRecorder recorder, ReplayPlayer player, ClipStore store, ILogger logger, Action? onTick = null)
     {
         this.onTick = onTick;
         this.store = store;
+        this.logger = logger;
         this.getMumble = getMumble;
         this.recorder = recorder;
         this.player = player;
@@ -38,7 +40,7 @@ internal sealed class CoordHook : IDisposable
 
     public void Start(TimeSpan interval)
     {
-        timer = new Timer(_ => { try { Tick(); } catch (Exception ex) { ExtensionLog.Warn("coord tick failed: " + ex.GetType().Name); } },
+        timer = new Timer(_ => { try { Tick(); } catch (Exception ex) { logger.LogWarning("coord tick failed: {Error}", ex.GetType().Name); } },
                           null, TimeSpan.Zero, interval);
     }
 
@@ -62,8 +64,8 @@ internal sealed class CoordHook : IDisposable
                 protocol = p;
                 if (p != null)
                 {
-                    subscription = VatSysBridge.SubscribeCoordAudio(p, OnAudio);
-                    ExtensionLog.Info("hooked coord audio");
+                    subscription = VatSysBridge.SubscribeCoordAudio(p, OnAudio, logger);
+                    logger.LogInformation("hooked coord audio");
                 }
             }
             if (!ReferenceEquals(m, mixer))

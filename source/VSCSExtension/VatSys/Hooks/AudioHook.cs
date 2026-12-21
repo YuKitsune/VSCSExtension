@@ -1,11 +1,11 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System;
 using GeoVR.Client;
-using NAudio.Wave;
+using Microsoft.Extensions.Logging;
 using NAudio.Wave.SampleProviders;
-using VSCSExtension.Core;
+using NAudio.Wave;
 using VSCSExtension.Core.Playback.Audio;
 
 namespace VSCSExtension.VatSys.Hooks;
@@ -21,6 +21,7 @@ internal sealed class AudioHook : IDisposable
     private readonly ClipStore store;
     private readonly ClipFinalizer finalizer;
     private readonly ReplayPlayer player;
+    private readonly ILogger logger;
     private readonly Dictionary<ReceiverSampleProvider, ReceiverTap> taps = new Dictionary<ReceiverSampleProvider, ReceiverTap>();
     private readonly object tickLock = new object();
     private readonly Func<bool>? isTransmitting;
@@ -31,12 +32,13 @@ internal sealed class AudioHook : IDisposable
     /// <param name="isTransmitting">True while you're transmitting (vatSys PTT). Null: calls over you aren't caught.</param>
     /// <param name="ownCallsign">Your callsign.</param>
     public AudioHook(Func<SoundcardSampleProvider?> getSoundcard, ClipStore store, ClipFinalizer finalizer, ReplayPlayer player,
-                     Func<bool>? isTransmitting = null, Func<string?>? ownCallsign = null)
+                     ILogger logger, Func<bool>? isTransmitting = null, Func<string?>? ownCallsign = null)
     {
         this.getSoundcard = getSoundcard;
         this.store = store;
         this.finalizer = finalizer;
         this.player = player;
+        this.logger = logger;
         this.isTransmitting = isTransmitting;
         this.ownCallsign = ownCallsign;
     }
@@ -74,19 +76,19 @@ internal sealed class AudioHook : IDisposable
 
             SoundcardSampleProvider? ssp;
             try { ssp = getSoundcard(); }
-            catch (Exception ex) { ExtensionLog.Warn("soundcard lookup failed: " + ex.GetType().Name); ssp = null; }
+            catch (Exception ex) { logger.LogWarning("soundcard lookup failed: {Error}", ex.GetType().Name); ssp = null; }
 
             if (!ReferenceEquals(ssp, current))
             {
                 Unhook();
                 current = ssp;
-                if (ssp != null) ExtensionLog.Info("hooked AFV soundcard");
+                if (ssp != null) logger.LogInformation("hooked AFV soundcard");
             }
             if (current != null) Reconcile(current);
         }
         catch (Exception ex)
         {
-            ExtensionLog.Warn("tick failed: " + ex.GetType().Name + ": " + ex.Message);
+            logger.LogWarning("tick failed: {Error}: {Detail}", ex.GetType().Name, ex.Message);
         }
         finally
         {
@@ -107,7 +109,7 @@ internal sealed class AudioHook : IDisposable
                 switch (sources[i])
                 {
                     case ReceiverSampleProvider receiver:
-                        var tap = new ReceiverTap(receiver, finalizer.Enqueue, OnRxStart, isTransmitting, ownCallsign, OnOverYou);
+                        var tap = new ReceiverTap(receiver, finalizer.Enqueue, OnRxStart, logger, isTransmitting, ownCallsign, OnOverYou);
                         sources[i] = tap;
                         taps[receiver] = tap;
                         break;
@@ -151,7 +153,7 @@ internal sealed class AudioHook : IDisposable
             }
             catch (Exception ex)
             {
-                ExtensionLog.Warn("unhook failed: " + ex.GetType().Name);
+                logger.LogWarning("unhook failed: {Error}", ex.GetType().Name);
             }
         }
         foreach (var tap in taps.Values) tap.Detach();

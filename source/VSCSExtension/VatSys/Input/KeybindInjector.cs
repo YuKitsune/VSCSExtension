@@ -1,9 +1,10 @@
-using System;
 using System.Drawing;
 using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
-using VSCSExtension.Core;
+using System;
+using Microsoft.Extensions.Logging;
+using VatSysExtensions.Core;
 using VSCSExtension.Core.Playback.Audio;
 using VSCSExtension.VatSys.Hooks;
 
@@ -36,14 +37,18 @@ internal sealed class KeybindInjector : IDisposable
     private readonly Binding[] bindings;
     private readonly List<Injected> injected = new();
     private readonly Action saveSettings;
+    private readonly ILogger logger;
+    private readonly IErrorWindow errorWindow;
     private System.Windows.Forms.Timer? timer;
     private CancellationTokenSource? capture;
     private bool includeJoysticks = true;
     private bool failedOnce;
 
-    public KeybindInjector(Action saveSettings, params Binding[] bindings)
+    public KeybindInjector(Action saveSettings, ILogger logger, IErrorWindow errorWindow, params Binding[] bindings)
     {
         this.saveSettings = saveSettings;
+        this.logger = logger;
+        this.errorWindow = errorWindow;
         this.bindings = bindings;
     }
 
@@ -71,7 +76,7 @@ internal sealed class KeybindInjector : IDisposable
                 if (!failedOnce)
                 {
                     failedOnce = true;
-                    ExtensionLog.UserError("Could not add the Replay keys to the Keyboard window.", ex);
+                    errorWindow.ShowError(logger, "Could not add the Replay keys to the Keyboard window.", ex);
                 }
             }
         }
@@ -175,12 +180,12 @@ internal sealed class KeybindInjector : IDisposable
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            ExtensionLog.UserError("Could not capture the Replay key.", ex);
+            errorWindow.ShowError(logger, "Could not capture the Replay key.", ex);
         }
         finally
         {
             try { VatSysBridge.StartVatSysInput(); }
-            catch (Exception ex) { ExtensionLog.UserError("vatSys input could not be restarted. Reopen the Keyboard window and set any key to restore PTT.", ex); }
+            catch (Exception ex) { errorWindow.ShowError(logger, "vatSys input could not be restarted. Reopen the Keyboard window and set any key to restore PTT.", ex); }
             foreach (var b in bindings) b.Poller.Paused = false;
             capture.Dispose();
             capture = null;
@@ -242,7 +247,7 @@ internal sealed class KeybindInjector : IDisposable
             }
             catch (Exception ex)
             {
-                ExtensionLog.Warn("keyboard window rows not removed: " + ex.GetType().Name);
+                logger.LogWarning("keyboard window rows not removed: {Error}", ex.GetType().Name);
             }
         }
 

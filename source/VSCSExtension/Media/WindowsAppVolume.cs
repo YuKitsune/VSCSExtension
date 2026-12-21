@@ -1,9 +1,9 @@
-using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
-using VSCSExtension.Core;
+using System;
+using Microsoft.Extensions.Logging;
 using VSCSExtension.Core.Audio;
 
 namespace VSCSExtension.Media;
@@ -51,6 +51,7 @@ internal sealed class WindowsAppVolume : IAppVolume
 
     private readonly string[] names;
     private readonly Func<List<IAppSession>> source;
+    private readonly ILogger logger;
 
     /// <summary>
     /// By <see cref="IAppSession.Key"/>: what each app/device was lowered from and to. While not ducked, what's
@@ -63,15 +64,17 @@ internal sealed class WindowsAppVolume : IAppVolume
     private readonly Dictionary<uint, bool> isDiscord = new Dictionary<uint, bool>();
 
     /// <param name="processNames">For tests: the apps to lower instead of Discord.</param>
-    public WindowsAppVolume(params string[] processNames)
+    public WindowsAppVolume(ILogger logger, params string[] processNames)
     {
+        this.logger = logger;
         names = processNames.Length > 0 ? processNames : DiscordNames;
         source = DiscordSessions;
     }
 
     /// <summary>For tests: sessions from somewhere other than Windows.</summary>
-    internal WindowsAppVolume(Func<List<IAppSession>> sessions)
+    internal WindowsAppVolume(Func<List<IAppSession>> sessions, ILogger logger)
     {
+        this.logger = logger;
         names = DiscordNames;
         source = sessions;
     }
@@ -121,7 +124,7 @@ internal sealed class WindowsAppVolume : IAppVolume
                 var l = lowered[s.Key];
                 float target = l.Original * level;
                 if (s.SetVolume(target)) n++;
-                else ExtensionLog.Warn("Duck Discord: volume change refused");
+                else logger.LogWarning("Duck Discord: volume change refused");
                 l.SetTo = target;
             }
             ducking = true;
@@ -137,7 +140,7 @@ internal sealed class WindowsAppVolume : IAppVolume
         if (lowered.Count == 0) return;
         PutBack(source());
         if (lowered.Count > 0)
-            ExtensionLog.Info($"Duck Discord: {lowered.Count} Discord audio not open to put back; will put it back when it reopens");
+            logger.LogInformation("Duck Discord: {Count} Discord audio not open to put back; will put it back when it reopens", lowered.Count);
     }
 
     public DiscordState Probe()
@@ -148,7 +151,7 @@ internal sealed class WindowsAppVolume : IAppVolume
         {
             int before = lowered.Count;
             PutBack(sessions); // disposes them
-            if (lowered.Count < before) ExtensionLog.Info("Duck Discord: put back Discord audio that reopened after the duck");
+            if (lowered.Count < before) logger.LogInformation("Duck Discord: put back Discord audio that reopened after the duck");
         }
         else DisposeAll(sessions);
         if (count > 0) return DiscordState.Ready;

@@ -1,8 +1,9 @@
-using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System;
+using Microsoft.Extensions.Logging;
 using VSCSExtension.Core.Radio;
 
 namespace VSCSExtension.Core.Playback.Audio;
@@ -19,14 +20,16 @@ public sealed class ClipFinalizer : IDisposable
     private const double SilenceRms = 0.0005;
 
     private readonly ClipStore store;
+    private readonly ILogger logger;
     private readonly Func<uint, string> frequencyName;
     private readonly BlockingCollection<RawRecording> queue = new BlockingCollection<RawRecording>();
     private readonly Thread worker;
     private readonly Dictionary<long, double> rmsById = new Dictionary<long, double>();
 
-    public ClipFinalizer(ClipStore store, Func<uint, string> frequencyName)
+    public ClipFinalizer(ClipStore store, Func<uint, string> frequencyName, ILogger logger)
     {
         this.store = store;
+        this.logger = logger;
         this.frequencyName = frequencyName;
         worker = new Thread(Run) { IsBackground = true, Name = "AFVReplay finalizer", Priority = ThreadPriority.BelowNormal };
         worker.Start();
@@ -72,7 +75,7 @@ public sealed class ClipFinalizer : IDisposable
         foreach (var rec in queue.GetConsumingEnumerable())
         {
             try { Process(rec); }
-            catch (Exception ex) { ExtensionLog.Warn("finalize failed: " + ex.GetType().Name); }
+            catch (Exception ex) { logger.LogWarning("finalize failed: {Error}", ex.GetType().Name); }
             finally
             {
                 Array.Clear(rec.Pcm, 0, rec.Length);

@@ -1,5 +1,6 @@
-using System;
 using System.Threading;
+using System;
+using Microsoft.Extensions.Logging;
 
 namespace VSCSExtension.Core.Audio;
 
@@ -25,6 +26,7 @@ public interface IMediaControl
 public sealed class MediaPauser : IDisposable
 {
     private readonly IMediaControl media;
+    private readonly ILogger logger;
     private readonly Func<bool> enabled;
     private readonly Func<bool> busy;
     private readonly Func<TimeSpan?> resumeDelay;
@@ -33,8 +35,9 @@ public sealed class MediaPauser : IDisposable
     private Timer? timer;
     private DateTime lastBusyUtc;
 
-    public MediaPauser(IMediaControl media, Func<bool> enabled, Func<bool> busy, Func<TimeSpan?> resumeDelay, Func<DateTime>? clock = null)
+    public MediaPauser(IMediaControl media, Func<bool> enabled, Func<bool> busy, Func<TimeSpan?> resumeDelay, ILogger logger, Func<DateTime>? clock = null)
     {
+        this.logger = logger;
         this.resumeDelay = resumeDelay;
         this.media = media;
         this.enabled = enabled;
@@ -58,7 +61,7 @@ public sealed class MediaPauser : IDisposable
             if (on)
             {
                 try { isBusy = busy(); }
-                catch (Exception ex) { ExtensionLog.Warn("media pause check failed: " + ex.GetType().Name); }
+                catch (Exception ex) { logger.LogWarning("media pause check failed: {Error}", ex.GetType().Name); }
             }
 
             if (isBusy)

@@ -1,8 +1,8 @@
-using System;
 using System.Threading;
 using System.Windows.Forms;
+using System;
+using Microsoft.Extensions.Logging;
 using SharpDX.DirectInput;
-using VSCSExtension.Core;
 
 namespace VSCSExtension.VatSys.Input;
 
@@ -14,6 +14,7 @@ internal sealed class InputPoller : IDisposable
 {
     private readonly Func<Control?> owner;
     private readonly Action onPressed;
+    private readonly ILogger logger;
     private readonly Thread thread;
     private readonly object sync = new object();
     private DirectInput? directInput;
@@ -24,10 +25,11 @@ internal sealed class InputPoller : IDisposable
     private volatile bool disposed;
     private bool isDown;
 
-    public InputPoller(Func<Control?> owner, Action onPressed)
+    public InputPoller(Func<Control?> owner, Action onPressed, ILogger logger)
     {
         this.owner = owner;
         this.onPressed = onPressed;
+        this.logger = logger;
         thread = new Thread(Loop) { IsBackground = true, Name = "VSCS replay keys" };
     }
 
@@ -77,7 +79,7 @@ internal sealed class InputPoller : IDisposable
             catch (Exception ex)
             {
                 // Device unplugged, lost focus rights, etc. Recreate and carry on.
-                ExtensionLog.Warn("input poll failed: " + ex.GetType().Name);
+                logger.LogWarning("input poll failed: {Error}", ex.GetType().Name);
                 ReleaseDevice();
                 Thread.Sleep(2000);
             }
@@ -113,7 +115,7 @@ internal sealed class InputPoller : IDisposable
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 try { if (!disposed) onPressed(); }
-                catch (Exception ex) { ExtensionLog.Warn("replay press failed: " + ex.GetType().Name); }
+                catch (Exception ex) { logger.LogWarning("replay press failed: {Error}", ex.GetType().Name); }
             });
         }
         isDown = pressed;

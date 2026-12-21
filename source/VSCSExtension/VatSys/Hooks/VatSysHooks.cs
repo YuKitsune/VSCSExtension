@@ -1,10 +1,10 @@
 using Microsoft.Extensions.Logging;
 using vatsys;
-using VSCSExtension.Core;
+using VatSysExtensions.Core;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
-using VSCSExtension.Core.Playback;
 using VSCSExtension.Core.Playback.Audio;
+using VSCSExtension.Core.Playback;
 using VSCSExtension.Media;
 using VSCSExtension.VatSys.Input;
 
@@ -25,13 +25,15 @@ sealed class VatSysHooks(
     AlertService alerts,
     AudioEffects effects,
     VatSysRadioProvider radio,
-    ILogger<VatSysHooks> logger)
+    ILoggerFactory loggerFactory,
+    IErrorWindow errorWindow)
 {
     // The standalone Say Again plugin claims this when it loads, so that only one copy records and replays
     const string LoadedFromKey = "AFVReplay.LoadedFrom";
     static readonly TimeSpan HookInterval = TimeSpan.FromMilliseconds(500);
     static readonly TimeSpan LineInterval = TimeSpan.FromMilliseconds(250);
 
+    readonly ILogger logger = loggerFactory.CreateLogger<VatSysHooks>();
     readonly Stack<Action> _stopActions = new();
     AudioHook? _hook;
 
@@ -46,7 +48,7 @@ sealed class VatSysHooks(
             if (missing is not null)
             {
                 playback.Disable($"vatSys {VatSysBridge.VatSysVersion} is not supported");
-                ExtensionLog.UserError(
+                errorWindow.ShowError(logger,
                     $"Calls are not recorded: vatSys {VatSysBridge.VatSysVersion} has changed inside ({missing}). Check for an update to the VSCS Extension.");
                 return;
             }
@@ -61,7 +63,7 @@ sealed class VatSysHooks(
         catch (Exception ex)
         {
             playback.Disable("failed to start");
-            ExtensionLog.UserError("Recording calls failed to start and is off.", ex);
+            errorWindow.ShowError(logger, "Recording calls failed to start and is off.", ex);
         }
     }
 
@@ -97,7 +99,7 @@ sealed class VatSysHooks(
         if (pluginLoaded || (first is not null && !string.Equals(first, here, StringComparison.OrdinalIgnoreCase)))
         {
             playback.Disable("the Say Again plugin is installed");
-            ExtensionLog.UserError(
+            errorWindow.ShowError(logger,
                 "The Say Again plugin is installed as well as the VSCS Extension, which now includes everything it does. So " +
                 "that calls are not recorded and replayed twice, the VSCS does not record calls, and has no handoff alerts " +
                 "or media effects. Remove the Say Again plugin from your Plugins folder to use the VSCS's.");
@@ -122,6 +124,7 @@ sealed class VatSysHooks(
             playback.Store,
             playback.Finalizer,
             playback.Player,
+            loggerFactory.CreateLogger<AudioHook>(),
             isTransmitting: () => Audio.Transmitting,
             ownCallsign: () => Network.Callsign);
         hook.RxStarted += OnRxStarted;
@@ -151,13 +154,14 @@ sealed class VatSysHooks(
         if (missing is not null)
         {
             playback.DisableCoord(missing);
-            ExtensionLog.UserError(
+            errorWindow.ShowError(logger,
                 $"Line calls cannot be replayed with vatSys {VatSysBridge.VatSysVersion} ({missing}). Frequency replay still works.");
             return;
         }
 
         playback.EnableCoord();
-        var hook = new CoordHook(VatSysBridge.GetMumble, playback.CoordRecorder!, playback.CoordPlayer, playback.CoordStore, playback.CoordConversation!.Tick);
+        var hook = new CoordHook(VatSysBridge.GetMumble, playback.CoordRecorder!, playback.CoordPlayer, playback.CoordStore,
+            loggerFactory.CreateLogger<CoordHook>(), playback.CoordConversation!.Tick);
         hook.Start(LineInterval);
         _stopActions.Push(hook.Dispose);
     }
@@ -167,7 +171,7 @@ sealed class VatSysHooks(
         var missing = VatSysBridge.ValidateMic();
         if (missing is not null)
         {
-            ExtensionLog.UserError(
+            errorWindow.ShowError(logger,
                 $"Your own voice cannot be recorded with vatSys {VatSysBridge.VatSysVersion} ({missing}). Calls you receive still are.");
             return;
         }
@@ -178,7 +182,8 @@ sealed class VatSysHooks(
             micGainDb: () => AFV.InputVolume);
         // Without line calls, your side of a line call has nowhere to go: a recorder that drops it
         var coord = playback.CoordRecorder ?? new CoordRecorder(r => Array.Clear(r.Pcm, 0, r.Length), null);
-        var hook = new MicHook(VatSysBridge.GetAfvInputMix, VatSysBridge.GetMumble, playback.OwnTx!, coord, () => Network.Callsign);
+        var hook = new MicHook(VatSysBridge.GetAfvInputMix, VatSysBridge.GetMumble, playback.OwnTx!, coord, () => Network.Callsign,
+            loggerFactory.CreateLogger<MicHook>());
         hook.Start(LineInterval);
         _stopActions.Push(hook.Dispose);
     }
@@ -204,24 +209,24 @@ sealed class VatSysHooks(
     {
         try
         {
-            var media = new WindowsMedia();
+            var media = new WindowsMedia(loggerFactory.CreateLogger<WindowsMedia>());
             effects.EnableMediaPause(media);
             // Runs after the effects are undone below: waits for Windows to resume what they paused
             _stopActions.Push(() => media.Flush(TimeSpan.FromSeconds(2)));
         }
         catch (Exception ex)
         {
-            ExtensionLog.Warn("Pause Media unavailable: " + ex.GetType().Name);
+            logger.LogWarning("Pause Media unavailable: {Error}", ex.GetType().Name);
         }
 
         try
         {
-            effects.EnableDiscordDuck(new WindowsAppVolume());
-            ExtensionLog.Info("Duck Discord ready");
+            effects.EnableDiscordDuck(new WindowsAppVolume(loggerFactory.CreateLogger<WindowsAppVolume>()));
+            logger.LogInformation("Duck Discord ready");
         }
         catch (Exception ex)
         {
-            ExtensionLog.UserError("Duck Discord is unavailable. Everything else still works.", ex);
+            errorWindow.ShowError(logger, "Duck Discord is unavailable. Everything else still works.", ex);
         }
 
         // Media plays again, and Discord's volume goes back
@@ -232,25 +237,31 @@ sealed class VatSysHooks(
     {
         try
         {
-            var handoff = new HandoffMonitor(alerts.Tones, () => alerts.Settings.HandoffAlert, () => alerts.Settings.HandoffRepeat());
+            var handoff = new HandoffMonitor(
+                alerts.Tones,
+                () => alerts.Settings.HandoffAlert,
+                () => alerts.Settings.HandoffRepeat(),
+                loggerFactory.CreateLogger<HandoffMonitor>(),
+                errorWindow);
             handoff.Start();
             _stopActions.Push(handoff.Dispose);
         }
         catch (Exception ex)
         {
-            ExtensionLog.UserError("Handoff alerts are unavailable. Everything else still works.", ex);
+            errorWindow.ShowError(logger, "Handoff alerts are unavailable. Everything else still works.", ex);
         }
     }
 
     // Replay Last and Replay Coord, set in vatSys's Keyboard window
     void StartKeybinds()
     {
-        var replay = new InputPoller(() => VatSysBridge.MainForm, playback.PressSayAgain);
+        var inputLogger = loggerFactory.CreateLogger<InputPoller>();
+        var replay = new InputPoller(() => VatSysBridge.MainForm, playback.PressSayAgain, inputLogger);
         replay.SetBinding(playback.Settings.ReplayBinding);
         replay.Start();
         _stopActions.Push(replay.Dispose);
 
-        var coord = new InputPoller(() => VatSysBridge.MainForm, playback.PressReplayCoord);
+        var coord = new InputPoller(() => VatSysBridge.MainForm, playback.PressReplayCoord, inputLogger);
         coord.SetBinding(playback.Settings.CoordReplayBinding);
         coord.Start();
         _stopActions.Push(coord.Dispose);
@@ -258,6 +269,8 @@ sealed class VatSysHooks(
         // Playback saves the keybinds as they are set
         var injector = new KeybindInjector(
             () => { },
+            loggerFactory.CreateLogger<KeybindInjector>(),
+            errorWindow,
             new KeybindInjector.Binding("Replay Last", "sayAgainReplayKeyButton", replay,
                 () => playback.Settings.ReplayBinding,
                 value => playback.UpdateBindings(value, playback.Settings.CoordReplayBinding)),

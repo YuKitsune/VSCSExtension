@@ -1,8 +1,9 @@
-using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System;
+using Microsoft.Extensions.Logging;
 
 namespace VSCSExtension.Core.Audio;
 
@@ -60,6 +61,7 @@ public sealed class DiscordDucker : IDisposable
     public static readonly TimeSpan ShutdownLimit = TimeSpan.FromSeconds(1);
 
     private readonly IAppVolume app;
+    private readonly ILogger logger;
     private readonly Func<bool> enabled;
     private readonly Func<bool> busy;
     private readonly Func<int> percent;
@@ -72,9 +74,10 @@ public sealed class DiscordDucker : IDisposable
     private int duckedPercent = -1; // compared as a whole number: on 32-bit vatSys a float like 0.1 can differ from itself
     private int lastCount = -1;
 
-    public DiscordDucker(IAppVolume app, Func<bool> enabled, Func<bool> busy, Func<int> percent, Func<TimeSpan?> resumeDelay, Func<DateTime>? clock = null)
+    public DiscordDucker(IAppVolume app, Func<bool> enabled, Func<bool> busy, Func<int> percent, Func<TimeSpan?> resumeDelay, ILogger logger, Func<DateTime>? clock = null)
     {
         this.app = app;
+        this.logger = logger;
         this.enabled = enabled;
         this.busy = busy;
         this.percent = percent;
@@ -101,7 +104,7 @@ public sealed class DiscordDucker : IDisposable
             if (on)
             {
                 try { isBusy = busy(); }
-                catch (Exception ex) { ExtensionLog.Warn("ducking check failed: " + ex.GetType().Name); }
+                catch (Exception ex) { logger.LogWarning("ducking check failed: {Error}", ex.GetType().Name); }
             }
 
             if (isBusy) lastBusyUtc = now;
@@ -122,7 +125,7 @@ public sealed class DiscordDucker : IDisposable
                     duckedPercent = -1;
                     lastCount = -1;
                     Safe(app.Restore);
-                    ExtensionLog.Info("Duck Discord: restored");
+                    logger.LogInformation("Duck Discord: restored");
                     state = on ? DiscordState.Unknown : DiscordState.Off;
                     lastProbeUtc = DateTime.MinValue;
                     return;
@@ -140,7 +143,7 @@ public sealed class DiscordDucker : IDisposable
             {
                 lastProbeUtc = now;
                 try { state = app.Probe(); }
-                catch (Exception ex) { state = DiscordState.Unknown; ExtensionLog.Warn("Discord check failed: " + ex.GetType().Name + ": " + ex.Message); }
+                catch (Exception ex) { state = DiscordState.Unknown; logger.LogWarning("Discord check failed: {Error}: {Detail}", ex.GetType().Name, ex.Message); }
             }
         }
         finally
@@ -158,16 +161,16 @@ public sealed class DiscordDucker : IDisposable
         lastDuckUtc = now; // a failed attempt is tried again at the next rescan, not every tick
         int n = -1;
         Safe(() => n = app.Duck(wanted));
-        if (n >= 0 && n != lastCount) ExtensionLog.Info($"Duck Discord: lowered to {wanted:P0} ({n} Discord audio session(s))");
+        if (n >= 0 && n != lastCount) logger.LogInformation("Duck Discord: lowered to {Volume:P0} ({Sessions} Discord audio session(s))", wanted, n);
         if (n >= 0) lastCount = n;
         // "Ducked now" only when Discord really was lowered.
         state = n > 0 ? DiscordState.Lowered : n == 0 ? DiscordState.NoAudio : DiscordState.Unknown;
     }
 
-    private static void Safe(Action a)
+    private void Safe(Action a)
     {
         try { a(); }
-        catch (Exception ex) { ExtensionLog.Warn("Discord volume change failed: " + ex.GetType().Name + ": " + ex.Message); }
+        catch (Exception ex) { logger.LogWarning("Discord volume change failed: {Error}: {Detail}", ex.GetType().Name, ex.Message); }
     }
 
     /// <summary>Stops, and puts Discord's volume back. Windows remembers app volumes, so this matters.</summary>

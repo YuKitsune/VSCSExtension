@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Playback.Audio;
@@ -25,6 +26,7 @@ public sealed class PlaybackService : IDisposable
     readonly CoordinationService _coordination;
     readonly AfkService _afk;
     readonly ISettingsProvider<PlaybackSettings> _store;
+    readonly ILogger _logger;
     readonly object _settingsSync = new();
     PlaybackSettings _settings;
     Timer? _timer;
@@ -35,12 +37,15 @@ public sealed class PlaybackService : IDisposable
     /// <param name="radio">The controller's radio: transmitting stops a replay, and it names the frequencies.</param>
     /// <param name="coordination">The lines, for who a line call was with.</param>
     /// <param name="afk">AFK: calls made while away are kept, and the list is marked.</param>
+    /// <param name="logger">Where diagnostics go.</param>
     public PlaybackService(
         ISettingsProvider<PlaybackSettings> store,
         IRadioProvider radio,
         CoordinationService coordination,
-        AfkService afk)
+        AfkService afk,
+        ILogger<PlaybackService> logger)
     {
+        _logger = logger;
         var settings = store.Load();
         _settings = settings.Clone();
         _settings.Normalise();
@@ -55,8 +60,8 @@ public sealed class PlaybackService : IDisposable
         CoordStore = new ClipStore(ClipStore.CoordMaxRetention);
         CoordPlayer = new ReplayPlayer();
         CoordController = new ReplayController(CoordStore, CoordPlayer);
-        Playlist = new Playlist(Store, Controller, CoordStore, CoordController);
-        Finalizer = new ClipFinalizer(Store, radio.FrequencyName);
+        Playlist = new Playlist(Store, Controller, CoordStore, CoordController, logger);
+        Finalizer = new ClipFinalizer(Store, radio.FrequencyName, logger);
 
         // Only one replay at a time, so it is always clear what you are hearing
         Player.PlaybackStarted += (_, _) => CoordPlayer.Stop();
@@ -141,7 +146,7 @@ public sealed class PlaybackService : IDisposable
     public void EnableCoord()
     {
         if (CoordRecorder is not null) return;
-        CoordFinalizer = new ClipFinalizer(CoordStore, _ => "Coord");
+        CoordFinalizer = new ClipFinalizer(CoordStore, _ => "Coord", _logger);
         CoordConversation = new CoordConversation(
             CoordFinalizer.Enqueue,
             Store.Snapshot,
@@ -391,17 +396,7 @@ public sealed class PlaybackService : IDisposable
         Player.Speed = CoordPlayer.Speed = settings.SpeedPercent / 100f;
     }
 
-    void Save(PlaybackSettings settings)
-    {
-        try
-        {
-            _store.Save(settings);
-        }
-        catch (Exception ex)
-        {
-            ExtensionLog.UserError("The PLAY BACK settings could not be saved.", ex);
-        }
-    }
+    void Save(PlaybackSettings settings) => _store.Save(settings);
 
     void OnCallsChanged(object? sender, EventArgs e) => Interlocked.Exchange(ref _callsChanged, 1);
 
@@ -419,7 +414,7 @@ public sealed class PlaybackService : IDisposable
         }
         catch (Exception ex)
         {
-            ExtensionLog.Warn("playback tick failed: " + ex.GetType().Name);
+            _logger.LogWarning("playback tick failed: {Error}", ex.GetType().Name);
         }
     }
 

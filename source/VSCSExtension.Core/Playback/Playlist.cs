@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using VSCSExtension.Core.Playback.Audio;
 
 
@@ -12,14 +13,16 @@ namespace VSCSExtension.Core.Playback;
 public sealed class Playlist
 {
     readonly ClipStore store, coordStore;
+    readonly ILogger logger;
     readonly ReplayController controller, coordController;
     readonly object sync = new();
     Clip? current;
     bool continuous;
 
-    public Playlist(ClipStore store, ReplayController controller, ClipStore coordStore, ReplayController coordController)
+    public Playlist(ClipStore store, ReplayController controller, ClipStore coordStore, ReplayController coordController, ILogger logger)
     {
         this.store = store;
+        this.logger = logger;
         this.controller = controller;
         this.coordStore = coordStore;
         this.coordController = coordController;
@@ -142,7 +145,7 @@ public sealed class Playlist
             }
             catch (Exception ex)
             {
-                ExtensionLog.Warn("continuous play failed: " + ex.GetType().Name);
+                logger.LogWarning("continuous play failed: {Error}", ex.GetType().Name);
             }
         });
     }

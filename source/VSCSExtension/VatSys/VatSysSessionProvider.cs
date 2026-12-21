@@ -1,5 +1,6 @@
+using Microsoft.Extensions.Logging;
 using vatsys;
-using VSCSExtension.Core;
+using VatSysExtensions.Core;
 using VSCSExtension.Core.Session;
 using VSCSExtension.VatSys.Hooks;
 
@@ -8,7 +9,8 @@ namespace VSCSExtension.VatSys;
 /// <summary>
 /// The controller's connection to VATSIM, the pilot selected on the radar, and Request Break, from vatSys.
 /// </summary>
-sealed class VatSysSessionProvider : ISessionProvider, IDisposable
+sealed class VatSysSessionProvider(ILogger<VatSysSessionProvider> logger, IErrorWindow errorWindow)
+    : ISessionProvider, IDisposable
 {
     readonly object _gate = new();
     SessionInfo _session = new(false, null);
@@ -41,7 +43,7 @@ sealed class VatSysSessionProvider : ISessionProvider, IDisposable
         else
         {
             // AFK still keeps your calls; it just cannot request a break
-            ExtensionLog.UserError(
+            errorWindow.ShowError(logger,
                 $"AFK cannot turn on Request Break with vatSys {VatSysBridge.VatSysVersion} ({missing}). It still keeps your calls.");
         }
 
@@ -56,16 +58,46 @@ sealed class VatSysSessionProvider : ISessionProvider, IDisposable
         }
     }
 
-    public bool? RequestBreak => _requestBreak && VatSysBridge.CanRequestBreak() ? VatSysBridge.RequestBreakOn() : null;
+    public bool? RequestBreak
+    {
+        get
+        {
+            if (!_requestBreak) return null;
+            try
+            {
+                return VatSysBridge.CanRequestBreak() ? VatSysBridge.RequestBreakOn() : null;
+            }
+            catch (Exception ex)
+            {
+                RequestBreakFailed(ex);
+                return null;
+            }
+        }
+    }
 
     // vatSys has no setter: the Tools menu's Request Break item toggles it
     public Task SetRequestBreak(bool on, CancellationToken cancellationToken) => VatSysThread.Run(() =>
     {
-        if (RequestBreak is { } current && current != on)
+        try
         {
-            VatSysBridge.ToggleRequestBreak();
+            if (RequestBreak is { } current && current != on)
+            {
+                VatSysBridge.ToggleRequestBreak();
+            }
+        }
+        catch (Exception ex)
+        {
+            RequestBreakFailed(ex);
         }
     });
+
+    // Stops using Request Break, and says so once, rather than failing each time AFK looks at it
+    void RequestBreakFailed(Exception ex)
+    {
+        if (!_requestBreak) return;
+        _requestBreak = false;
+        errorWindow.ShowError(logger, "AFK stopped following Request Break. It still keeps your calls.", ex);
+    }
 
     // vatSys's events: vatSys must never see an exception
     void OnChanged(object? sender, EventArgs e)
@@ -76,7 +108,7 @@ sealed class VatSysSessionProvider : ISessionProvider, IDisposable
         }
         catch (Exception ex)
         {
-            ExtensionLog.Warn("session refresh failed: " + ex.GetType().Name);
+            logger.LogWarning("session refresh failed: {Error}", ex.GetType().Name);
         }
     }
 

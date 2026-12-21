@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using VSCSExtension.Core.Radio;
 
 namespace VSCSExtension.Core.Alerts;
@@ -26,6 +27,7 @@ public sealed class AlertService : IDisposable
 
     readonly IRadioProvider _radio;
     readonly ISettingsProvider<AlertSettings> _store;
+    readonly ILogger _logger;
     readonly object _settingsSync = new();
     readonly OverYouAlert _blocked = new();
     AlertSettings _settings;
@@ -34,13 +36,15 @@ public sealed class AlertService : IDisposable
     /// <param name="store">Where the settings are kept.</param>
     /// <param name="output">Where the tones play.</param>
     /// <param name="radio">The controller's radio: Blocked ends when push to talk is let go.</param>
-    public AlertService(ISettingsProvider<AlertSettings> store, IAlertOutput output, IRadioProvider radio)
+    /// <param name="logger">Where diagnostics go.</param>
+    public AlertService(ISettingsProvider<AlertSettings> store, IAlertOutput output, IRadioProvider radio, ILogger<AlertService> logger)
     {
         _settings = store.Load().Clone();
         _settings.Normalise();
         _store = store;
         _radio = radio;
-        Tones = new AlertPlayer(output);
+        _logger = logger;
+        Tones = new AlertPlayer(output, logger);
         _radio.TransmittingChanged += OnTransmittingChanged;
     }
 
@@ -76,15 +80,7 @@ public sealed class AlertService : IDisposable
         var applied = settings.Clone();
         applied.Normalise();
         lock (_settingsSync) _settings = applied;
-
-        try
-        {
-            _store.Save(applied);
-        }
-        catch (Exception ex)
-        {
-            ExtensionLog.UserError("The alert settings could not be saved.", ex);
-        }
+        _store.Save(applied);
 
         SettingsChanged?.Invoke(this, EventArgs.Empty);
         BlockedChanged?.Invoke(this, EventArgs.Empty);
@@ -105,7 +101,7 @@ public sealed class AlertService : IDisposable
         }
         catch (Exception ex)
         {
-            ExtensionLog.Warn("blocked frequencies failed: " + ex.GetType().Name);
+            _logger.LogWarning("blocked frequencies failed: {Error}", ex.GetType().Name);
         }
 
         return new BlockedState(call, frequencies);
@@ -117,7 +113,7 @@ public sealed class AlertService : IDisposable
     /// </summary>
     public void OnCalledOver(uint frequencyHz, string? callsign, bool stillTransmitting)
     {
-        ExtensionLog.Info("call over your transmission caught");
+        _logger.LogInformation("call over your transmission caught");
         var releasedAlready = _blocked.Report(callsign ?? "?", FrequencyFormat.Megahertz(frequencyHz), stillTransmitting, DateTime.UtcNow);
         var tone = Settings.BlockedTone;
         if (tone == BlockedTone.During || (tone == BlockedTone.After && releasedAlready)) Tones.Play(AlertTone.OverYou);

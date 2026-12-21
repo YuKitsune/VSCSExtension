@@ -1,9 +1,9 @@
-using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Windows.Media.Control;
-using VSCSExtension.Core;
+using System;
+using Microsoft.Extensions.Logging;
 using VSCSExtension.Core.Audio;
+using Windows.Media.Control;
 
 namespace VSCSExtension.Media;
 
@@ -24,6 +24,9 @@ internal sealed class WindowsMedia : IMediaControl
     private Task queue = Task.CompletedTask;
     private GlobalSystemMediaTransportControlsSessionManager? manager;
     private bool unavailable;
+    private readonly ILogger logger;
+
+    public WindowsMedia(ILogger logger) => this.logger = logger;
 
     public void PausePlaying() => Enqueue(PauseNow);
 
@@ -46,7 +49,7 @@ internal sealed class WindowsMedia : IMediaControl
             queue = queue.ContinueWith(async _ =>
             {
                 try { await work().ConfigureAwait(false); }
-                catch (Exception ex) { ExtensionLog.Warn("media control failed: " + ex.GetType().Name); }
+                catch (Exception ex) { logger.LogWarning("media control failed: {Error}", ex.GetType().Name); }
             }, TaskScheduler.Default).Unwrap();
         }
     }
@@ -62,7 +65,7 @@ internal sealed class WindowsMedia : IMediaControl
         {
             // Older Windows, or the media controls service isn't there.
             unavailable = true;
-            ExtensionLog.Warn("Pause Media unavailable: Windows media controls not found (" + ex.GetType().Name + ")");
+            logger.LogWarning("Pause Media unavailable: Windows media controls not found ({Error})", ex.GetType().Name);
         }
         return manager;
     }
@@ -81,7 +84,7 @@ internal sealed class WindowsMedia : IMediaControl
             }
             catch (Exception ex)
             {
-                ExtensionLog.Warn("media pause failed: " + ex.GetType().Name); // that app closed, say; others still pause
+                logger.LogWarning("media pause failed: {Error}", ex.GetType().Name); // that app closed, say; others still pause
             }
         }
     }
@@ -99,7 +102,7 @@ internal sealed class WindowsMedia : IMediaControl
             }
             catch (Exception ex)
             {
-                ExtensionLog.Warn("media resume failed: " + ex.GetType().Name);
+                logger.LogWarning("media resume failed: {Error}", ex.GetType().Name);
             }
         }
     }

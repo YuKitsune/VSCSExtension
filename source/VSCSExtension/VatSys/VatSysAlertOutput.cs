@@ -1,5 +1,6 @@
 using System.Media;
-using VSCSExtension.Core;
+using Microsoft.Extensions.Logging;
+using VatSysExtensions.Core;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.VatSys.Hooks;
 
@@ -10,7 +11,7 @@ namespace VSCSExtension.VatSys;
 /// Windows' default output is used only if vatSys's audio is unavailable. The tones are made in memory: nothing is
 /// read from or written to disk.
 /// </summary>
-sealed class VatSysAlertOutput : IAlertOutput
+sealed class VatSysAlertOutput(ILogger<VatSysAlertOutput> logger, IErrorWindow errorWindow) : IAlertOutput
 {
     bool _reportedFallback;
 
@@ -23,7 +24,7 @@ sealed class VatSysAlertOutput : IAlertOutput
         if (!_reportedFallback)
         {
             _reportedFallback = true;
-            ExtensionLog.UserError($"Alert tones are playing through Windows' default output, not vatSys audio ({why}).");
+            errorWindow.ShowError(logger, $"Alert tones are playing through Windows' default output, not vatSys audio ({why}).");
         }
 
         using var wav = AlertPlayer.Wav(tone, 48000, 2, volume);

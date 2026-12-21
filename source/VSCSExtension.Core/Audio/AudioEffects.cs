@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Playback;
@@ -22,6 +23,7 @@ public sealed class AudioEffects : IDisposable
     readonly PlaybackService _playback;
     readonly AlertService _alerts;
     readonly ISettingsProvider<EffectsSettings> _store;
+    readonly ILogger _logger;
     readonly Random _quackDice = new();
     readonly object _settingsSync = new();
     EffectsSettings _settings;
@@ -34,13 +36,16 @@ public sealed class AudioEffects : IDisposable
     /// <param name="coordination">An open line makes the radio busy.</param>
     /// <param name="playback">A replay makes the radio busy.</param>
     /// <param name="alerts">A tone makes the radio busy.</param>
+    /// <param name="logger">Where diagnostics go.</param>
     public AudioEffects(
         ISettingsProvider<EffectsSettings> store,
         IRadioProvider radio,
         CoordinationService coordination,
         PlaybackService playback,
-        AlertService alerts)
+        AlertService alerts,
+        ILogger<AudioEffects> logger)
     {
+        _logger = logger;
         _settings = store.Load().Clone();
         _settings.Normalise();
         _store = store;
@@ -65,7 +70,7 @@ public sealed class AudioEffects : IDisposable
     public void EnableMediaPause(IMediaControl media)
     {
         if (_mediaPauser is not null) return;
-        _mediaPauser = new MediaPauser(media, () => Settings.PauseMedia, RadioBusy, () => Settings.MediaResumeDelay());
+        _mediaPauser = new MediaPauser(media, () => Settings.PauseMedia, RadioBusy, () => Settings.MediaResumeDelay(), _logger);
         _mediaPauser.Start(Interval);
     }
 
@@ -73,7 +78,7 @@ public sealed class AudioEffects : IDisposable
     public void EnableDiscordDuck(IAppVolume discord)
     {
         if (_ducker is not null) return;
-        _ducker = new DiscordDucker(discord, () => Settings.DuckDiscord, RadioBusy, () => Settings.DuckPercent, () => Settings.MediaResumeDelay());
+        _ducker = new DiscordDucker(discord, () => Settings.DuckDiscord, RadioBusy, () => Settings.DuckPercent, () => Settings.MediaResumeDelay(), _logger);
         _ducker.Start(Interval);
     }
 
@@ -91,15 +96,7 @@ public sealed class AudioEffects : IDisposable
             quack = applied.DuckDiscord && !_settings.DuckDiscord && _quackDice.Next(1000) == 0;
             _settings = applied;
         }
-
-        try
-        {
-            _store.Save(applied);
-        }
-        catch (Exception ex)
-        {
-            ExtensionLog.UserError("The effects settings could not be saved.", ex);
-        }
+        _store.Save(applied);
 
         if (quack) _alerts.Tones.Play(AlertTone.Quack);
         SettingsChanged?.Invoke(this, EventArgs.Empty);
@@ -122,7 +119,7 @@ public sealed class AudioEffects : IDisposable
         }
         catch (Exception ex)
         {
-            ExtensionLog.Warn("busy check failed: " + ex.GetType().Name);
+            _logger.LogWarning("busy check failed: {Error}", ex.GetType().Name);
             return false;
         }
     }

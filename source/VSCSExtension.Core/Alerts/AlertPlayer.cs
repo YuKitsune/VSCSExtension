@@ -1,4 +1,5 @@
 using System.Text;
+using Microsoft.Extensions.Logging;
 
 namespace VSCSExtension.Core.Alerts;
 
@@ -19,7 +20,7 @@ public interface IAlertOutput
 /// for refused), the Blocked tone and the quack through an <see cref="IAlertOutput"/>. Generated in memory:
 /// nothing is read from or written to disk. Calls queue in order on a background task, never blocking vatSys.
 /// </summary>
-public sealed class AlertPlayer(IAlertOutput output)
+public sealed class AlertPlayer(IAlertOutput output, ILogger logger)
 {
     private readonly object sync = new object();
     private Task queue = Task.CompletedTask;
@@ -56,7 +57,7 @@ public sealed class AlertPlayer(IAlertOutput output)
         }
         catch (Exception ex)
         {
-            ExtensionLog.Warn("handoff tone failed: " + ex.GetType().Name);
+            logger.LogWarning("handoff tone failed: {Error}", ex.GetType().Name);
         }
     }
 
@@ -118,9 +119,9 @@ public sealed class AlertPlayer(IAlertOutput output)
             using (var s = typeof(AlertPlayer).Assembly.GetManifestResourceStream("VSCSExtension.Alerts.quack.wav"))
                 return s == null ? (new float[0], 0) : ReadMonoWav(s);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            ExtensionLog.Warn("quack unreadable: " + ex.GetType().Name);
+            // Built into the DLL, so this only fails with a broken build. The easter egg is silent then.
             return (new float[0], 0);
         }
     }

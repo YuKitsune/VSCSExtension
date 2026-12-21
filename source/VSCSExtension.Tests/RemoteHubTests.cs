@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
 using Shouldly;
 using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Alerts;
@@ -23,10 +24,13 @@ public class RemoteHubTests
         ILineColourProvider? lineColours = null)
     {
         var coordination = new CoordinationService([_vatSys]);
-        var afk = new AfkService(_session);
-        var playback = new PlaybackService(new FakeSettingsProvider<PlaybackSettings>(), _radio, coordination, afk);
-        var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(), new FakeAlertOutput(), _radio);
-        var effects = new AudioEffects(new FakeSettingsProvider<EffectsSettings>(), _radio, coordination, playback, alerts);
+        var afk = new AfkService(_session, NullLogger<AfkService>.Instance);
+        var playback = new PlaybackService(
+            new FakeSettingsProvider<PlaybackSettings>(), _radio, coordination, afk, NullLogger<PlaybackService>.Instance);
+        var alerts = new AlertService(
+            new FakeSettingsProvider<AlertSettings>(), new FakeAlertOutput(), _radio, NullLogger<AlertService>.Instance);
+        var effects = new AudioEffects(
+            new FakeSettingsProvider<EffectsSettings>(), _radio, coordination, playback, alerts, NullLogger<AudioEffects>.Instance);
         return new RemoteHub(coordination, _radio, _session, audio ?? new FakeAudioSettings(), playback, afk, alerts, effects,
             window, remoteAccess, lineColours);
     }
@@ -504,7 +508,8 @@ public class RemoteHubTests
     public async Task BlockedTone_PlaysAtItsTime(BlockedTone tone, bool whileTransmitting, bool atRelease)
     {
         var output = new FakeAlertOutput();
-        using var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(new() { BlockedTone = tone }), output, _radio);
+        using var alerts = new AlertService(
+            new FakeSettingsProvider<AlertSettings>(new() { BlockedTone = tone }), output, _radio, NullLogger<AlertService>.Instance);
         _radio.Transmitting = true;
 
         alerts.OnCalledOver(118_500_000, "QFA1", stillTransmitting: true);
@@ -523,7 +528,11 @@ public class RemoteHubTests
     public void Blocked_IsHidden_WhenItIsNotDisplayed()
     {
         _radio.CalledOver.Add(118_500_000);
-        using var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(new() { ShowBlocked = false }), new FakeAlertOutput(), _radio);
+        using var alerts = new AlertService(
+            new FakeSettingsProvider<AlertSettings>(new() { ShowBlocked = false }),
+            new FakeAlertOutput(),
+            _radio,
+            NullLogger<AlertService>.Instance);
 
         alerts.OnCalledOver(118_500_000, "QFA1", stillTransmitting: false);
 

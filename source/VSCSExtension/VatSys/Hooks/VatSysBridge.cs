@@ -1,15 +1,15 @@
-using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Threading;
 using System.Threading.Tasks;
+using System.Threading;
 using System.Windows.Forms;
+using System;
 using GeoVR.Client;
-using NAudio.Wave;
+using Microsoft.Extensions.Logging;
 using NAudio.Wave.SampleProviders;
-using VSCSExtension.Core;
+using NAudio.Wave;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Playback.Audio;
 using VSCSExtension.Core.Radio;
@@ -135,9 +135,9 @@ internal static class VatSysBridge
     }
 
     /// <summary>Subscribes to an InputMix's audio (16-bit mono 48 kHz). Returns the delegate to unsubscribe with.</summary>
-    public static Delegate SubscribeInput(object inputMix, Action<byte[], int, int> handler)
+    public static Delegate SubscribeInput(object inputMix, Action<byte[], int, int> handler, ILogger logger)
     {
-        var relay = new InputRelay(handler);
+        var relay = new InputRelay(handler, logger);
         var d = Delegate.CreateDelegate(InputMixAudio.EventHandlerType, relay, typeof(InputRelay).GetMethod(nameof(InputRelay.OnAudio)));
         InputMixAudio.AddEventHandler(inputMix, d);
         return d;
@@ -148,13 +148,14 @@ internal static class VatSysBridge
     private sealed class InputRelay
     {
         private readonly Action<byte[], int, int> handler;
-        public InputRelay(Action<byte[], int, int> handler) { this.handler = handler; }
+        private readonly ILogger logger;
+        public InputRelay(Action<byte[], int, int> handler, ILogger logger) { this.handler = handler; this.logger = logger; }
 
         // Runs on vatSys's audio capture thread: must never throw back into it.
         public void OnAudio(object sender, EventArgs e)
         {
             try { handler((byte[])InputArgsBuffer.GetValue(e), (int)InputArgsOffset.GetValue(e), (int)InputArgsLength.GetValue(e)); }
-            catch (Exception ex) { ExtensionLog.Warn("mic audio failed: " + ex.GetType().Name); }
+            catch (Exception ex) { logger.LogWarning("mic audio failed: {Error}", ex.GetType().Name); }
         }
     }
 
@@ -188,9 +189,9 @@ internal static class VatSysBridge
         MumbleOutputMixer.GetValue(MumbleOutputField.GetValue(mumble)) as MixingSampleProvider;
 
     /// <summary>Subscribes to received coord audio. Returns the delegate to pass to Unsubscribe.</summary>
-    public static Delegate SubscribeCoordAudio(object protocol, Action<MumbleSharp.Model.User, byte[]> handler)
+    public static Delegate SubscribeCoordAudio(object protocol, Action<MumbleSharp.Model.User, byte[]> handler, ILogger logger)
     {
-        var relay = new CoordRelay(handler);
+        var relay = new CoordRelay(handler, logger);
         var d = Delegate.CreateDelegate(MumbleAudioReceived.EventHandlerType, relay,
             typeof(CoordRelay).GetMethod(nameof(CoordRelay.OnAudio)));
         MumbleAudioReceived.AddEventHandler(protocol, d);
@@ -202,13 +203,14 @@ internal static class VatSysBridge
     private sealed class CoordRelay
     {
         private readonly Action<MumbleSharp.Model.User, byte[]> handler;
-        public CoordRelay(Action<MumbleSharp.Model.User, byte[]> handler) { this.handler = handler; }
+        private readonly ILogger logger;
+        public CoordRelay(Action<MumbleSharp.Model.User, byte[]> handler, ILogger logger) { this.handler = handler; this.logger = logger; }
 
         // Runs on vatSys's Mumble thread: must never throw back into it.
         public void OnAudio(object sender, EventArgs e)
         {
             try { handler((MumbleSharp.Model.User)MumbleArgsUser.GetValue(e), (byte[])MumbleArgsAudio.GetValue(e)); }
-            catch (Exception ex) { ExtensionLog.Warn("coord audio failed: " + ex.GetType().Name); }
+            catch (Exception ex) { logger.LogWarning("coord audio failed: {Error}", ex.GetType().Name); }
         }
     }
 

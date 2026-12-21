@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using VSCSExtension.Core.Session;
 
 namespace VSCSExtension.Core.Afk;
@@ -12,12 +13,14 @@ public sealed class AfkService : IDisposable
     static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(200);
 
     readonly AfkMode _mode;
+    readonly ILogger _logger;
     readonly object _sync = new();
     Timer? _timer;
     bool _failed;
 
-    public AfkService(ISessionProvider session, Func<DateTime>? clock = null)
+    public AfkService(ISessionProvider session, ILogger<AfkService> logger, Func<DateTime>? clock = null)
     {
+        _logger = logger;
         _mode = new AfkMode(
             canRequestBreak: () => session.RequestBreak is not null,
             breakOn: () => session.RequestBreak == true,
@@ -62,7 +65,8 @@ public sealed class AfkService : IDisposable
             catch (Exception ex)
             {
                 _failed = true;
-                ExtensionLog.UserError("AFK stopped following Request Break.", ex);
+                // The session provider tells the controller if Request Break fails
+                _logger.LogError(ex, "AFK stopped following Request Break");
             }
         }
     }

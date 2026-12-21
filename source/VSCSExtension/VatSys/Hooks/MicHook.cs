@@ -1,6 +1,6 @@
-using System;
 using System.Threading;
-using VSCSExtension.Core;
+using System;
+using Microsoft.Extensions.Logging;
 using VSCSExtension.Core.Playback.Audio;
 
 namespace VSCSExtension.VatSys.Hooks;
@@ -19,6 +19,7 @@ internal sealed class MicHook : IDisposable
     private readonly Func<object?> getMumble;
     private readonly OwnTxRecorder ownTx;
     private readonly CoordRecorder coord;
+    private readonly ILogger logger;
     private readonly Func<string?> ownCallsign;
     private readonly Func<object?, bool> isCoordSending;
     private readonly object sync = new object();
@@ -30,16 +31,17 @@ internal sealed class MicHook : IDisposable
     private bool humFailed;
 
     public MicHook(Func<object?> getAfvInput, Func<object?> getMumble, OwnTxRecorder ownTx, CoordRecorder coord, Func<string?> ownCallsign,
-                   Func<object?, bool>? isCoordSending = null)
+                   ILogger logger, Func<object?, bool>? isCoordSending = null)
     {
         this.isCoordSending = isCoordSending ?? VatSysBridge.IsCoordSending;
         this.getAfvInput = getAfvInput;
         this.getMumble = getMumble;
+        this.logger = logger;
         this.ownTx = ownTx;
         this.coord = coord;
         this.ownCallsign = ownCallsign;
         var missing = VatSysBridge.ValidateMicMixer();
-        if (missing != null) { humFailed = true; ExtensionLog.Warn("tx hum unavailable: " + missing); }
+        if (missing != null) { humFailed = true; logger.LogWarning("tx hum unavailable: {Missing}", missing); }
     }
 
     public bool AfvHooked { get { lock (sync) return afvSub != null; } }
@@ -49,7 +51,7 @@ internal sealed class MicHook : IDisposable
 
     public void Start(TimeSpan interval)
     {
-        timer = new Timer(_ => { try { Tick(); } catch (Exception ex) { ExtensionLog.Warn("mic tick failed: " + ex.GetType().Name); } },
+        timer = new Timer(_ => { try { Tick(); } catch (Exception ex) { logger.LogWarning("mic tick failed: {Error}", ex.GetType().Name); } },
                           null, TimeSpan.Zero, interval);
     }
 
@@ -61,7 +63,7 @@ internal sealed class MicHook : IDisposable
             if (!ReferenceEquals(a, afvInput))
             {
                 if (afvSub != null) { try { VatSysBridge.UnsubscribeInput(afvInput!, afvSub); } catch { } }
-                afvSub = a == null ? null : VatSysBridge.SubscribeInput(a, (buf, off, len) => ownTx.Feed(buf, off, len));
+                afvSub = a == null ? null : VatSysBridge.SubscribeInput(a, (buf, off, len) => ownTx.Feed(buf, off, len), logger);
                 afvInput = a;
             }
             UpdateHum();
@@ -71,7 +73,7 @@ internal sealed class MicHook : IDisposable
             if (!ReferenceEquals(c, coordInput))
             {
                 if (coordSub != null) { try { VatSysBridge.UnsubscribeInput(coordInput!, coordSub); } catch { } }
-                coordSub = c == null ? null : VatSysBridge.SubscribeInput(c, OnCoordMic);
+                coordSub = c == null ? null : VatSysBridge.SubscribeInput(c, OnCoordMic, logger);
                 coordInput = c;
             }
             mumble = m;
@@ -98,7 +100,7 @@ internal sealed class MicHook : IDisposable
             // Don't retry every tick: a vatSys that refuses it once will refuse it again.
             humFailed = true;
             hum = null;
-            ExtensionLog.Warn("tx hum unavailable: " + (ex.InnerException ?? ex).GetType().Name);
+            logger.LogWarning("tx hum unavailable: {Error}", (ex.InnerException ?? ex).GetType().Name);
         }
     }
 

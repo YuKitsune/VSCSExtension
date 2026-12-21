@@ -1,9 +1,9 @@
-using System;
 using System.Collections.Generic;
+using System;
 using GeoVR.Client;
 using GeoVR.Shared;
+using Microsoft.Extensions.Logging;
 using NAudio.Wave;
-using VSCSExtension.Core;
 using VSCSExtension.Core.Playback.Audio;
 
 namespace VSCSExtension.VatSys.Hooks;
@@ -23,6 +23,7 @@ namespace VSCSExtension.VatSys.Hooks;
 internal sealed class ReceiverTap : ISampleProvider
 {
     private readonly ClipRecorder recorder;
+    private readonly ILogger logger;
     private readonly Func<bool>? isTransmitting;
     private readonly Func<string?>? ownCallsign;
     private readonly Action<uint, string>? onOverYou;
@@ -36,10 +37,11 @@ internal sealed class ReceiverTap : ISampleProvider
     /// <param name="ownCallsign">Your callsign: never counted as a call over you.</param>
     /// <param name="onOverYou">A station started calling on this frequency while you were transmitting
     /// (frequency, their callsign). Once per transmission; raised on the audio thread.</param>
-    public ReceiverTap(ReceiverSampleProvider receiver, Action<RawRecording> onComplete, Action<uint> onRxStart,
+    public ReceiverTap(ReceiverSampleProvider receiver, Action<RawRecording> onComplete, Action<uint> onRxStart, ILogger logger,
                        Func<bool>? isTransmitting = null, Func<string?>? ownCallsign = null, Action<uint, string>? onOverYou = null)
     {
         Receiver = receiver;
+        this.logger = logger;
         recorder = new ClipRecorder(onComplete, onRxStart);
         this.isTransmitting = isTransmitting;
         this.ownCallsign = ownCallsign;
@@ -66,7 +68,7 @@ internal sealed class ReceiverTap : ISampleProvider
         if (!detached)
         {
             try { recorder.Process(buffer, offset, n); }
-            catch (Exception ex) { ExtensionLog.Warn("tap process failed: " + ex.GetType().Name); recorder.RequestReset(); }
+            catch (Exception ex) { logger.LogWarning("tap process failed: {Error}", ex.GetType().Name); recorder.RequestReset(); }
         }
         // What AFV itself would have played while you transmit: nothing.
         if (silencing && n > 0) Array.Clear(buffer, offset, n);
@@ -96,7 +98,7 @@ internal sealed class ReceiverTap : ISampleProvider
         }
         catch (Exception ex)
         {
-            ExtensionLog.Warn("tap transmit check failed: " + ex.GetType().Name);
+            logger.LogWarning("tap transmit check failed: {Error}", ex.GetType().Name);
             try { GiveMuteBack(); } catch { }
         }
     }
@@ -128,7 +130,7 @@ internal sealed class ReceiverTap : ISampleProvider
                     {
                         reported = true;
                         try { onOverYou?.Invoke(Receiver.Frequency, others[0]); }
-                        catch (Exception ex) { ExtensionLog.Warn("over-you report failed: " + ex.GetType().Name); }
+                        catch (Exception ex) { logger.LogWarning("over-you report failed: {Error}", ex.GetType().Name); }
                     }
                 }
                 return;
@@ -136,7 +138,7 @@ internal sealed class ReceiverTap : ISampleProvider
             calledOver = false;
             recorder.OnCallsignsChanged(callsigns ?? [], Receiver.Frequency);
         }
-        catch (Exception ex) { ExtensionLog.Warn("tap event failed: " + ex.GetType().Name); }
+        catch (Exception ex) { logger.LogWarning("tap event failed: {Error}", ex.GetType().Name); }
     }
 
     private string? SafeOwnCallsign()
@@ -165,6 +167,6 @@ internal sealed class ReceiverTap : ISampleProvider
         Receiver.ReceivingCallsignsChanged -= Receiver_ReceivingCallsignsChanged;
         recorder.RequestReset();
         // The bare receiver goes back in the mix: it must not be left un-muted mid-transmission.
-        try { GiveMuteBack(); } catch (Exception ex) { ExtensionLog.Warn("tap re-mute failed: " + ex.GetType().Name); }
+        try { GiveMuteBack(); } catch (Exception ex) { logger.LogWarning("tap re-mute failed: {Error}", ex.GetType().Name); }
     }
 }
