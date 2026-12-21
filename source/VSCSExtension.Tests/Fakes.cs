@@ -274,6 +274,30 @@ sealed class FakeAudioSettings : IAudioSettings
 
     public event EventHandler? DevicesChanged;
 
+    public AudioKeys Keys { get; private set; } = new(false, false);
+
+    public event EventHandler? KeysChanged;
+
+    public void ChangeKeys(AudioKeys keys)
+    {
+        Keys = keys;
+        KeysChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public AudioKeys GetKeys() => Keys;
+
+    public Task<AudioKeys> SetMuteInput(bool value, CancellationToken cancellationToken)
+    {
+        Keys = Keys with { MuteInput = value };
+        return Task.FromResult(Keys);
+    }
+
+    public Task<AudioKeys> SetSpeakerTones(bool value, CancellationToken cancellationToken)
+    {
+        Keys = Keys with { SpeakerTones = value };
+        return Task.FromResult(Keys);
+    }
+
     public void ChangeDevices(AudioDevices devices)
     {
         Devices = devices;

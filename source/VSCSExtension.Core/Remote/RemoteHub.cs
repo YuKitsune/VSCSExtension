@@ -121,6 +121,12 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Turns realistic HF on or off. Args: value. Returns the <see cref="AudioDevices"/>.</summary>
         public const string AudioSetRealisticHf = "audio_set_realistic_hf";
 
+        /// <summary>Mutes the microphone, or unmutes it. Args: value. Returns the <see cref="AudioKeys"/>.</summary>
+        public const string AudioSetMuteInput = "audio_set_mute_input";
+
+        /// <summary>Plays the VSCS's tones on the speaker too, or not. Args: value. Returns the <see cref="AudioKeys"/>.</summary>
+        public const string AudioSetSpeakerTones = "audio_set_speaker_tones";
+
         /// <summary>
         /// Starts sending this UI the microphone's level (<see cref="Events.InputLevel"/>) until it stops it or goes.
         /// No args.
@@ -208,6 +214,9 @@ public sealed class RemoteHub : IDisposable
         /// <summary>The <see cref="AudioVolumes"/>, after any UI changes one.</summary>
         public const string Volumes = "audio:volumes";
 
+        /// <summary>The <see cref="AudioKeys"/>, after any UI presses one, or they change in vatSys.</summary>
+        public const string Keys = "audio:keys";
+
         /// <summary>The <see cref="AudioDevices"/>, after any UI chooses one, or they change in vatSys.</summary>
         public const string Devices = "audio:devices";
 
@@ -244,6 +253,7 @@ public sealed class RemoteHub : IDisposable
         IReadOnlyList<DirectAccessTab> Tabs,
         IReadOnlyList<RadioStation> Stations,
         bool Transmitting,
+        AudioKeys AudioKeys,
         IReadOnlyList<CallRecord> Calls,
         LineColours? LineColours,
         PlaybackSnapshot Playback,
@@ -307,6 +317,7 @@ public sealed class RemoteHub : IDisposable
         _audio = audio;
         _meter = new InputLevelMeter(audio, SendInputLevel);
         _audio.DevicesChanged += OnDevicesChanged;
+        _audio.KeysChanged += OnKeysChanged;
         _playback = playback;
         _afk = afk;
         _alerts = alerts;
@@ -496,6 +507,13 @@ public sealed class RemoteHub : IDisposable
                 return EmitAndReturn(Events.Devices,
                     await _audio.SetRealisticHf(GetBool(args, "value"), cancellationToken));
 
+            case Commands.AudioSetMuteInput:
+                return EmitAndReturn(Events.Keys, await _audio.SetMuteInput(GetBool(args, "value"), cancellationToken));
+
+            case Commands.AudioSetSpeakerTones:
+                return EmitAndReturn(Events.Keys,
+                    await _audio.SetSpeakerTones(GetBool(args, "value"), cancellationToken));
+
             case Commands.AudioMeterStart:
                 _meter.Start(clientId);
                 return null;
@@ -556,6 +574,7 @@ public sealed class RemoteHub : IDisposable
             _coordination.GetTabs(lines),
             _radio.GetStations(),
             _radio.Transmitting,
+            _audio.GetKeys(),
             _calls.GetCalls(),
             _lineColours?.GetLineColours(),
             _playback.GetSnapshot(),
@@ -646,6 +665,8 @@ public sealed class RemoteHub : IDisposable
 
     void SendInputLevel(IReadOnlyCollection<string> clientIds, double level) =>
         Send?.Invoke(clientIds, Serialize(new { type = "event", name = Events.InputLevel, payload = level }));
+
+    void OnKeysChanged(object? sender, EventArgs e) => Emit(Events.Keys, _audio.GetKeys());
 
     async void OnDevicesChanged(object? sender, EventArgs e)
     {
@@ -747,6 +768,7 @@ public sealed class RemoteHub : IDisposable
         _selectedPilot.SelectedPilotChanged -= OnSelectedPilotChanged;
         _meter.Dispose();
         _audio.DevicesChanged -= OnDevicesChanged;
+        _audio.KeysChanged -= OnKeysChanged;
         if (_window is not null)
         {
             _window.FullscreenChanged -= OnFullscreenChanged;

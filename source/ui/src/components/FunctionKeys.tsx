@@ -3,11 +3,21 @@ import mission from "../assets/mission.svg";
 import wrenchAndDriver from "../assets/wrench-and-driver.svg";
 import {callsigns, frequencies, positions} from "../lib/recordings.ts";
 import type {Recording} from "../lib/types.ts";
-import {closeMenu, openMenu, pausePlayback, playLatest, resumePlayback, setAfk, useVscsStore} from "../lib/store.ts";
+import {
+    closeMenu,
+    openMenu,
+    pausePlayback,
+    playLatest,
+    resumePlayback,
+    setAfk,
+    setMuteInput,
+    setSpeakerTones,
+    useVscsStore,
+} from "../lib/store.ts";
 import Button from "./Button.tsx";
 
-// The top row of keys from the vacs client (components/FunctionKeys.tsx). The settings, AFK, PLAY BACK and SAY AGAIN
-// keys work: the other functions do not exist for vatSys lines yet, so their keys are shown
+// The top row of keys from the vacs client (components/FunctionKeys.tsx), with vatSys's Mute Input and Speaker Tones
+// in place of its SUITE PICKUP and TRANS. The audio, settings, AFK, PLAY BACK and SAY AGAIN keys work: the other functions do not exist for vatSys lines yet, so their keys are shown
 // disabled, as VACS shows the ones it does not have.
 function FunctionKeys() {
     const menu = useVscsStore(state => state.menu);
@@ -23,16 +33,8 @@ function FunctionKeys() {
             <Button color="cyan" className="text-slate-400" disabled>
                 CONF
             </Button>
-            <Button color="cyan" className="text-slate-400" disabled>
-                <p>
-                    SUITE
-                    <br />
-                    PICKUP
-                </p>
-            </Button>
-            <Button color="cyan" className="text-slate-400" disabled>
-                TRANS
-            </Button>
+            <MuteInputKey />
+            <SpeakerTonesKey />
             <AfkKey />
             <PlayBackKey />
             <SayAgainKey />
@@ -50,6 +52,48 @@ function FunctionKeys() {
                 <img src={mission} alt="Mission" className="h-14 w-14 opacity-50" draggable={false} />
             </Button>
         </div>
+    );
+}
+
+// Mutes the microphone, as vatSys's Mute Input key: blue while muted
+function MuteInputKey() {
+    const on = useVscsStore(state => state.audioKeys.muteInput);
+    const linked = useVscsStore(state => state.linked);
+
+    return (
+        <Button
+            color={on ? "blue" : "cyan"}
+            className={clsx(!linked && "text-slate-400")}
+            disabled={!linked}
+            onClick={() => void setMuteInput(!on)}
+        >
+            <p>
+                MUTE
+                <br />
+                INPUT
+            </p>
+        </Button>
+    );
+}
+
+// Plays the VSCS's tones on the speaker too, as vatSys's Speaker Tones key: blue while on
+function SpeakerTonesKey() {
+    const on = useVscsStore(state => state.audioKeys.speakerTones);
+    const linked = useVscsStore(state => state.linked);
+
+    return (
+        <Button
+            color={on ? "blue" : "cyan"}
+            className={clsx(!linked && "text-slate-400")}
+            disabled={!linked}
+            onClick={() => void setSpeakerTones(!on)}
+        >
+            <p>
+                SPEAKER
+                <br />
+                TONES
+            </p>
+        </Button>
     );
 }
 

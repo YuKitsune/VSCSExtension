@@ -328,6 +328,28 @@ public class RemoteHubTests
     }
 
     [Fact]
+    public async Task AudioKeys_AreInTheState_AreSet_AndToldToEveryUi()
+    {
+        var audio = new FakeAudioSettings();
+        using var hub = CreateHub(audio: audio);
+        var events = new List<JsonElement>();
+        hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement.Clone());
+
+        var state = await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}""");
+        var muted = await Send(hub, """{"type":"invoke","id":"2","cmd":"audio_set_mute_input","args":{"value":true}}""");
+        var tones = await Send(hub, """{"type":"invoke","id":"3","cmd":"audio_set_speaker_tones","args":{"value":true}}""");
+        audio.ChangeKeys(new AudioKeys(false, true));
+
+        state.GetProperty("data").GetProperty("audioKeys").GetProperty("muteInput").GetBoolean().ShouldBeFalse();
+        muted.GetProperty("data").GetProperty("muteInput").GetBoolean().ShouldBeTrue();
+        tones.GetProperty("data").GetProperty("speakerTones").GetBoolean().ShouldBeTrue();
+        var keys = events.Where(e => e.GetProperty("name").GetString() == "audio:keys")
+            .Select(e => e.GetProperty("payload").GetProperty("muteInput").GetBoolean())
+            .ToList();
+        keys.ShouldBe([true, true, false]);
+    }
+
+    [Fact]
     public async Task AlwaysOnTop_IsSet_AndToldToEveryUi()
     {
         var window = new FakeDesktopWindow();

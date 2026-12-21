@@ -206,6 +206,46 @@ sealed class VatSysAudioSettings : IAudioSettings
         });
     }
 
+    // Mute Input and Speaker Tones are the keys of vatSys's VSCS setup page. Their getters only read a field of vatSys's
+    // audio, so they can be read on any thread; before vatSys's audio exists, both read as off.
+    public AudioKeys GetKeys()
+    {
+        try
+        {
+            return new AudioKeys(Audio.MuteInput, Audio.VSCSTonesToSpeaker);
+        }
+        catch (NullReferenceException)
+        {
+            return new AudioKeys(false, false);
+        }
+    }
+
+    public Task<AudioKeys> SetMuteInput(bool value, CancellationToken cancellationToken)
+    {
+        return VatSysThread.Run(() =>
+        {
+            Audio.MuteInput = value;
+            return GetKeys();
+        });
+    }
+
+    public Task<AudioKeys> SetSpeakerTones(bool value, CancellationToken cancellationToken)
+    {
+        return VatSysThread.Run(() =>
+        {
+            Audio.VSCSTonesToSpeaker = value;
+            return GetKeys();
+        });
+    }
+
+    // vatSys raises an event for Mute Input only (its setup page's key, or its mute toggle key). Speaker Tones changes
+    // only on its VSCS setup page, which ours replaces.
+    public event EventHandler? KeysChanged
+    {
+        add => Audio.MuteInputChanged += value;
+        remove => Audio.MuteInputChanged -= value;
+    }
+
     // The speaker is one of vatSys's additional device pairs: an output only, marked as a speaker. As vatSys's audio
     // settings window, pairs are only added or removed while not connected to AFV, and a new one is made empty first.
     static void SetSpeaker(Audio audio, string id)

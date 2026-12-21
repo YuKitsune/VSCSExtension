@@ -25,6 +25,11 @@ public enum VolumeKind
 /// </summary>
 public sealed record AudioVolumes(double Radio, double Microphone, double Coordination, double Tones, double Alerts);
 
+/// <summary>The VSCS's audio keys, on the function row.</summary>
+/// <param name="MuteInput">The microphone is muted, on the frequencies and the lines.</param>
+/// <param name="SpeakerTones">The VSCS's tones (ringing, call sounds) also play on the speaker.</param>
+public sealed record AudioKeys(bool MuteInput, bool SpeakerTones);
+
 /// <summary>An audio device the controller can choose.</summary>
 /// <param name="Id">The device's ID, to choose it by.</param>
 /// <param name="Name">Its name, as Windows shows it.</param>
@@ -56,7 +61,7 @@ public enum AudioDeviceKind
     Speaker
 }
 
-/// <summary>The audio settings the settings page changes: the volumes, and the audio devices.</summary>
+/// <summary>The audio settings: the volumes and the audio devices, on the settings page, and the function row's audio keys.</summary>
 public interface IAudioSettings
 {
     Task<AudioVolumes> GetVolumes(CancellationToken cancellationToken);
@@ -74,6 +79,18 @@ public interface IAudioSettings
 
     /// <summary>Turns realistic HF on or off. Returns the devices as they now are. Throws while locked.</summary>
     Task<AudioDevices> SetRealisticHf(bool value, CancellationToken cancellationToken);
+
+    /// <summary>Mute Input and Speaker Tones, as they are now. Can be called on any thread, and returns at once.</summary>
+    AudioKeys GetKeys();
+
+    /// <summary>Mutes the microphone, or unmutes it. Returns the keys as they now are.</summary>
+    Task<AudioKeys> SetMuteInput(bool value, CancellationToken cancellationToken);
+
+    /// <summary>Plays the VSCS's tones on the speaker too, or not. Returns the keys as they now are.</summary>
+    Task<AudioKeys> SetSpeakerTones(bool value, CancellationToken cancellationToken);
+
+    /// <summary>The keys have changed outside these settings (in the provider's own). Raised on any thread.</summary>
+    event EventHandler? KeysChanged;
 
     /// <summary>
     /// The microphone's peak level, from 0 to 1 (1 is clipping), many times a second while it is open. Raised on any

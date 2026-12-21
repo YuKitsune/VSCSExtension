@@ -6,6 +6,7 @@ import type {
     AfkState,
     AlertSettings,
     AudioDevices,
+    AudioKeys,
     AudioVolumes,
     BlockedState,
     CallRecord,
@@ -41,6 +42,7 @@ type VscsState = {
     activeTab: string | undefined;
     stations: RadioStation[];
     transmitting: boolean;
+    audioKeys: AudioKeys;
     /** The calls of this session, newest first. */
     calls: CallRecord[];
     /** The direct access filter (the tabs down the right of the keys): which kinds of position show. */
@@ -101,6 +103,7 @@ const UNLINKED: Omit<VscsState, ViewState> = {
     activeTab: undefined,
     stations: [],
     transmitting: false,
+    audioKeys: {muteInput: false, speakerTones: false},
     calls: [],
     menu: undefined,
     lineColours: DEFAULT_LINE_COLOURS,
@@ -164,6 +167,11 @@ export const pausePlayback = () => run(() => transport.invoke("playback_pause"))
 export const resumePlayback = () => run(() => transport.invoke("playback_resume"));
 export const stopPlayback = () => run(() => transport.invoke("playback_stop"));
 export const deleteAllRecordings = () => run(() => transport.invoke("playback_delete_all"));
+
+export const setMuteInput = (value: boolean) => run(() => transport.invoke("audio_set_mute_input", {value}));
+
+export const setSpeakerTones = (value: boolean) =>
+    run(() => transport.invoke("audio_set_speaker_tones", {value}));
 
 export const setAfk = (value: boolean) => run(() => transport.invoke("afk_set", {value}));
 
@@ -290,6 +298,9 @@ export function connectToExtension() {
                     break;
                 case "radio:transmitting":
                     useVscsStore.setState({transmitting: payload as boolean});
+                    break;
+                case "audio:keys":
+                    useVscsStore.setState({audioKeys: payload as AudioKeys});
                     break;
                 case "audio:effects":
                     useVscsStore.setState({effectsSettings: payload as EffectsSettings});

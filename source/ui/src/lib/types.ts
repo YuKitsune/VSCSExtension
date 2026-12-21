@@ -69,6 +69,7 @@ export type StateSnapshot = {
     tabs: DirectAccessTab[];
     stations: RadioStation[];
     transmitting: boolean;
+    audioKeys: AudioKeys;
     calls: CallRecord[];
     playback: PlaybackSnapshot;
     afk: AfkState;
@@ -88,6 +89,8 @@ export type Command =
     | "radio_add"
     | "radio_remove"
     | "radio_ptt"
+    | "audio_set_mute_input"
+    | "audio_set_speaker_tones"
     | "window_zoom"
     | "window_get_zoom"
     | "window_set_fullscreen"
@@ -128,6 +131,7 @@ export type EventPayloads = {
     "calls:history": CallRecord[];
     "audio:input_level": number;
     "audio:volumes": AudioVolumes;
+    "audio:keys": AudioKeys;
     "audio:devices": AudioDevices;
     "audio:effects": EffectsSettings;
     remote_access: RemoteAccessInfo;
@@ -147,6 +151,12 @@ export const sameLine = (a: LineKey, b: LineKey) => a.provider === b.provider &&
 export type RemoteAccessInfo = {
     enabled: boolean;
     urls: string[];
+};
+
+/** The function row's audio keys: the microphone muted, and the VSCS's tones also on the speaker. */
+export type AudioKeys = {
+    muteInput: boolean;
+    speakerTones: boolean;
 };
 
 /** Every volume, as a slider's position from 0 (the bottom) to 1 (the top). */
