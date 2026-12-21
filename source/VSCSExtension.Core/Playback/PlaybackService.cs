@@ -265,13 +265,11 @@ public sealed class PlaybackService : IDisposable
 
     // ------------------------------------------------------------------ what happens in vatSys
 
-    // On the audio thread
     void OnIncomingTransmissionStarted(IncomingTransmissionStarted message)
     {
         if (Settings.StopOnNewAudio) Replayer.StopTransmission();
     }
 
-    // On vatSys's Mumble thread
     void OnLineSpeechStarted(LineSpeechStarted message)
     {
         if (Settings.StopOnNewAudio) Replayer.StopLineCall();

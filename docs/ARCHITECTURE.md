@@ -250,8 +250,9 @@ records).
   (`Core/Messaging`): a recorder publishes `IncomingTransmissionStarted` and `LineSpeechStarted` (a replay stops, when the
   settings say so), a receiver tap publishes `BlockingStarted` and `BlockingEnded` (`AlertService` shows the first
   station to block each transmission, and the frequencies flash red), and `AfkService` publishes `AfkChanged` (new
-  recordings are held while away, and the hub tells the UIs). A subscription lasts until it is disposed, and the
-  handlers run on the publisher's thread. The hub's own events to the UIs are still C# events. MediatR is used only for
+  recordings are held while away, and the hub tells the UIs). A subscription lasts until it is disposed. Publishing
+  only adds the message to a channel: the handlers run later, one at a time and in order, on the bus's own loop, so a
+  publisher on an audio thread never runs them. The hub's own events to the UIs are still C# events. MediatR is used only for
   messages to and from other vatSys plugins. Whether a transmission is being received, for the media effects, comes
   from the receivers through `IFrequencyReceivers` on `PlaybackService`. `VatSysHooks` ticks the three hooks on one
   timer, and `AudioEffects` ticks Pause Media and Duck Discord on another.

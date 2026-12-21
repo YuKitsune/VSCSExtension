@@ -36,6 +36,7 @@ public class AfkServiceTests : IDisposable
         _afk.Set(false);
         _afk.Set(false);
 
+        _bus.Settle();
         _published.ShouldBe([true, false]);
         var away = _afk.Periods.ShouldHaveSingleItem();
         away.StartUtc.ShouldBe(new DateTime(2026, 12, 21, 4, 0, 0, DateTimeKind.Utc));
@@ -63,6 +64,7 @@ public class AfkServiceTests : IDisposable
         _time.Advance(TimeSpan.FromMilliseconds(200));
 
         _afk.On.ShouldBeFalse();
+        _bus.Settle();
         _published.ShouldBe([true, false]);
     }
 

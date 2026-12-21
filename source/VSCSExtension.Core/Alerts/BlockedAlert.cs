@@ -4,7 +4,7 @@ namespace VSCSExtension.Core.Alerts;
 /// "Blocked": someone transmitted on your frequency while you were transmitting, so neither of you heard
 /// the other. Shown on the VSCS from the moment it's caught until <see cref="ShowFor"/> after you
 /// release PTT. Tracks when a release follows a block, for a tone at release (Tone Timing: After).
-/// Thread-safe: reports come from the audio thread, PTT from vatSys.
+/// Thread-safe: reports come from the message bus's loop, PTT from vatSys.
 /// </summary>
 public sealed class BlockedAlert
 {

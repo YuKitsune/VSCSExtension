@@ -1,8 +1,10 @@
+using Shouldly;
 using VSCSExtension.Core;
 using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Radar;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Remote;
@@ -317,5 +319,22 @@ sealed class FakeAudioSettings : IAudioSettings
     {
         Devices = Devices with { RealisticHf = value };
         return Task.FromResult(Devices);
+    }
+}
+
+static class MessageBusExtensions
+{
+    sealed record Settled;
+
+    /// <summary>Waits until the bus has handed on every message published before this.</summary>
+    /// <remarks>The bus hands messages on in order, so once one published now is handed on, those before it are.</remarks>
+    public static void Settle(this IMessageBus bus)
+    {
+        using var settled = new ManualResetEventSlim();
+        using (bus.Subscribe<Settled>(_ => settled.Set()))
+        {
+            bus.Publish(new Settled());
+            settled.Wait(TimeSpan.FromSeconds(5)).ShouldBeTrue();
+        }
     }
 }

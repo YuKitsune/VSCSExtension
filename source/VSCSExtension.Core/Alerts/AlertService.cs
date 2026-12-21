@@ -121,7 +121,7 @@ public sealed class AlertService : IDisposable
         return new BlockedState(transmission, frequencies);
     }
 
-    // On the audio thread. The first station to block a transmission is reported: with a Blocked tone, it plays now if
+    // The first station to block a transmission is reported: with a Blocked tone, it plays now if
     // its timing is During, otherwise when the controller lets go of push to talk.
     void OnBlockingStarted(BlockingStarted message)
     {

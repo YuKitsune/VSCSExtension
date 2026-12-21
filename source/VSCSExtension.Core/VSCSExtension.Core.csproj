@@ -33,6 +33,10 @@
 
         <!-- .NET Framework has no TimeProvider, which the services read the time from. -->
         <PackageReference Include="Microsoft.Bcl.TimeProvider" Version="11.0.1" />
+
+        <!-- .NET Framework has no channels, which the message bus delivers through. The extension already has this
+             version, through Microsoft.Extensions.Hosting. -->
+        <PackageReference Include="System.Threading.Channels" Version="10.0.1" />
         
         <!-- Concentus 1.1.7 targets .NET Standard 1.0, which would bring in the old System.* packages of
              NETStandard.Library 1.6.0 (some with known vulnerabilities). 2.0.3 has none of them. -->
