@@ -9,6 +9,7 @@ import {
     type DirectAccessKey,
     type DirectAccessTab,
     type LineType,
+    isAtisMonitor,
     sameLine,
 } from "../lib/types.ts";
 import Button from "../components/Button.tsx";
@@ -23,6 +24,10 @@ const PADDING_Y_REM = 0.375;
 /** The size of a key, in rem: square, and the same whatever the window's size, as the vacs client's split view. */
 const KEY_REM = 5.5;
 
+/** The grid until the panel is measured, when there is no tab (only ATISes): VatSysPagesLayout's. */
+const DEFAULT_ROWS = 6;
+const DEFAULT_COLUMNS = 5;
+
 /** The chosen tab: the active one, or else the first. */
 export function useActiveTab(): DirectAccessTab | undefined {
     return useVscsStore(state => state.tabs.find(t => t.id === state.activeTab) ?? state.tabs[0]);
@@ -33,6 +38,8 @@ export function useActiveTab(): DirectAccessTab | undefined {
  * the tab's order (down each column of its grid, then across), and fill the panel down each column and then on into the
  * next, as many rows and columns as fit. Under a filter, only the matching keys show. When they do not all fit, the
  * bottom-right cell is a key to the next page of them, on every page.
+ *
+ * The ATISes' keys are on no tab, and show only under the ATIS filter: all of them, after the tab's own ATIS keys.
  */
 function PhonePage() {
     const tab = useActiveTab();
@@ -44,7 +51,9 @@ function PhonePage() {
     // The page of keys shown, for this tab and filter: back to the first when either changes
     const [page, setPage] = useState({of: "", index: 0});
 
-    if (tab === undefined) {
+    const keys = shownKeys(tab, lines, filter);
+
+    if (tab === undefined && keys.length === 0) {
         return (
             <div className="w-full h-full p-1 flex flex-col justify-center items-center text-slate-600 text-center">
                 <p>
@@ -61,14 +70,16 @@ function PhonePage() {
     const gap = KEY_GAP_REM * rem;
     // Until the panel is measured, the tab's own grid
     const rows =
-        height > 0 ? Math.max(1, Math.floor((height - 2 * PADDING_Y_REM * rem + gap) / (size + gap))) : tab.rows;
-    const columns = width > 0 ? Math.max(1, Math.floor((width - gap) / (size + gap))) : tab.columns;
+        height > 0
+            ? Math.max(1, Math.floor((height - 2 * PADDING_Y_REM * rem + gap) / (size + gap)))
+            : (tab?.rows ?? DEFAULT_ROWS);
+    const columns =
+        width > 0 ? Math.max(1, Math.floor((width - gap) / (size + gap))) : (tab?.columns ?? DEFAULT_COLUMNS);
 
-    const keys = shownKeys(tab, lines, filter);
     const cells = rows * columns;
     const perPage = keys.length > cells ? Math.max(1, cells - 1) : cells;
     const pages = Math.max(1, Math.ceil(keys.length / perPage));
-    const of = `${tab.id}/${filter}`;
+    const of = `${tab?.id ?? ""}/${filter}`;
     const index = page.of === of ? page.index % pages : 0;
     const shown = keys.slice(index * perPage, (index + 1) * perPage);
 
@@ -88,8 +99,8 @@ function PhonePage() {
                         padding: `${PADDING_Y_REM}rem ${gap}px`,
                     }}
                 >
-                    {shown.map(({key, line}, n) => (
-                        <div key={`${key.line.provider}/${key.line.id}`} className="min-h-0" style={cell(n)}>
+                    {shown.map((line, n) => (
+                        <div key={`${line.key.provider}/${line.key.id}`} className="min-h-0" style={cell(n)}>
                             <LineKey line={line} />
                         </div>
                     ))}
@@ -115,14 +126,17 @@ function PhonePage() {
     );
 }
 
-// The keys to show, with their lines, in the tab's order: down each column of its grid, then across. Under a filter,
-// only the matching ones.
-function shownKeys(tab: DirectAccessTab, lines: CoordinationLine[], filter: Filter) {
-    return tab.keys
+// The lines whose keys show, in the tab's order: down each column of its grid, then across. Under a filter, only the
+// matching ones. Under the ATIS filter, every ATIS's key follows, as those are on no tab.
+function shownKeys(tab: DirectAccessTab | undefined, lines: CoordinationLine[], filter: Filter): CoordinationLine[] {
+    const onTab = (tab?.keys ?? [])
         .map(key => ({key, line: lines.find(l => sameLine(l.key, key.line))}))
         .filter((k): k is {key: DirectAccessKey; line: CoordinationLine} => k.line !== undefined)
         .filter(k => matchesFilter(k.line, filter))
-        .sort((a, b) => a.key.column - b.key.column || a.key.row - b.key.row);
+        .sort((a, b) => a.key.column - b.key.column || a.key.row - b.key.row)
+        .map(k => k.line);
+    const atises = filter === "atis" ? lines.filter(isAtisMonitor) : [];
+    return [...onTab, ...atises];
 }
 
 // The element's size, following it as the window or the zoom changes. 0 until it has been measured. The element only
@@ -146,12 +160,13 @@ function useSize(ref: RefObject<HTMLElement | null>) {
     return {width, height};
 }
 
-// Hotlines and coldlines show which they are by their colour, so only monitor lines are labelled
+// Hotlines and coldlines show which they are by their colour, so only monitor lines and ATISes are labelled
 const TYPE_LABELS: Record<LineType, string | undefined> = {
     hotline: undefined,
     coldline: undefined,
     monitorIn: "MON IN",
     monitorOut: "MON OUT",
+    atisMonitor: "ATIS",
 };
 
 export function LineKey({line}: {line: CoordinationLine}) {

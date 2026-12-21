@@ -7,6 +7,8 @@ using GeoVR.Shared;
 using Microsoft.Extensions.Logging;
 using NAudio.Wave;
 using VSCSExtension.Core.Capture;
+using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Coordination.Messages;
 
 namespace VSCSExtension.VatSys.Attachments;
 
@@ -105,7 +107,7 @@ internal sealed class ReceiverTap : ISampleProvider
         if (detached) return;
         try
         {
-            IList<string>? callsigns = e.ReceivingCallsigns;
+            IList<string>? callsigns = WithoutAtis(e.ReceivingCallsigns);
             if (silencing && callsigns != null && callsigns.Count > 0)
             {
                 // In case AFV ever sends your own transmission back: you aren't blocking yourself.
@@ -123,6 +125,26 @@ internal sealed class ReceiverTap : ISampleProvider
             WriteSpeakers(callsigns?.ToList() ?? [], whileTransmitting: false);
         }
         catch (Exception ex) { logger.LogWarning("tap event failed: {Error}", ex.GetType().Name); }
+    }
+
+    // An ATIS (its voice, an Audio for VATSIM bot, has the ATIS's callsign) is not a transmission: it is never recorded,
+    // and never blocks. The ATIS monitor keys listen to ATISes all the time, through a receiver of their own.
+    private static IList<string>? WithoutAtis(IList<string>? callsigns)
+    {
+        if (callsigns == null || callsigns.Count == 0) return callsigns;
+        bool any = false;
+        foreach (var c in callsigns)
+        {
+            if (Facilities.FromCallsign(c) == Facility.Atis) { any = true; break; }
+        }
+        if (!any) return callsigns;
+
+        var others = new List<string>(callsigns.Count);
+        foreach (var c in callsigns)
+        {
+            if (Facilities.FromCallsign(c) != Facility.Atis) others.Add(c);
+        }
+        return others;
     }
 
     private void WriteSpeakers(IReadOnlyList<string> callsigns, bool whileTransmitting)

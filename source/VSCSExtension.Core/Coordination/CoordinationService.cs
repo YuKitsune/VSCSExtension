@@ -97,11 +97,12 @@ public sealed class CoordinationService : IDisposable
     }
 
     /// <summary>
-    /// Ends every call that is not idle: connected, incoming, or outgoing. This is the END key.
+    /// Ends every call that is not idle: connected, incoming, or outgoing. This is the END key. An ATIS being heard is
+    /// not a call, so it carries on.
     /// </summary>
     public async Task HangUpAll(CancellationToken cancellationToken)
     {
-        foreach (var line in GetLines().Where(l => l.State != LineState.Idle))
+        foreach (var line in GetLines().Where(l => l.State != LineState.Idle && l.Type != LineType.AtisMonitor))
         {
             await HangUp(line.Key, cancellationToken);
         }

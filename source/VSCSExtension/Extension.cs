@@ -6,6 +6,7 @@ using VSCSExtension.Core;
 using VSCSExtension.Core.Activity;
 using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Alerts;
+using VSCSExtension.Core.Atis;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Capture;
 using VSCSExtension.Core.Coordination;
@@ -88,6 +89,10 @@ public class Extension : IExtension
         services
             .AddModule<VatSysCoordinationProvider>()
             .AddSingleton<ICoordinationProvider>(sp => sp.GetRequiredService<VatSysCoordinationProvider>())
+            // A key for each voice ATIS on the air, which listens to it through vatSys's ATIS monitor
+            .AddSingleton<IAtisProvider, VatSysAtisProvider>()
+            .AddSingleton<AtisMonitorService>()
+            .AddSingleton<ICoordinationProvider>(sp => sp.GetRequiredService<AtisMonitorService>())
             .AddModule<VatSysRadioProvider>()
             .AddSingleton<IRadioProvider>(sp => sp.GetRequiredService<VatSysRadioProvider>())
             .AddModule<VatSysSessionProvider>()
@@ -137,6 +142,7 @@ public class Extension : IExtension
 
         // The modules and adapters. The extension host disposes them after StopAsync, which undoes what they started.
         serviceProvider.StartModules();
+        serviceProvider.GetRequiredService<AtisMonitorService>().Start();
 
         // After the modules, so that the first UI to connect gets their state
         var webServer = serviceProvider.GetRequiredService<WebServer>();

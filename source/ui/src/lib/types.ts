@@ -1,6 +1,7 @@
 // The protocol types. They match VSCSExtension.Core (RemoteHub and the records it sends), in camelCase.
 
-export type LineType = "hotline" | "coldline" | "monitorIn" | "monitorOut";
+/** atisMonitor: listens to an ATIS, connected while it is heard. Not a call, and on no direct access tab. */
+export type LineType = "hotline" | "coldline" | "monitorIn" | "monitorOut" | "atisMonitor";
 
 export type LineState = "idle" | "incoming" | "outgoing" | "connected";
 
@@ -21,6 +22,8 @@ export type CoordinationLine = {
     state: LineState;
     available: boolean;
     facility: Facility;
+    /** The other end is the controller's own, as their own ATIS is. */
+    own: boolean;
 };
 
 export type RadioStation = {
@@ -149,6 +152,9 @@ export type EventPayloads = {
 export type EventName = keyof EventPayloads;
 
 export const sameLine = (a: LineKey, b: LineKey) => a.provider === b.provider && a.id === b.id;
+
+/** An ATIS's key, which listens to it: not a call, so never in the call queue or the mini key. */
+export const isAtisMonitor = (line: CoordinationLine) => line.type === "atisMonitor";
 
 /** Whether other devices can open the UI, and the addresses (with the access key) they open it at. */
 export type RemoteAccessInfo = {
