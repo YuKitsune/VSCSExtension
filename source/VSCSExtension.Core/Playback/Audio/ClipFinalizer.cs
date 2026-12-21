@@ -40,9 +40,26 @@ public sealed class ClipFinalizer : IDisposable, IRecordingSink
         queue.TryAdd(rec);
     }
 
-    public void DiscardPending()
+    /// <summary>Drops every recording not yet stored.</summary>
+    public void DiscardPending() => DiscardPending(_ => true);
+
+    /// <summary>Drops the transmissions not yet stored, and keeps the line calls.</summary>
+    public void DiscardPendingTransmissions() => DiscardPending(r => r.FrequencyHz != 0);
+
+    private void DiscardPending(Predicate<RawRecording> which)
     {
-        while (queue.TryTake(out var rec)) Array.Clear(rec.Pcm, 0, rec.Length);
+        var kept = new List<RawRecording>();
+        while (queue.TryTake(out var rec))
+        {
+            if (which(rec)) Array.Clear(rec.Pcm, 0, rec.Length);
+            else kept.Add(rec);
+        }
+        foreach (var rec in kept)
+        {
+            // Shut down: nothing more is stored
+            if (queue.IsAddingCompleted) Array.Clear(rec.Pcm, 0, rec.Length);
+            else queue.TryAdd(rec);
+        }
     }
 
     private void Run()

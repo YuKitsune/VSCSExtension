@@ -534,10 +534,10 @@ public class RemoteHubTests
     {
         using var hub = CreateHub();
         var start = new DateTime(2026, 12, 21, 4, 0, 0, DateTimeKind.Utc);
-        _playback!.Transmissions.Store.Add(new Clip(1, start, start.AddSeconds(2), 118_500_000, null,
+        _playback!.Recordings.Add(new Clip(1, start, start.AddSeconds(2), 118_500_000, null,
             [new FrequencyParticipant("ML-ELW_CTR", "ELW", 118_500_000), new FrequencyParticipant("ML-ELW_CTR", "ELW", 124_200_000)],
             false, [], 0, isOwn: true));
-        _playback.LineCalls.Store.Add(new Clip(2, start.AddSeconds(5), start.AddSeconds(9), 0, "Hotline",
+        _playback.Recordings.Add(new Clip(2, start.AddSeconds(5), start.AddSeconds(9), 0, "Hotline",
             [new CallParticipant("SAN")], false, [], 0, isSilent: true));
 
         var recordings = (await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}"""))

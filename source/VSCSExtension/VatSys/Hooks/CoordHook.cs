@@ -1,7 +1,6 @@
 using System;
 using Microsoft.Extensions.Logging;
 using NAudio.Wave.SampleProviders;
-using VSCSExtension.Core.Playback;
 using VSCSExtension.Core.Playback.Audio;
 
 namespace VSCSExtension.VatSys.Hooks;
@@ -23,13 +22,13 @@ internal sealed class CoordHook : IDisposable
     private MixingSampleProvider? mixer;
 
     /// <param name="recorder">Hears the line audio.</param>
-    /// <param name="lineCalls">Its player is put in the lines' mixer.</param>
+    /// <param name="player">The line call replay player, put in the lines' mixer.</param>
     /// <param name="logger">Where diagnostics go.</param>
-    public CoordHook(CoordRecorder recorder, RecordingLane lineCalls, ILogger logger)
+    public CoordHook(CoordRecorder recorder, ReplayPlayer player, ILogger logger)
     {
         this.logger = logger;
         this.recorder = recorder;
-        player = lineCalls.Player;
+        this.player = player;
     }
 
     /// <summary>

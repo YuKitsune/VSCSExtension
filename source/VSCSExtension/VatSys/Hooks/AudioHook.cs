@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging;
 using NAudio.Wave.SampleProviders;
 using NAudio.Wave;
 using VSCSExtension.Core.Messaging;
-using VSCSExtension.Core.Playback;
 using VSCSExtension.Core.Playback.Audio;
 
 namespace VSCSExtension.VatSys.Hooks;
@@ -28,14 +27,15 @@ internal sealed class AudioHook : IFrequencyReceivers, IDisposable
     private readonly object tickLock = new object();
     private SoundcardSampleProvider? current;
 
-    /// <param name="transmissions">Where the transmissions the receivers record go, and the player put in the mix.</param>
+    /// <param name="sink">Where the transmissions the receivers record go.</param>
+    /// <param name="player">The transmission replay player, put in the mix.</param>
     /// <param name="bus">Where the receivers publish what they hear.</param>
     /// <param name="time">The time.</param>
     /// <param name="logger">Where diagnostics go.</param>
-    public AudioHook(RecordingLane transmissions, IMessageBus bus, TimeProvider time, ILogger logger)
+    public AudioHook(IRecordingSink sink, ReplayPlayer player, IMessageBus bus, TimeProvider time, ILogger logger)
     {
-        sink = transmissions.Finalizer;
-        player = transmissions.Player;
+        this.sink = sink;
+        this.player = player;
         this.bus = bus;
         this.time = time;
         this.logger = logger;

@@ -5,52 +5,59 @@ using System.Linq;
 namespace VSCSExtension.Core.Playback.Audio;
 
 /// <summary>
-/// Holds recent clips in memory only. Clips older than the retention window are wiped.
-/// Nothing here is ever written to disk, logged, or exported.
+/// Holds the recent recordings, transmissions and line calls, in memory only. Each kind is wiped after its own keep
+/// time. Nothing here is ever written to disk, logged, or exported.
 /// </summary>
 public sealed class ClipStore
 {
-    /// <summary>Hard upper bound on how long transmissions are kept, whatever the settings say.</summary>
-    public static readonly TimeSpan MaxRetention = TimeSpan.FromMinutes(5);
+    /// <summary>The longest transmissions are kept, whatever the settings say.</summary>
+    public static readonly TimeSpan TransmissionCap = TimeSpan.FromMinutes(5);
 
-    /// <summary>Hard upper bound on coordination (hotline/coldline) retention.</summary>
-    public static readonly TimeSpan CoordMaxRetention = TimeSpan.FromMinutes(10);
+    /// <summary>The longest line calls are kept, whatever the settings say.</summary>
+    public static readonly TimeSpan LineCallCap = TimeSpan.FromMinutes(10);
 
     /// <summary>Safety cap so a stuck stream can't grow memory without limit.</summary>
     public const int MaxClips = 200;
 
     private readonly object sync = new object();
     private readonly List<Clip> clips = new List<Clip>();
-    private readonly TimeSpan cap;
     private readonly TimeProvider time;
-    private TimeSpan retention;
+    private TimeSpan transmissionRetention = TransmissionCap;
+    private TimeSpan lineCallRetention = LineCallCap;
     private long nextId;
 
-    /// <param name="cap">The longest recordings are kept, whatever the settings say.</param>
     /// <param name="time">The time, which recordings expire by.</param>
-    public ClipStore(TimeSpan cap, TimeProvider time)
+    public ClipStore(TimeProvider time)
     {
-        this.cap = cap;
         this.time = time;
-        retention = cap;
     }
-
-    /// <summary>This store's hard retention limit.</summary>
-    public TimeSpan Cap => cap;
 
     public event EventHandler? Changed;
 
-    public TimeSpan Retention
+    /// <summary>How long transmissions are kept, up to <see cref="TransmissionCap"/>.</summary>
+    public TimeSpan TransmissionRetention
     {
-        get { lock (sync) return retention; }
+        get { lock (sync) return transmissionRetention; }
         set
         {
-            if (value <= TimeSpan.Zero) value = TimeSpan.FromMinutes(1);
-            if (value > cap) value = cap;
-            lock (sync) retention = value;
+            lock (sync) transmissionRetention = Limit(value, TransmissionCap);
             Prune();
         }
     }
+
+    /// <summary>How long line calls are kept, up to <see cref="LineCallCap"/>.</summary>
+    public TimeSpan LineCallRetention
+    {
+        get { lock (sync) return lineCallRetention; }
+        set
+        {
+            lock (sync) lineCallRetention = Limit(value, LineCallCap);
+            Prune();
+        }
+    }
+
+    private static TimeSpan Limit(TimeSpan value, TimeSpan cap) =>
+        value <= TimeSpan.Zero ? TimeSpan.FromMinutes(1) : value > cap ? cap : value;
 
     private bool holdNew;
 
@@ -131,10 +138,10 @@ public sealed class ClipStore
         bool changed = false;
         lock (sync)
         {
-            var cutoff = nowUtc - retention;
             for (int i = clips.Count - 1; i >= 0; i--)
             {
                 var c = clips[i];
+                var cutoff = nowUtc - (c.IsCoord ? lineCallRetention : transmissionRetention);
                 if (!c.Held && (c.KeepFromUtc > c.EndUtc ? c.KeepFromUtc : c.EndUtc) < cutoff)
                 {
                     clips[i].Wipe();
@@ -146,12 +153,18 @@ public sealed class ClipStore
         if (changed) Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    public void Clear()
+    /// <summary>Wipes every recording.</summary>
+    public void Clear() => Clear(_ => true);
+
+    /// <summary>Wipes the transmissions, and keeps the line calls.</summary>
+    public void ClearTransmissions() => Clear(c => !c.IsCoord);
+
+    private void Clear(Predicate<Clip> which)
     {
         lock (sync)
         {
-            foreach (var c in clips) c.Wipe();
-            clips.Clear();
+            foreach (var c in clips.Where(c => which(c))) c.Wipe();
+            clips.RemoveAll(which);
         }
         Changed?.Invoke(this, EventArgs.Empty);
     }

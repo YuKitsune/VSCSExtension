@@ -28,7 +28,7 @@ public sealed class CoordConversation : IRecordingSink
 
     private readonly object sync = new object();
     private readonly IRecordingSink sink;
-    private readonly ClipStore transmissions;
+    private readonly ClipStore recordings;
     private readonly TimeProvider time;
     private DateTime lastOpenUtc = DateTime.MinValue;
 
@@ -40,12 +40,12 @@ public sealed class CoordConversation : IRecordingSink
     private readonly List<string> speakers = new List<string>();
 
     /// <param name="sink">Where each line call goes.</param>
-    /// <param name="transmissions">The transmissions, to find frequency audio that bled into the line.</param>
+    /// <param name="recordings">The recordings kept, whose transmissions show frequency audio that bled into the line.</param>
     /// <param name="time">The time.</param>
-    public CoordConversation(IRecordingSink sink, ClipStore transmissions, TimeProvider time)
+    public CoordConversation(IRecordingSink sink, ClipStore recordings, TimeProvider time)
     {
         this.sink = sink;
-        this.transmissions = transmissions;
+        this.recordings = recordings;
         this.time = time;
     }
 
@@ -121,7 +121,7 @@ public sealed class CoordConversation : IRecordingSink
     private RawRecording? Flush()
     {
         // Bleed check now, a few seconds after the talking: any frequency clip it duplicates has landed by then.
-        var freq = transmissions.Snapshot();
+        var freq = recordings.Snapshot().Where(c => !c.IsCoord).ToList();
         var kept = new List<RawRecording>();
         foreach (var p in parts)
         {

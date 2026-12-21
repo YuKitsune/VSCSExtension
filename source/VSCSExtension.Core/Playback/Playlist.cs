@@ -10,27 +10,32 @@ namespace VSCSExtension.Core.Playback;
 /// <remarks>Thread-safe: the UIs' commands arrive on the web server's threads.</remarks>
 public sealed class Playlist
 {
-    readonly RecordingLane transmissions, lineCalls;
+    readonly ClipStore store;
+    readonly ReplayPlayer transmissions, lineCalls;
     readonly ILogger logger;
     readonly object sync = new();
     bool continuous;
 
-    public Playlist(RecordingLane transmissions, RecordingLane lineCalls, ILogger logger)
+    /// <param name="store">The recordings.</param>
+    /// <param name="transmissions">Replays transmissions, into vatSys's frequency mix.</param>
+    /// <param name="lineCalls">Replays line calls, into vatSys's line mix.</param>
+    /// <param name="logger">Where diagnostics go.</param>
+    public Playlist(ClipStore store, ReplayPlayer transmissions, ReplayPlayer lineCalls, ILogger logger)
     {
+        this.store = store;
         this.transmissions = transmissions;
         this.lineCalls = lineCalls;
         this.logger = logger;
-        transmissions.Player.Finished += OnFinished;
-        lineCalls.Player.Finished += OnFinished;
+        transmissions.Finished += OnFinished;
+        lineCalls.Finished += OnFinished;
 
         // Only one replay at a time, so it is always clear what you are hearing
-        transmissions.Player.PlaybackStarted += (_, _) => lineCalls.Player.Stop();
-        lineCalls.Player.PlaybackStarted += (_, _) => transmissions.Player.Stop();
+        transmissions.PlaybackStarted += (_, _) => lineCalls.Stop();
+        lineCalls.PlaybackStarted += (_, _) => transmissions.Stop();
     }
 
     /// <summary>Transmissions and line calls together, newest first.</summary>
-    public List<Clip> Items() =>
-        transmissions.Store.Snapshot().Concat(lineCalls.Store.Snapshot()).OrderByDescending(c => c.EndUtc).ToList();
+    public IReadOnlyList<Clip> Items() => store.Snapshot();
 
     /// <summary>The recording playing (or paused) carries on into the next newer recording when it ends.</summary>
     public bool Continuous
@@ -43,8 +48,8 @@ public sealed class Playlist
 
     /// <summary>The player playing or paused, or null if neither is.</summary>
     public ReplayPlayer? ActivePlayer() =>
-        transmissions.Player.IsPlaying ? transmissions.Player
-        : lineCalls.Player.IsPlaying ? lineCalls.Player
+        transmissions.IsPlaying ? transmissions
+        : lineCalls.IsPlaying ? lineCalls
         : null;
 
     /// <summary>Plays <paramref name="clip"/> from the start, instead of any recording playing.</summary>
@@ -54,12 +59,12 @@ public sealed class Playlist
     }
 
     /// <summary>
-    /// Plays the newest recording in <paramref name="lane"/> with something to play that isn't the controller's own.
-    /// Does nothing if there is none.
+    /// Plays the newest transmission, or line call, with something to play that isn't the controller's own. Does
+    /// nothing if there is none.
     /// </summary>
-    public void PlayLatest(RecordingLane lane)
+    public void PlayLatest(bool lineCall)
     {
-        var latest = lane.Store.Snapshot().FirstOrDefault(c => !c.IsOwn && c.IsPlayable);
+        var latest = store.Snapshot().FirstOrDefault(c => c.IsCoord == lineCall && !c.IsOwn && c.IsPlayable);
         if (latest is null) return;
         lock (sync) PlayNow(latest, false);
     }
@@ -73,8 +78,8 @@ public sealed class Playlist
     public void Stop()
     {
         lock (sync) continuous = false;
-        transmissions.Player.Stop();
-        lineCalls.Player.Stop();
+        transmissions.Stop();
+        lineCalls.Stop();
     }
 
     // Call under sync. Starting one player stops the other.
@@ -82,7 +87,7 @@ public sealed class Playlist
     {
         if (!clip.IsPlayable) return;
         continuous = continuously;
-        (clip.IsCoord ? lineCalls : transmissions).Player.Play(clip);
+        (clip.IsCoord ? lineCalls : transmissions).Play(clip);
     }
 
     // On the audio thread: decoding the next recording is too slow to do there
@@ -100,7 +105,7 @@ public sealed class Playlist
                 {
                     // Something else started meanwhile, or continuous play was turned off
                     if (!continuous || ActivePlayer() is not null) return;
-                    var items = Items();
+                    var items = Items().ToList();
                     var at = items.IndexOf(finished);
                     var next = at - 1;
                     while (next >= 0 && !items[next].IsPlayable) next--;
