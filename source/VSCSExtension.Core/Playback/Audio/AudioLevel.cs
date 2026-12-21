@@ -8,11 +8,11 @@ public static class AudioLevel
     /// Speech level of stored (headroom-scaled) audio, in real RMS: the louder half of its 10 ms
     /// blocks, so pauses, pre-roll and hangover don't drag it down.
     /// </summary>
-    public static double Speech(short[]? pcm, int length)
+    public static double Speech(PcmBuffer pcm)
     {
         const int block = 480;
-        int blocks = Math.Min(length, pcm?.Length ?? 0) / block;
-        if (pcm is null || blocks == 0) return 0;
+        int blocks = pcm.Length / block;
+        if (blocks == 0) return 0;
         var levels = new double[blocks];
         for (int b = 0; b < blocks; b++)
         {

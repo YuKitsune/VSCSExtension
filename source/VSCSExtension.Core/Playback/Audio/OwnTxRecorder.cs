@@ -24,8 +24,7 @@ public sealed class OwnTxRecorder
     private readonly TimeProvider time;
     private float gain = 1f;
 
-    private short[]? clip;
-    private int clipLen;
+    private PcmBuffer? clip;
     private DateTime startUtc;
     private IReadOnlyList<uint> frequenciesHz = [];
     private string callsign = "You";
@@ -73,14 +72,13 @@ public sealed class OwnTxRecorder
             else
             {
                 int samples = byteCount / 2;
-                Ensure(samples);
                 for (int i = 0; i < samples; i++)
                 {
                     short v = (short)(pcm16[offset + 2 * i] | (pcm16[offset + 2 * i + 1] << 8));
                     float x = v * gain / AudioFormat.StorageHeadroom;
-                    clip![clipLen++] = (short)(x > short.MaxValue ? short.MaxValue : x < short.MinValue ? short.MinValue : x);
+                    clip!.Add((short)(x > short.MaxValue ? short.MaxValue : x < short.MinValue ? short.MinValue : x));
                 }
-                if (clipLen >= MaxClipSamples)
+                if (clip!.Length >= MaxClipSamples)
                 {
                     var r = Finish(now);
                     if (r != null) done.Add(r);
@@ -107,17 +105,15 @@ public sealed class OwnTxRecorder
     {
         lock (sync)
         {
-            if (clip != null) Array.Clear(clip, 0, clip.Length);
+            clip?.Clear();
             clip = null;
-            clipLen = 0;
         }
     }
 
     /// <summary>Starts a clip. Returns false (and records nothing) when no frequency is set to transmit.</summary>
     private bool Begin(DateTime now)
     {
-        clip = new short[AudioFormat.SampleRate * 8];
-        clipLen = 0;
+        clip = new PcmBuffer();
         startUtc = now;
         // AFV boosts or cuts the mic by the vatSys input volume (dB) before sending: match what was sent.
         try { gain = (float)Math.Pow(10, Math.Max(-18f, Math.Min(18f, microphone.GainDb)) / 20.0); }
@@ -138,38 +134,22 @@ public sealed class OwnTxRecorder
         if (frequenciesHz.Count == 0)
         {
             // PTT pressed but nothing goes out (e.g. connected as an observer): not a transmission.
-            Array.Clear(clip, 0, clip.Length);
             clip = null;
             return false;
         }
         return true;
     }
 
-    private void Ensure(int more)
-    {
-        if (clip is null || clipLen + more <= clip.Length) return;
-        var bigger = new short[Math.Max(clip.Length * 2, clipLen + more)];
-        Array.Copy(clip, bigger, clipLen);
-        Array.Clear(clip, 0, clipLen);
-        clip = bigger;
-    }
-
     private RawRecording? Finish(DateTime now)
     {
         if (clip == null) return null;
         var pcm = clip;
-        int len = clipLen;
+        int len = pcm.Length;
         clip = null;
-        clipLen = 0;
-        if (len == 0)
-        {
-            Array.Clear(pcm, 0, pcm.Length);
-            return null;
-        }
+        if (len == 0) return null;
         return new RawRecording
         {
             Pcm = pcm,
-            Length = len,
             StartUtc = startUtc,
             EndUtc = startUtc + TimeSpan.FromSeconds(len / (double)AudioFormat.SampleRate),
             FrequencyHz = frequenciesHz[0],

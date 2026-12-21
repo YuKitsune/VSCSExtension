@@ -53,7 +53,7 @@ public sealed class ClipFinalizer : IDisposable, IRecordingSink
             // Shut down
         }
 
-        Array.Clear(rec.Pcm, 0, rec.Length);
+        rec.Pcm.Clear();
     }
 
     /// <summary>Drops every recording not yet stored, including one being encoded now.</summary>
@@ -75,13 +75,13 @@ public sealed class ClipFinalizer : IDisposable, IRecordingSink
         var kept = new List<Pending>();
         while (queue.TryTake(out var pending))
         {
-            if (which(pending.Recording)) Array.Clear(pending.Recording.Pcm, 0, pending.Recording.Length);
+            if (which(pending.Recording)) pending.Recording.Pcm.Clear();
             else kept.Add(pending);
         }
         foreach (var pending in kept)
         {
             // Shut down: nothing more is stored
-            if (queue.IsAddingCompleted) Array.Clear(pending.Recording.Pcm, 0, pending.Recording.Length);
+            if (queue.IsAddingCompleted) pending.Recording.Pcm.Clear();
             else queue.TryAdd(pending);
         }
     }
@@ -93,7 +93,7 @@ public sealed class ClipFinalizer : IDisposable, IRecordingSink
             var rec = pending.Recording;
             try { Process(pending); }
             catch (Exception ex) { logger.LogWarning("finalize failed: {Error}", ex.GetType().Name); }
-            finally { Array.Clear(rec.Pcm, 0, rec.Length); }
+            finally { rec.Pcm.Clear(); }
         }
     }
 
@@ -116,7 +116,7 @@ public sealed class ClipFinalizer : IDisposable, IRecordingSink
             }
             return;
         }
-        double rms = Rms(rec.Pcm, rec.Length);
+        double rms = Rms(rec.Pcm);
         // Your own transmissions are kept however quiet: PTT held on a transmit frequency is a transmission.
         if (rms < SilenceRms && !rec.IsOwn) return;
 
@@ -124,8 +124,8 @@ public sealed class ClipFinalizer : IDisposable, IRecordingSink
         if (LouderCopy(rec, rms, out _)) return;
 
         // Encoded outside the lock, which a disconnect waits on
-        var frames = OpusCodec.Encode(rec.Pcm, rec.Length);
-        var speechLevel = AudioLevel.Speech(rec.Pcm, rec.Length);
+        var frames = OpusCodec.Encode(rec.Pcm);
+        var speechLevel = AudioLevel.Speech(rec.Pcm);
         lock (storing)
         {
             if (Discarded(pending) || LouderCopy(rec, rms, out var quieter))
@@ -141,7 +141,7 @@ public sealed class ClipFinalizer : IDisposable, IRecordingSink
             }
 
             var clip = new Clip(store.NextId(), rec.StartUtc, rec.EndUtc, rec.FrequencyHz, rec.Line,
-                                ParticipantsOf(rec), rec.Blocked, frames, rec.Length, rec.IsOwn,
+                                ParticipantsOf(rec), rec.Blocked, frames, rec.Pcm.Length, rec.IsOwn,
                                 blockedWhileTransmitting: rec.BlockedWhileTransmitting);
             clip.SpeechLevel = speechLevel;
             rmsById[clip.Id] = rms;
@@ -182,8 +182,9 @@ public sealed class ClipFinalizer : IDisposable, IRecordingSink
             ? [new FrequencyParticipant(null, null, rec.FrequencyHz)]
             : rec.Callsigns.Select(c => (Participant)new FrequencyParticipant(c, null, rec.FrequencyHz)).ToList());
 
-    private static double Rms(short[] pcm, int len)
+    private static double Rms(PcmBuffer pcm)
     {
+        int len = pcm.Length;
         if (len == 0) return 0;
         double sum = 0;
         for (int i = 0; i < len; i++) { double s = pcm[i] / 32768.0; sum += s * s; }

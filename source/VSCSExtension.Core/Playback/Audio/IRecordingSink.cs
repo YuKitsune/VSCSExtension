@@ -15,5 +15,5 @@ public sealed class DiscardingSink : IRecordingSink
 {
     public static readonly DiscardingSink Instance = new();
 
-    public void Add(RawRecording recording) => Array.Clear(recording.Pcm, 0, recording.Length);
+    public void Add(RawRecording recording) => recording.Pcm.Clear();
 }

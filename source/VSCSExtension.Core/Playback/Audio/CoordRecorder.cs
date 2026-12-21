@@ -144,8 +144,7 @@ public sealed class CoordRecorder
         private double floor = -1;
         private int speechRun;
 
-        private short[]? clip;
-        private int clipLen;
+        private PcmBuffer? clip;
         private int speechSamples;
         private int sinceSpeech;
         private DateTime clipStartUtc;
@@ -200,7 +199,7 @@ public sealed class CoordRecorder
             {
                 result.Finished = Finish(now);
             }
-            else if (clipLen >= MaxClipSamples)
+            else if (clip.Length >= MaxClipSamples)
             {
                 // Very long talking: split and keep going.
                 result.Finished = Finish(now);
@@ -212,15 +211,13 @@ public sealed class CoordRecorder
 
         private void Begin(DateTime now)
         {
-            clip = new short[AudioFormat.SampleRate * 8];
-            clipLen = 0;
-            int count = preRollFull ? PreRollSamples : preRollPos;
-            int start = preRollFull ? preRollPos : 0;
-            for (int i = 0; i < count; i++) clip[clipLen++] = preRoll[(start + i) % PreRollSamples];
+            clip = new PcmBuffer();
+            if (preRollFull) clip.Add(preRoll, preRollPos, PreRollSamples - preRollPos);
+            clip.Add(preRoll, 0, preRollPos);
             Array.Clear(preRoll, 0, preRoll.Length);
             preRollPos = 0;
             preRollFull = false;
-            clipStartUtc = now - TimeSpan.FromSeconds(clipLen / (double)AudioFormat.SampleRate);
+            clipStartUtc = now - TimeSpan.FromSeconds(clip.Length / (double)AudioFormat.SampleRate);
         }
 
         private void AddPreRoll(short[] b)
@@ -234,16 +231,7 @@ public sealed class CoordRecorder
 
         private void Append(short[] b, int count)
         {
-            if (clip is null) return;
-            if (clipLen + count > clip.Length)
-            {
-                var bigger = new short[Math.Max(clip.Length * 2, clipLen + count)];
-                Array.Copy(clip, bigger, clipLen);
-                Array.Clear(clip, 0, clipLen);
-                clip = bigger;
-            }
-            Array.Copy(b, 0, clip, clipLen, count);
-            clipLen += count;
+            clip?.Add(b, 0, count);
         }
 
         /// <summary>Closes the current clip. Returns null if there was none or it was too short.</summary>
@@ -251,9 +239,8 @@ public sealed class CoordRecorder
         {
             if (clip == null) return null;
             var pcm = clip;
-            int len = clipLen;
+            int len = pcm.Length;
             clip = null;
-            clipLen = 0;
 
             // Trim most of the trailing hangover, keeping a short tail.
             int tail = Math.Min(sinceSpeech, HangoverSamples) - Ms(250);
@@ -261,16 +248,16 @@ public sealed class CoordRecorder
 
             if (speechSamples < MinSpeechSamples || len <= 0)
             {
-                Array.Clear(pcm, 0, pcm.Length);
+                pcm.Clear();
                 return null;
             }
+            pcm.Truncate(len);
 
             // Store in the same headroom-scaled units as frequency clips.
             for (int i = 0; i < len; i++) pcm[i] = (short)(pcm[i] / AudioFormat.StorageHeadroom);
             return new RawRecording
             {
                 Pcm = pcm,
-                Length = len,
                 StartUtc = clipStartUtc,
                 EndUtc = clipStartUtc + TimeSpan.FromSeconds(len / (double)AudioFormat.SampleRate),
                 FrequencyHz = 0,
@@ -282,9 +269,8 @@ public sealed class CoordRecorder
 
         public void Wipe()
         {
-            if (clip != null) Array.Clear(clip, 0, clip.Length);
+            clip?.Clear();
             clip = null;
-            clipLen = 0;
             Array.Clear(preRoll, 0, preRoll.Length);
             Array.Clear(block, 0, block.Length);
         }

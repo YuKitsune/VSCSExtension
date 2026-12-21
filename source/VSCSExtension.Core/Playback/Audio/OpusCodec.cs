@@ -40,24 +40,17 @@ public static class OpusCodec
         return h;
     }
 
-    /// <summary>48 kHz -> 8 kHz, filtered, no delay.</summary>
-    internal static short[] Down(short[] pcm, int count)
+    /// <summary>Sample <paramref name="k"/> of the 48 kHz audio taken down to 8 kHz, filtered, no delay.</summary>
+    private static short Downsample(PcmBuffer pcm, int k)
     {
-        int outCount = (count + Factor - 1) / Factor;
-        var output = new short[outCount];
-        int mid = Taps / 2;
-        for (int k = 0; k < outCount; k++)
+        int center = k * Factor;
+        double acc = 0;
+        for (int j = 0; j < Taps; j++)
         {
-            int center = k * Factor;
-            double acc = 0;
-            for (int j = 0; j < Taps; j++)
-            {
-                int idx = center + mid - j;
-                if (idx >= 0 && idx < count) acc += Lowpass[j] * pcm[idx];
-            }
-            output[k] = (short)Math.Max(short.MinValue, Math.Min(short.MaxValue, Math.Round(acc)));
+            int idx = center + Taps / 2 - j;
+            if (idx >= 0 && idx < pcm.Length) acc += Lowpass[j] * pcm[idx];
         }
-        return output;
+        return (short)Math.Max(short.MinValue, Math.Min(short.MaxValue, Math.Round(acc)));
     }
 
     /// <summary>
@@ -89,28 +82,27 @@ public static class OpusCodec
     /// <summary>The last 8 kHz sample that sample <paramref name="n"/> at 48 kHz is made from.</summary>
     internal static int LastNeeded(int n) => (n + Taps / 2) / Factor;
 
-    /// <param name="pcm">48 kHz 16-bit mono.</param>
-    public static List<byte[]> Encode(short[] pcm, int count)
+    /// <summary>Compresses 48 kHz 16-bit mono audio, a 20 ms frame at a time.</summary>
+    public static List<byte[]> Encode(PcmBuffer pcm)
     {
-        var low = Down(pcm, count);
+        int lowCount = (pcm.Length + Factor - 1) / Factor;
         var encoder = OpusEncoder.Create(StoredRate, 1, OpusApplication.OPUS_APPLICATION_VOIP);
         encoder.Bitrate = Bitrate;
         encoder.SignalType = OpusSignal.OPUS_SIGNAL_VOICE;
 
-        var frames = new List<byte[]>(low.Length / StoredFrame + 1);
+        var frames = new List<byte[]>(lowCount / StoredFrame + 1);
         var frame = new short[StoredFrame];
         var packet = new byte[MaxPacket];
-        for (int pos = 0; pos < low.Length; pos += StoredFrame)
+        for (int pos = 0; pos < lowCount; pos += StoredFrame)
         {
-            int n = Math.Min(StoredFrame, low.Length - pos);
-            Array.Copy(low, pos, frame, 0, n);
+            int n = Math.Min(StoredFrame, lowCount - pos);
+            for (int i = 0; i < n; i++) frame[i] = Downsample(pcm, pos + i);
             if (n < frame.Length) Array.Clear(frame, n, frame.Length - n);
             int len = encoder.Encode(frame, 0, StoredFrame, packet, 0, MaxPacket);
             var copy = new byte[len];
             Buffer.BlockCopy(packet, 0, copy, 0, len);
             frames.Add(copy);
         }
-        Array.Clear(low, 0, low.Length);
         Array.Clear(frame, 0, frame.Length);
         Array.Clear(packet, 0, packet.Length);
         return frames;

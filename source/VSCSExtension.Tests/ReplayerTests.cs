@@ -27,7 +27,7 @@ public class ReplayerTests
     {
         var pcm = new short[samples];
         for (var i = 0; i < pcm.Length; i++) pcm[i] = (short)(8000 * Math.Sin(2 * Math.PI * 1000 * i / AudioFormat.SampleRate));
-        return OpusCodec.Encode(pcm, pcm.Length);
+        return OpusCodec.Encode(PcmBuffer.From(pcm));
     }
 
     Clip Transmission()
@@ -128,7 +128,7 @@ public class ReplayerTests
             pcm[i] = (short)(6000 * Math.Sin(2 * Math.PI * (300 + 200 * Math.Sin(i / 9000.0)) * i / AudioFormat.SampleRate)
                              + random.Next(-500, 500));
         var clip = new Clip(_store.NextId(), Now.AddSeconds(-seconds), Now, 118_500_000, null,
-            [new FrequencyParticipant("QFA1", null, 118_500_000)], false, OpusCodec.Encode(pcm, samples), samples);
+            [new FrequencyParticipant("QFA1", null, 118_500_000)], false, OpusCodec.Encode(PcmBuffer.From(pcm)), samples);
         _store.Add(clip);
         return clip;
     }

@@ -111,7 +111,7 @@ public sealed class CoordConversation : IRecordingSink
     {
         lock (sync)
         {
-            foreach (var p in parts) Array.Clear(p.Pcm, 0, p.Pcm.Length);
+            foreach (var p in parts) p.Pcm.Clear();
             parts.Clear();
             callLines.Clear();
             callHadSpeech = false;
@@ -125,9 +125,9 @@ public sealed class CoordConversation : IRecordingSink
         var kept = new List<RawRecording>();
         foreach (var p in parts)
         {
-            if (CoordBleed.IsDuplicate(p, AudioLevel.Speech(p.Pcm, p.Length), freq))
+            if (CoordBleed.IsDuplicate(p, AudioLevel.Speech(p.Pcm), freq))
             {
-                Array.Clear(p.Pcm, 0, p.Pcm.Length);
+                p.Pcm.Clear();
             }
             else kept.Add(p);
         }
@@ -142,12 +142,13 @@ public sealed class CoordConversation : IRecordingSink
         var start = kept.Min(p => p.StartUtc);
         var end = kept.Max(p => p.EndUtc);
         int length = (int)Math.Ceiling((end - start).TotalSeconds * AudioFormat.SampleRate);
-        // Mixed straight into 16-bit (saturating), so a long call with long pauses stays small.
-        var pcm = new short[length];
+        // Mixed straight into 16-bit (saturating), in chunks, so a long call with long pauses stays small.
+        var pcm = new PcmBuffer();
+        pcm.AddSilence(length);
         foreach (var p in kept)
         {
             int at = (int)Math.Round((p.StartUtc - start).TotalSeconds * AudioFormat.SampleRate);
-            int n = Math.Min(p.Length, length - at);
+            int n = Math.Min(p.Pcm.Length, length - at);
             double g = BoostFor(p);
             for (int i = 0; i < n; i++)
             {
@@ -158,12 +159,11 @@ public sealed class CoordConversation : IRecordingSink
 
         var speakers = kept.Where(p => !p.IsOwn).Select(p => p.Callsigns.FirstOrDefault()).OfType<string>().Distinct().ToList();
         var names = WhoWith(withLines, speakers);
-        foreach (var p in kept) Array.Clear(p.Pcm, 0, p.Pcm.Length);
+        foreach (var p in kept) p.Pcm.Clear();
 
         return new RawRecording
         {
             Pcm = pcm,
-            Length = length,
             StartUtc = start,
             EndUtc = end,
             FrequencyHz = 0,
@@ -194,8 +194,6 @@ public sealed class CoordConversation : IRecordingSink
         var start = callOpenedUtc == default(DateTime) || callOpenedUtc > end ? end : callOpenedUtc;
         return new RawRecording
         {
-            Pcm = Array.Empty<short>(),
-            Length = 0,
             StartUtc = start,
             EndUtc = end,
             FrequencyHz = 0,
@@ -211,7 +209,7 @@ public sealed class CoordConversation : IRecordingSink
     /// </summary>
     internal static double BoostFor(RawRecording r)
     {
-        double speech = AudioLevel.Speech(r.Pcm, r.Length);
+        double speech = AudioLevel.Speech(r.Pcm);
         if (speech <= 1e-6) return 1;
         return Math.Max(1, Math.Min(MaxBoost, TargetSpeechLevel / speech));
     }

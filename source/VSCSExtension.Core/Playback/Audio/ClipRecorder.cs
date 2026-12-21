@@ -8,8 +8,8 @@ namespace VSCSExtension.Core.Playback.Audio;
 /// <summary>A finished recording handed from the audio thread to the finalizer.</summary>
 public sealed class RawRecording
 {
-    public short[] Pcm = [];
-    public int Length;
+    /// <summary>The audio, in stored (headroom-scaled) units.</summary>
+    public PcmBuffer Pcm = new();
     public DateTime StartUtc;
     public DateTime EndUtc;
     public uint FrequencyHz;
@@ -45,7 +45,6 @@ public sealed class ClipRecorder
     public static readonly int HangoverSamples = Ms(350);
     public static readonly int MinRxSamples = Ms(250);
     public static readonly int MaxClipSamples = AudioFormat.SampleRate * 90;
-    private static readonly int InitialCapacity = AudioFormat.SampleRate * 8;
 
     private enum State { Idle, Receiving, Hangover }
 
@@ -58,8 +57,7 @@ public sealed class ClipRecorder
     private bool preRollFull;
 
     private State state = State.Idle;
-    private short[] buffer = [];
-    private int length;
+    private PcmBuffer buffer = new();
     private int rxSamples;
     private int hangoverLeft;
     private DateTime startUtc;
@@ -136,7 +134,7 @@ public sealed class ClipRecorder
             hangoverLeft -= count;
             if (hangoverLeft <= 0) Finish(continueAfter: false);
         }
-        else if (length >= MaxClipSamples)
+        else if (buffer.Length >= MaxClipSamples)
         {
             // Stuck mic or a very long transmission: close this clip and keep going in a new one.
             Finish(continueAfter: true);
@@ -150,8 +148,7 @@ public sealed class ClipRecorder
     {
         frequency = frequencyHz;
         startUtc = Now() - TimeSpan.FromSeconds(PreRollLength / (double)AudioFormat.SampleRate);
-        buffer = new short[InitialCapacity];
-        length = 0;
+        buffer = new PcmBuffer();
         rxSamples = 0;
         callsigns.Clear();
         maxSimultaneous = 0;
@@ -169,7 +166,6 @@ public sealed class ClipRecorder
             sink.Add(new RawRecording
             {
                 Pcm = buffer,
-                Length = length,
                 StartUtc = startUtc,
                 EndUtc = Now(),
                 FrequencyHz = frequency,
@@ -180,10 +176,9 @@ public sealed class ClipRecorder
         }
         else
         {
-            Array.Clear(buffer, 0, length);
+            buffer.Clear();
         }
-        buffer = [];
-        length = 0;
+        buffer = new PcmBuffer();
         state = State.Idle;
         ClearPreRoll();
 
@@ -199,9 +194,7 @@ public sealed class ClipRecorder
 
     private void DiscardAll()
     {
-        if (buffer != null) Array.Clear(buffer, 0, length);
-        buffer = [];
-        length = 0;
+        buffer.Clear();
         rxSamples = 0;
         callsigns.Clear();
         blockedWhileTransmitting = false;
@@ -211,16 +204,7 @@ public sealed class ClipRecorder
 
     private void Append(float[] samples, int offset, int count)
     {
-        if (length + count > buffer.Length)
-        {
-            int newSize = Math.Max(buffer.Length * 2, length + count);
-            var bigger = new short[newSize];
-            Array.Copy(buffer, bigger, length);
-            Array.Clear(buffer, 0, length);
-            buffer = bigger;
-        }
-        for (int i = 0; i < count; i++) buffer[length + i] = ToShort(samples[offset + i]);
-        length += count;
+        for (int i = 0; i < count; i++) buffer.Add(ToShort(samples[offset + i]));
     }
 
     private int PreRollLength => preRollFull ? preRoll.Length : preRollPos;
@@ -238,15 +222,12 @@ public sealed class ClipRecorder
     {
         if (preRollFull)
         {
-            int tail = preRoll.Length - preRollPos;
-            Array.Copy(preRoll, preRollPos, buffer, 0, tail);
-            Array.Copy(preRoll, 0, buffer, tail, preRollPos);
-            length = preRoll.Length;
+            buffer.Add(preRoll, preRollPos, preRoll.Length - preRollPos);
+            buffer.Add(preRoll, 0, preRollPos);
         }
         else
         {
-            Array.Copy(preRoll, 0, buffer, 0, preRollPos);
-            length = preRollPos;
+            buffer.Add(preRoll, 0, preRollPos);
         }
     }
 

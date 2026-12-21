@@ -29,8 +29,7 @@ public sealed class ClipFinalizerTests : IDisposable
         for (var i = 0; i < pcm.Length; i++) pcm[i] = (short)(8000 * Math.Sin(2 * Math.PI * 1000 * i / AudioFormat.SampleRate));
         return new RawRecording
         {
-            Pcm = pcm,
-            Length = pcm.Length,
+            Pcm = PcmBuffer.From(pcm),
             StartUtc = Now.AddSeconds(-seconds),
             EndUtc = Now,
             FrequencyHz = frequencyHz,

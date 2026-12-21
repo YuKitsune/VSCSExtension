@@ -12,7 +12,7 @@ public class ClipTests
     {
         var pcm = new short[samples];
         for (var i = 0; i < pcm.Length; i++) pcm[i] = (short)(8000 * Math.Sin(2 * Math.PI * 1000 * i / AudioFormat.SampleRate));
-        return OpusCodec.Encode(pcm, pcm.Length);
+        return OpusCodec.Encode(PcmBuffer.From(pcm));
     }
 
     static Clip Transmission() =>
