@@ -54,13 +54,6 @@ public sealed class ExtensionSettings
     /// <summary>Pause Media and Duck Discord.</summary>
     public EffectsSettings Effects { get; set; } = new();
 
-    /// <summary>
-    /// The settings from before recording, the alerts and the effects had their own sections. Read once, into them, and
-    /// then left out of the file.
-    /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public LegacySayAgainSettings? SayAgain { get; set; }
-
     // The features save from the web server's threads
     static readonly object SaveLock = new();
 
@@ -76,28 +69,13 @@ public sealed class ExtensionSettings
     /// Reads the settings. Writes the defaults to the file if there is none. Makes the access key if access from other
     /// devices is on without one (the key was deleted from the file, say).
     /// </summary>
-    /// <remarks>
-    /// A file from before the Playback section was added has its old SayAgain section moved into the new sections. With
-    /// neither, as on the first start, the standalone Say Again plugin's settings are brought across, if it was used on
-    /// this computer.
-    /// </remarks>
     public static ExtensionSettings Load()
     {
-        var json = File.Exists(FilePath) ? File.ReadAllText(FilePath) : null;
-        var settings = json is null ? null : JsonSerializer.Deserialize<ExtensionSettings>(json, JsonOptions);
+        var settings = File.Exists(FilePath)
+            ? JsonSerializer.Deserialize<ExtensionSettings>(File.ReadAllText(FilePath), JsonOptions)
+            : null;
         var save = settings is null;
         settings ??= new ExtensionSettings();
-
-        if (json is null || !HasProperty(json, nameof(Playback)))
-        {
-            if ((settings.SayAgain ?? LegacySayAgainSettings.ImportFromStandalonePlugin()) is { } legacy)
-            {
-                legacy.MoveTo(settings);
-            }
-
-            settings.SayAgain = null;
-            save = true;
-        }
 
         // A section set to null by hand goes back to its defaults
         settings.Playback ??= new PlaybackSettings();
@@ -116,19 +94,6 @@ public sealed class ExtensionSettings
         }
 
         return settings;
-    }
-
-    static bool HasProperty(string json, string name)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(json);
-            return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty(name, out _);
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
     }
 
     // 128 random bits, URL-safe
