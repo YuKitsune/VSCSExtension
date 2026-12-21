@@ -1,11 +1,14 @@
 import {clsx} from "clsx";
-import {type ReactNode, useState} from "react";
+import {type ReactNode, useMemo, useState} from "react";
 import {createPortal} from "react-dom";
 import Button from "../components/Button.tsx";
 import CloseButton from "../components/CloseButton.tsx";
 import List from "../components/telephone/List.tsx";
 import {deleteAllCalls, pausePlayback, playCall, resumePlayback, stopPlayback, useVscsStore} from "../lib/store.ts";
-import type {PlaybackRow, RecordedCall} from "../lib/types.ts";
+import type {AfkPeriod, RecordedCall} from "../lib/types.ts";
+
+/** A row of the list: a call, or an AFK marker ("Away from Keyboard 0402Z", "Back at Keyboard 0431Z"). */
+type PlaybackRow = {kind: "call"; call: RecordedCall; atUtc: null} | {kind: "away" | "back"; call: null; atUtc: string};
 
 // The PLAY BACK window, in a blue frame over the panels (App.tsx sizes it), as a VSCS's: the records kept on
 // the frequencies and lines, newest first, in the call list's table (List), each with its type (Rx, Tx, or Ph for a
@@ -15,13 +18,15 @@ import type {PlaybackRow, RecordedCall} from "../lib/types.ts";
 // asks first.
 function PlaybackPage() {
     const state = useVscsStore(state => state.playback);
-    const rows = useVscsStore(state => state.playbackCalls);
+    const calls = useVscsStore(state => state.playbackCalls);
+    const afkPeriods = useVscsStore(state => state.afk.periods);
     const settings = useVscsStore(state => state.playbackSettings);
     const selectedPilot = useVscsStore(state => state.selectedPilot);
     const [chosen, setChosen] = useState<number>();
     const [confirmingDelete, setConfirmingDelete] = useState(false);
 
     const playback = state?.playing ?? null;
+    const rows = useMemo(() => withAfkMarkers(calls, afkPeriods), [calls, afkPeriods]);
     // A chosen record that is no longer kept is forgotten
     const chosenId = rows.some(r => r.call?.id === chosen) ? chosen : undefined;
     // The play keys act on the chosen record, and only on one with audio: not a line call where nobody spoke
@@ -148,6 +153,38 @@ function PlaybackPage() {
             )}
         </div>
     );
+}
+
+/**
+ * The calls (newest first) with a marker where each time away started and ended. The newest time away's markers are
+ * always shown; older ones only between two calls, so the list doesn't start or end with them.
+ */
+function withAfkMarkers(calls: RecordedCall[], periods: AfkPeriod[]): PlaybackRow[] {
+    const latest = periods.length > 0 ? periods[periods.length - 1] : undefined;
+    const time = (iso: string) => parseUtc(iso).getTime();
+    // Newest first, as the calls are; Back above Away at the same moment
+    const markers = periods
+        .flatMap(p => [
+            {kind: "away" as const, atUtc: p.startUtc},
+            ...(p.endUtc === null ? [] : [{kind: "back" as const, atUtc: p.endUtc}]),
+        ])
+        .sort((a, b) => time(b.atUtc) - time(a.atUtc) || (a.kind === b.kind ? 0 : a.kind === "back" ? -1 : 1));
+
+    const rows: PlaybackRow[] = [];
+    let next = 0;
+    for (let i = 0; i <= calls.length; i++) {
+        // The markers newer than this call go above it
+        while (next < markers.length && (i === calls.length || time(markers[next].atUtc) > time(calls[i].endUtc))) {
+            const marker = markers[next++];
+            const ofLatest =
+                latest !== undefined && marker.atUtc === (marker.kind === "away" ? latest.startUtc : latest.endUtc);
+            if (ofLatest || (i > 0 && i < calls.length)) rows.push({...marker, call: null});
+        }
+
+        if (i < calls.length) rows.push({kind: "call", call: calls[i], atUtc: null});
+    }
+
+    return rows;
 }
 
 // A row's cells: a record's type, time and ID, or an AFK marker across the time and ID

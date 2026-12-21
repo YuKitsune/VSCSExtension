@@ -4,7 +4,7 @@ namespace VSCSExtension.Core.Afk;
 
 /// <summary>
 /// The AFK key: away from the keyboard. Keeps the controller's Request Break (<see cref="IRequestBreak"/>) in step with it,
-/// and tells PLAY BACK (<see cref="Changed"/>) so that it keeps the calls made while away and marks the list.
+/// and tells PLAY BACK (<see cref="Changed"/>) so that it keeps the calls made while away.
 /// </summary>
 /// <remarks>Thread-safe: the UIs' commands arrive on the web server's threads.</remarks>
 public sealed class AfkService : IDisposable
@@ -38,8 +38,10 @@ public sealed class AfkService : IDisposable
         }
     }
 
-    /// <summary>When AFK was turned on and off (recent ones only), for the markers in the PLAY BACK list.</summary>
+    /// <summary>When AFK was turned on and off, recent ones only, oldest first.</summary>
     public IReadOnlyList<AfkPeriod> Periods => _mode.Periods;
+
+    public AfkState GetState() => new(On, Periods);
 
     /// <summary>Raised when AFK turns on or off. Can be raised on any thread.</summary>
     public event EventHandler? Changed;

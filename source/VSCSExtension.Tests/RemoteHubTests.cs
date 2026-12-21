@@ -452,7 +452,8 @@ public class RemoteHubTests
         data.GetProperty("playback").GetProperty("state").GetProperty("available").GetBoolean().ShouldBeTrue();
         data.GetProperty("playback").GetProperty("calls").GetArrayLength().ShouldBe(0);
         data.GetProperty("playback").GetProperty("settings").GetProperty("retentionMinutes").GetInt32().ShouldBe(5);
-        data.GetProperty("afk").GetBoolean().ShouldBeFalse();
+        data.GetProperty("afk").GetProperty("on").GetBoolean().ShouldBeFalse();
+        data.GetProperty("afk").GetProperty("periods").GetArrayLength().ShouldBe(0);
         data.GetProperty("alerts").GetProperty("settings").GetProperty("blockedTone").GetString().ShouldBe("off");
         data.GetProperty("effects").GetProperty("duckPercent").GetInt32().ShouldBe(50);
     }
@@ -470,9 +471,11 @@ public class RemoteHubTests
 
         on.ShouldBeTrue();
         _requestBreak.On.ShouldBeFalse();
-        events.Where(e => e.GetProperty("name").GetString() == "afk")
-            .Select(e => e.GetProperty("payload").GetBoolean())
-            .ShouldBe([true, false]);
+        var afk = events.Where(e => e.GetProperty("name").GetString() == "afk").Select(e => e.GetProperty("payload")).ToList();
+        afk.Select(a => a.GetProperty("on").GetBoolean()).ShouldBe([true, false]);
+        var period = afk[1].GetProperty("periods").EnumerateArray().ShouldHaveSingleItem();
+        period.GetProperty("startUtc").ValueKind.ShouldBe(JsonValueKind.String);
+        period.GetProperty("endUtc").ValueKind.ShouldBe(JsonValueKind.String);
     }
 
     [Fact]

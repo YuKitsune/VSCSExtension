@@ -55,7 +55,7 @@ function FunctionKeys() {
 
 // AFK (away from keyboard): blue while on. Turning it on and off marks the PLAY BACK list ("Away from Keyboard 0402Z").
 function AfkKey() {
-    const afk = useVscsStore(state => state.afk);
+    const afk = useVscsStore(state => state.afk.on);
 
     return (
         <Button

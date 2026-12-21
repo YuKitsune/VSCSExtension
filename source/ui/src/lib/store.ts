@@ -3,6 +3,7 @@ import type {Filter} from "./filters.ts";
 import {emitInputLevel} from "./input-level.ts";
 import {transport} from "./transport.ts";
 import type {
+    AfkState,
     AlertSettings,
     AudioDevices,
     AudioVolumes,
@@ -14,10 +15,10 @@ import type {
     EffectsSettings,
     LineColours,
     LineKey,
-    PlaybackRow,
     PlaybackSettings,
     PlaybackState,
     RadioStation,
+    RecordedCall,
     RemoteAccessInfo,
     SelectedPilot,
     SessionInfo,
@@ -68,9 +69,9 @@ type VscsState = {
     /** Recording and replay, for the SAY AGAIN key and PLAY BACK. Undefined until the state has loaded. */
     playback: PlaybackState | undefined;
     /** The PLAY BACK list, newest first. */
-    playbackCalls: PlaybackRow[];
+    playbackCalls: RecordedCall[];
     /** AFK (away from keyboard) is on. */
-    afk: boolean;
+    afk: AfkState;
     /** Who blocked the controller, and where (the SAY AGAIN key shows BLOCKED, and the frequencies flash red). */
     blocked: BlockedState;
     /** Each feature's settings, once the state has loaded. */
@@ -112,7 +113,7 @@ export const useVscsStore = create<VscsState>()(() => ({
     remoteAccess: undefined,
     playback: undefined,
     playbackCalls: [],
-    afk: false,
+    afk: {on: false, periods: []},
     blocked: NOT_BLOCKED,
     playbackSettings: undefined,
     alertSettings: undefined,
@@ -295,13 +296,13 @@ export function connectToExtension() {
                     useVscsStore.setState({playback: payload as PlaybackState});
                     break;
                 case "playback:calls":
-                    useVscsStore.setState({playbackCalls: payload as PlaybackRow[]});
+                    useVscsStore.setState({playbackCalls: payload as RecordedCall[]});
                     break;
                 case "playback:settings":
                     useVscsStore.setState({playbackSettings: payload as PlaybackSettings});
                     break;
                 case "afk":
-                    useVscsStore.setState({afk: payload as boolean});
+                    useVscsStore.setState({afk: payload as AfkState});
                     break;
                 case "alerts:blocked":
                     useVscsStore.setState({blocked: payload as BlockedState});

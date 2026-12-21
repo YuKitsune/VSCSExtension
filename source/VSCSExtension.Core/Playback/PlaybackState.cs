@@ -38,24 +38,6 @@ public sealed record RecordedCall(
     bool BlockedWhileTransmitting,
     bool Silent);
 
-/// <summary>What a row of the PLAY BACK list is.</summary>
-public enum PlaybackRowKind
-{
-    Call,
-
-    /// <summary>AFK was turned on here: "Away from Keyboard 0402Z".</summary>
-    Away,
-
-    /// <summary>AFK was turned off here: "Back at Keyboard 0431Z".</summary>
-    Back,
-}
-
-/// <summary>One row of the PLAY BACK list, newest first: a call, or an AFK marker between calls.</summary>
-/// <param name="Kind">A call or a marker.</param>
-/// <param name="Call">The call, for a call row.</param>
-/// <param name="AtUtc">When AFK was turned on or off, for a marker row.</param>
-public sealed record PlaybackRow(PlaybackRowKind Kind, RecordedCall? Call, DateTime? AtUtc);
-
 /// <summary>The call being replayed.</summary>
 /// <param name="Call">The call, as the PLAY BACK list has it.</param>
 /// <param name="Paused">Held where it stopped.</param>
@@ -76,4 +58,4 @@ public sealed record NowPlaying(
 public sealed record PlaybackState(bool Available, string? DisabledReason, NowPlaying? Playing);
 
 /// <summary>Recording and replay's part of the state the UI loads when it connects.</summary>
-public sealed record PlaybackSnapshot(PlaybackState State, IReadOnlyList<PlaybackRow> Calls, PlaybackSettings Settings);
+public sealed record PlaybackSnapshot(PlaybackState State, IReadOnlyList<RecordedCall> Calls, PlaybackSettings Settings);

@@ -340,24 +340,8 @@ public sealed class PlaybackService : IDisposable
         return new PlaybackState(DisabledReason is null, DisabledReason, playing);
     }
 
-    public IReadOnlyList<PlaybackRow> GetCalls()
-    {
-        var rows = new List<PlaybackRow>();
-        foreach (var row in AfkMarker.Place(Playlist.Items(), _afk.Periods))
-        {
-            switch (row)
-            {
-                case Clip clip:
-                    rows.Add(new PlaybackRow(PlaybackRowKind.Call, ToCall(clip), null));
-                    break;
-                case AfkMarker marker:
-                    rows.Add(new PlaybackRow(marker.Away ? PlaybackRowKind.Away : PlaybackRowKind.Back, null, marker.AtUtc));
-                    break;
-            }
-        }
-
-        return rows;
-    }
+    /// <summary>The calls kept, frequency and line, newest first.</summary>
+    public IReadOnlyList<RecordedCall> GetCalls() => Playlist.Items().Select(ToCall).ToList();
 
     static RecordedCall ToCall(Clip clip) => new(
         clip.Id,
@@ -380,7 +364,6 @@ public sealed class PlaybackService : IDisposable
         var hold = _afk.On;
         Store.HoldNew = hold;
         CoordStore.HoldNew = hold;
-        OnCallsChanged(sender, e);
     }
 
     void ApplySettings(PlaybackSettings settings)

@@ -225,13 +225,13 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Payload: <see cref="Core.Playback.PlaybackState"/>. Sent only when it changes.</summary>
         public const string PlaybackState = "playback:state";
 
-        /// <summary>Payload: every <see cref="PlaybackRow"/> of the PLAY BACK list, newest first.</summary>
+        /// <summary>Payload: every <see cref="RecordedCall"/> kept, newest first.</summary>
         public const string PlaybackCalls = "playback:calls";
 
         /// <summary>Payload: <see cref="Core.Playback.PlaybackSettings"/>.</summary>
         public const string PlaybackSettings = "playback:settings";
 
-        /// <summary>Payload: true while AFK is on.</summary>
+        /// <summary>Payload: <see cref="AfkState"/>.</summary>
         public const string Afk = "afk";
 
         /// <summary>Payload: <see cref="BlockedState"/>. Sent only when it changes.</summary>
@@ -253,7 +253,7 @@ public sealed class RemoteHub : IDisposable
         IReadOnlyList<CallRecord> Calls,
         LineColours? LineColours,
         PlaybackSnapshot Playback,
-        bool Afk,
+        AfkState Afk,
         AlertsSnapshot Alerts,
         EffectsSettings Effects);
 
@@ -569,7 +569,7 @@ public sealed class RemoteHub : IDisposable
             _calls.GetCalls(),
             _lineColours?.GetLineColours(),
             _playback.GetSnapshot(),
-            _afk.On,
+            _afk.GetState(),
             _alerts.GetSnapshot(),
             _effects.GetSettings());
     }
@@ -685,7 +685,7 @@ public sealed class RemoteHub : IDisposable
 
     void OnPlaybackSettingsChanged(object? sender, EventArgs e) => Emit(Events.PlaybackSettings, _playback.GetSettings());
 
-    void OnAfkChanged(object? sender, EventArgs e) => Emit(Events.Afk, _afk.On);
+    void OnAfkChanged(object? sender, EventArgs e) => Emit(Events.Afk, _afk.GetState());
 
     // Raised about five times a second, as for the playback state
     void OnBlockedChanged(object? sender, EventArgs e) => EmitIfChanged(Events.Blocked, _alerts.GetBlocked());

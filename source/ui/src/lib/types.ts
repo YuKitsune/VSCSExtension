@@ -70,7 +70,7 @@ export type StateSnapshot = {
     crossCoupled: boolean;
     calls: CallRecord[];
     playback: PlaybackSnapshot;
-    afk: boolean;
+    afk: AfkState;
     alerts: AlertsSnapshot;
     effects: EffectsSettings;
 };
@@ -133,9 +133,9 @@ export type EventPayloads = {
     "audio:effects": EffectsSettings;
     remote_access: RemoteAccessInfo;
     "playback:state": PlaybackState;
-    "playback:calls": PlaybackRow[];
+    "playback:calls": RecordedCall[];
     "playback:settings": PlaybackSettings;
-    afk: boolean;
+    afk: AfkState;
     "alerts:blocked": BlockedState;
     "alerts:settings": AlertSettings;
 };
@@ -240,10 +240,14 @@ export type RecordedCall = {
     silent: boolean;
 };
 
-/** A call, or an AFK marker ("Away from Keyboard 0402Z", "Back at Keyboard 0431Z"). */
-export type PlaybackRow =
-    | {kind: "call"; call: RecordedCall; atUtc: null}
-    | {kind: "away" | "back"; call: null; atUtc: string};
+/** One time away: when AFK was turned on, and off (null while it is still on). */
+export type AfkPeriod = {startUtc: string; endUtc: string | null};
+
+export type AfkState = {
+    on: boolean;
+    /** The recent times away, oldest first. PLAY BACK marks them in its list. */
+    periods: AfkPeriod[];
+};
 
 /** The call being replayed. */
 export type NowPlaying = {
@@ -280,7 +284,7 @@ export type PlaybackSettings = {
 
 export type PlaybackSnapshot = {
     state: PlaybackState;
-    calls: PlaybackRow[];
+    calls: RecordedCall[];
     settings: PlaybackSettings;
 };
 
