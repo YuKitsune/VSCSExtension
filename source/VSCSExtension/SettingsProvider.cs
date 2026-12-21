@@ -10,7 +10,7 @@ namespace VSCSExtension;
 /// <summary>
 /// Gives each feature its own section of <see cref="ExtensionSettings"/>, and saves the file when one changes.
 /// </summary>
-sealed class FeatureSettings(ExtensionSettings settings, ILogger<FeatureSettings> logger, IErrorWindow errorWindow) :
+sealed class SettingsProvider(ExtensionSettings settings, ILogger<SettingsProvider> logger, IErrorWindow errorWindow) :
     ISettingsProvider<PlaybackSettings>,
     ISettingsProvider<AlertSettings>,
     ISettingsProvider<EffectsSettings>

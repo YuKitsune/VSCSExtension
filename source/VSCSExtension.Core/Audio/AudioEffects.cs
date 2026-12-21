@@ -27,6 +27,7 @@ public sealed class AudioEffects : IDisposable
     readonly Random _quackDice = new();
     readonly object _settingsSync = new();
     EffectsSettings _settings;
+    IMediaControl? _media;
     MediaPauser? _mediaPauser;
     DiscordDucker? _ducker;
     bool _disposed;
@@ -66,10 +67,14 @@ public sealed class AudioEffects : IDisposable
     /// <summary>Raised when the settings change. Can be raised on any thread.</summary>
     public event EventHandler? SettingsChanged;
 
-    /// <summary>Pause Media: other apps' media pauses while the radio is busy.</summary>
+    /// <summary>
+    /// Pause Media: other apps' media pauses while the radio is busy. The effects own <paramref name="media"/>, and
+    /// dispose it, if it is disposable, after resuming what they paused.
+    /// </summary>
     public void EnableMediaPause(IMediaControl media)
     {
         if (_mediaPauser is not null) return;
+        _media = media;
         _mediaPauser = new MediaPauser(media, () => Settings.PauseMedia, RadioBusy, () => Settings.MediaResumeDelay(), _logger);
         _mediaPauser.Start(Interval);
     }
@@ -135,6 +140,7 @@ public sealed class AudioEffects : IDisposable
         try
         {
             _mediaPauser?.Dispose();
+            (_media as IDisposable)?.Dispose();
         }
         catch
         {

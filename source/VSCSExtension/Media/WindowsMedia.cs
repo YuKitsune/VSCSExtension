@@ -15,7 +15,7 @@ namespace VSCSExtension.Media;
 /// Calls run in order on a background task, never on vatSys's threads. Windows 10 1809 or later;
 /// on anything older it logs once and does nothing.
 /// </summary>
-internal sealed class WindowsMedia : IMediaControl
+internal sealed class WindowsMedia : IMediaControl, IDisposable
 {
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(3);
 
@@ -34,12 +34,12 @@ internal sealed class WindowsMedia : IMediaControl
 
     public void Forget() => Enqueue(() => { paused.Clear(); return Task.CompletedTask; });
 
-    /// <summary>Waits for queued calls (used on shutdown so paused media is resumed first).</summary>
-    public void Flush(TimeSpan timeout)
+    /// <summary>Waits up to 2 seconds for the queued calls, so that media paused before shutting down is resumed.</summary>
+    public void Dispose()
     {
         Task t;
         lock (sync) t = queue;
-        try { t.Wait(timeout); } catch { }
+        try { t.Wait(TimeSpan.FromSeconds(2)); } catch { }
     }
 
     private void Enqueue(Func<Task> work)

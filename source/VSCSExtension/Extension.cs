@@ -97,10 +97,10 @@ public class Extension : IExtension
 
             // Recording and replay (the SAY AGAIN and PLAY BACK keys), AFK, the alerts, and the media effects. Each saves
             // its own section of the settings. VatSysHooks hooks them into vatSys's audio.
-            .AddSingleton<FeatureSettings>()
-            .AddSingleton<ISettingsProvider<PlaybackSettings>>(sp => sp.GetRequiredService<FeatureSettings>())
-            .AddSingleton<ISettingsProvider<AlertSettings>>(sp => sp.GetRequiredService<FeatureSettings>())
-            .AddSingleton<ISettingsProvider<EffectsSettings>>(sp => sp.GetRequiredService<FeatureSettings>())
+            .AddSingleton<SettingsProvider>()
+            .AddSingleton<ISettingsProvider<PlaybackSettings>>(sp => sp.GetRequiredService<SettingsProvider>())
+            .AddSingleton<ISettingsProvider<AlertSettings>>(sp => sp.GetRequiredService<SettingsProvider>())
+            .AddSingleton<ISettingsProvider<EffectsSettings>>(sp => sp.GetRequiredService<SettingsProvider>())
             .AddSingleton<IAlertOutput, VatSysAlertOutput>()
             .AddSingleton<AfkService>()
             .AddSingleton<PlaybackService>()
@@ -129,33 +129,20 @@ public class Extension : IExtension
         _stopActions.Push(handlers.Dispose);
         messenger.Start();
 
-        // Follow vatSys's frequencies, lines, and connection. The providers unsubscribe from vatSys's static events
-        // in StopAsync, so that an old build does not keep running after a reload.
-        var coordination = serviceProvider.GetRequiredService<VatSysCoordinationProvider>();
-        coordination.Start();
-        _stopActions.Push(coordination.Stop);
-        
-        var radio = serviceProvider.GetRequiredService<VatSysRadioProvider>();
-        radio.Start();
-        _stopActions.Push(radio.Stop);
-        
-        var session = serviceProvider.GetRequiredService<VatSysSessionProvider>();
-        session.Start();
-        _stopActions.Push(session.Stop);
+        // Follow vatSys's frequencies, lines, and connection.
+        // The services started here undo it all when the extension host disposes them after StopAsync.
+        serviceProvider.GetRequiredService<VatSysCoordinationProvider>().Start();
+        serviceProvider.GetRequiredService<VatSysRadioProvider>().Start();
+        serviceProvider.GetRequiredService<VatSysSessionProvider>().Start();
 
-        // Before the web server, so that the first UI to connect gets their state. The services themselves are disposed
-        // with the others, after StopAsync, which wipes every call kept.
+        // Before the web server, so that the first UI to connect gets their state
         serviceProvider.GetRequiredService<AfkService>().Start();
         serviceProvider.GetRequiredService<PlaybackService>().Start();
         serviceProvider.GetRequiredService<AlertService>().Start();
-        var hooks = serviceProvider.GetRequiredService<VatSysHooks>();
-        hooks.Start();
-        _stopActions.Push(hooks.Stop);
+        serviceProvider.GetRequiredService<VatSysHooks>().Start();
 
         _webServer = serviceProvider.GetRequiredService<WebServer>();
         var warning = _webServer.Start();
-        // Free the port now, so that a reloaded build can listen on it
-        _stopActions.Push(_webServer.Dispose);
         if (warning is not null)
         {
             _errorWindow.Show(warning);

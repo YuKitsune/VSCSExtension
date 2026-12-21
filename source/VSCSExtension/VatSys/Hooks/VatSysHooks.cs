@@ -18,7 +18,8 @@ namespace VSCSExtension.VatSys.Hooks;
 /// <remarks>
 /// vatSys has no API for any of this, so it reaches into vatSys's internals (<see cref="VatSysBridge"/>). Each part is
 /// optional: if vatSys has changed so that one part cannot work, that part is switched off with an error, and the rest
-/// carries on. <see cref="Stop"/> undoes everything, so that a reloaded build of the extension can start again cleanly.
+/// carries on. <see cref="Dispose"/> undoes everything, so that a reloaded build of the extension can start again
+/// cleanly. The services it hooks up are disposed by the container, after this.
 /// </remarks>
 sealed class VatSysHooks(
     PlaybackService playback,
@@ -26,7 +27,7 @@ sealed class VatSysHooks(
     AudioEffects effects,
     VatSysRadioProvider radio,
     ILoggerFactory loggerFactory,
-    IErrorWindow errorWindow)
+    IErrorWindow errorWindow) : IDisposable
 {
     // The standalone Say Again plugin claims this when it loads, so that only one copy records and replays
     const string LoadedFromKey = "AFVReplay.LoadedFrom";
@@ -67,8 +68,10 @@ sealed class VatSysHooks(
         }
     }
 
-    /// <summary>Undoes everything <see cref="Start"/> did. Call on vatSys's UI thread.</summary>
-    public void Stop()
+    /// <summary>Undoes everything <see cref="Start"/> did, on vatSys's UI thread (at once, if called there).</summary>
+    public void Dispose() => VatSysThread.Run(Undo);
+
+    void Undo()
     {
         while (_stopActions.Count > 0)
         {
@@ -211,8 +214,6 @@ sealed class VatSysHooks(
         {
             var media = new WindowsMedia(loggerFactory.CreateLogger<WindowsMedia>());
             effects.EnableMediaPause(media);
-            // Runs after the effects are undone below: waits for Windows to resume what they paused
-            _stopActions.Push(() => media.Flush(TimeSpan.FromSeconds(2)));
         }
         catch (Exception ex)
         {
@@ -228,9 +229,6 @@ sealed class VatSysHooks(
         {
             errorWindow.ShowError(logger, "Duck Discord is unavailable. Everything else still works.", ex);
         }
-
-        // Media plays again, and Discord's volume goes back
-        _stopActions.Push(effects.Dispose);
     }
 
     void StartHandoffAlert()
