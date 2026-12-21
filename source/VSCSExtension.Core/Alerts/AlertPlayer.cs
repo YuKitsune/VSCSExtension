@@ -1,5 +1,7 @@
-using System.Text;
 using Microsoft.Extensions.Logging;
+using NAudio.Utils;
+using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
 
 namespace VSCSExtension.Core.Alerts;
 
@@ -81,12 +83,11 @@ public sealed class AlertPlayer(IAlertOutput output, TimeProvider time, ILogger 
     /// <summary>Two 110 ms tones, 45 ms apart, with soft second and third harmonics: interleaved float samples.</summary>
     public static float[] Samples(AlertTone tone, int sampleRate, int channels, float volume = 1f)
     {
-        if (tone == AlertTone.Quack) return QuackSamples(sampleRate, channels, volume);
+        if (tone == AlertTone.Quack) return Interleave(QuackSamples(sampleRate), channels, volume);
         var freqs = Frequencies(tone);
         int toneSamples = sampleRate * ToneMs / 1000;
         int gapSamples = sampleRate * GapMs / 1000;
-        int frames = freqs.Length * toneSamples + (freqs.Length - 1) * gapSamples;
-        var data = new float[frames * channels];
+        var mono = new float[freqs.Length * toneSamples + (freqs.Length - 1) * gapSamples];
         int frame = 0;
         for (int t = 0; t < freqs.Length; t++)
         {
@@ -95,10 +96,21 @@ public sealed class AlertPlayer(IAlertOutput output, TimeProvider time, ILogger 
                 double envelope = Math.Min(1.0, Math.Min(i / 40.0, (toneSamples - i) / 40.0));
                 double phase = 2.0 * Math.PI * freqs[t] * i / sampleRate;
                 double sample = (Math.Sin(phase) + 0.25 * Math.Sin(2 * phase) + 0.10 * Math.Sin(3 * phase)) * envelope;
-                float v = (float)(sample * 14000 / 32768.0 * volume);
-                for (int c = 0; c < channels; c++) data[frame * channels + c] = v;
+                mono[frame] = (float)(sample * 14000 / 32768.0);
             }
             if (t < freqs.Length - 1) frame += gapSamples; // silence
+        }
+        return Interleave(mono, channels, volume);
+    }
+
+    // The same sample on every channel, at the volume, kept in range so a 16-bit WAV never wraps
+    private static float[] Interleave(float[] mono, int channels, float volume)
+    {
+        var data = new float[mono.Length * channels];
+        for (int i = 0; i < mono.Length; i++)
+        {
+            float v = Math.Max(-1f, Math.Min(1f, mono[i] * volume));
+            for (int c = 0; c < channels; c++) data[i * channels + c] = v;
         }
         return data;
     }
@@ -106,88 +118,59 @@ public sealed class AlertPlayer(IAlertOutput output, TimeProvider time, ILogger 
     // ------------------------------------------------------------------ the quack (an easter egg: see Duck Discord)
 
     /// <summary>
-    /// The recorded quack ("Duck Quack - Sound Effect (HD)" by Tabby+Gus. on Freesound, CC0), built into the
-    /// DLL as a mono 16-bit WAV and read once into memory. Empty if it can't be read.
+    /// The recorded quack ("Duck Quack - Sound Effect (HD)" by Tabby+Gus. on Freesound, CC0), built into the DLL as a
+    /// WAV.
     /// </summary>
-    private static readonly Lazy<(float[] mono, int rate)> Quack = new Lazy<(float[], int)>(LoadQuack);
+    private const string QuackResource = "VSCSExtension.Alerts.quack.wav";
 
-    private static TimeSpan QuackLength =>
-        Quack.Value.rate > 0 ? TimeSpan.FromSeconds(Quack.Value.mono.Length / (double)Quack.Value.rate) : TimeSpan.Zero;
-
-    private static (float[], int) LoadQuack()
+    private static readonly Lazy<TimeSpan> QuackDuration = new Lazy<TimeSpan>(() =>
     {
         try
         {
-            using (var s = typeof(AlertPlayer).Assembly.GetManifestResourceStream("VSCSExtension.Alerts.quack.wav"))
-                return s == null ? (new float[0], 0) : ReadMonoWav(s);
+            using (var reader = OpenQuack()) return reader?.TotalTime ?? TimeSpan.Zero;
+        }
+        catch (Exception)
+        {
+            return TimeSpan.Zero;
+        }
+    });
+
+    private static TimeSpan QuackLength => QuackDuration.Value;
+
+    private static WaveFileReader? OpenQuack()
+    {
+        var stream = typeof(AlertPlayer).Assembly.GetManifestResourceStream(QuackResource);
+        return stream == null ? null : new WaveFileReader(stream);
+    }
+
+    /// <summary>The quack at <paramref name="sampleRate"/>, mono. Empty if it can't be read.</summary>
+    internal static float[] QuackSamples(int sampleRate)
+    {
+        try
+        {
+            using (var reader = OpenQuack())
+            {
+                if (reader == null) return new float[0];
+                var samples = reader.ToSampleProvider();
+                if (samples.WaveFormat.Channels == 2) samples = samples.ToMono();
+                if (samples.WaveFormat.SampleRate != sampleRate) samples = new WdlResamplingSampleProvider(samples, sampleRate);
+                return ReadAll(samples);
+            }
         }
         catch (Exception)
         {
             // Built into the DLL, so this only fails with a broken build. The easter egg is silent then.
-            return (new float[0], 0);
+            return new float[0];
         }
     }
 
-    /// <summary>Reads a 16-bit PCM WAV, mixing it to mono floats.</summary>
-    internal static (float[] mono, int rate) ReadMonoWav(Stream stream)
+    private static float[] ReadAll(ISampleProvider samples)
     {
-        using (var r = new BinaryReader(stream, Encoding.ASCII, true))
-        {
-            if (new string(r.ReadChars(4)) != "RIFF") throw new InvalidDataException("not RIFF");
-            r.ReadInt32();
-            if (new string(r.ReadChars(4)) != "WAVE") throw new InvalidDataException("not WAVE");
-            int channels = 0, rate = 0, bits = 0;
-            while (stream.Position + 8 <= stream.Length)
-            {
-                string id = new string(r.ReadChars(4));
-                int size = r.ReadInt32();
-                long next = stream.Position + size + (size & 1);
-                if (id == "fmt ")
-                {
-                    if (r.ReadInt16() != 1) throw new InvalidDataException("not PCM");
-                    channels = r.ReadInt16();
-                    rate = r.ReadInt32();
-                    r.ReadInt32();
-                    r.ReadInt16();
-                    bits = r.ReadInt16();
-                }
-                else if (id == "data")
-                {
-                    if (bits != 16 || channels < 1) throw new InvalidDataException("not 16-bit");
-                    int frames = size / 2 / channels;
-                    var mono = new float[frames];
-                    for (int i = 0; i < frames; i++)
-                    {
-                        int sum = 0;
-                        for (int c = 0; c < channels; c++) sum += r.ReadInt16();
-                        mono[i] = sum / (float)channels / 32768f;
-                    }
-                    return (mono, rate);
-                }
-                stream.Position = next;
-            }
-            throw new InvalidDataException("no data");
-        }
-    }
-
-    /// <summary>The quack at <paramref name="sampleRate"/> (linear resampling), interleaved float samples.</summary>
-    internal static float[] QuackSamples(int sampleRate, int channels, float volume = 1f)
-    {
-        var (mono, rate) = Quack.Value;
-        if (rate <= 0 || mono.Length == 0) return new float[0];
-        int frames = (int)((long)mono.Length * sampleRate / rate);
-        var data = new float[frames * channels];
-        double step = (double)rate / sampleRate;
-        for (int i = 0; i < frames; i++)
-        {
-            double pos = i * step;
-            int j = (int)pos;
-            double f = pos - j;
-            double a = mono[Math.Min(j, mono.Length - 1)], b = mono[Math.Min(j + 1, mono.Length - 1)];
-            float v = (float)((a + (b - a) * f) * volume);
-            for (int c = 0; c < channels; c++) data[i * channels + c] = v;
-        }
-        return data;
+        var all = new List<float>();
+        var buffer = new float[samples.WaveFormat.SampleRate * samples.WaveFormat.Channels];
+        int read;
+        while ((read = samples.Read(buffer, 0, buffer.Length)) > 0) all.AddRange(new ArraySegment<float>(buffer, 0, read));
+        return all.ToArray();
     }
 
     /// <summary>The tone as a 16-bit WAV in memory, for Windows' default output.</summary>
@@ -195,23 +178,8 @@ public sealed class AlertPlayer(IAlertOutput output, TimeProvider time, ILogger 
     {
         var samples = Samples(tone, sampleRate, channels, volume);
         var stream = new MemoryStream();
-        using (var w = new BinaryWriter(stream, Encoding.ASCII, true))
-        {
-            int dataLength = samples.Length * 2;
-            w.Write(Encoding.ASCII.GetBytes("RIFF"));
-            w.Write(36 + dataLength);
-            w.Write(Encoding.ASCII.GetBytes("WAVEfmt "));
-            w.Write(16);
-            w.Write((short)1);
-            w.Write(channels);
-            w.Write(sampleRate);
-            w.Write(sampleRate * channels * 2);
-            w.Write((short)(channels * 2));
-            w.Write((short)16);
-            w.Write(Encoding.ASCII.GetBytes("data"));
-            w.Write(dataLength);
-            foreach (var s in samples) w.Write((short)Math.Max(short.MinValue, Math.Min(short.MaxValue, Math.Round(s * 32768))));
-        }
+        using (var writer = new WaveFileWriter(new IgnoreDisposeStream(stream), new WaveFormat(sampleRate, 16, channels)))
+            writer.WriteSamples(samples, 0, samples.Length);
         stream.Position = 0;
         return stream;
     }
