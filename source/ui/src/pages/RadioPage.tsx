@@ -164,11 +164,11 @@ const OBJECT_HEIGHT_REM = 6.188;
 const GAP_REM = 0.5;
 const PADDING_REM = 0.375;
 const BORDERS_PX = 3;
-const MAX_COLUMNS = 2;
 
 /**
  * The radio panel's width: as many columns as its items (the frequencies, and the Add tile) need at the height of the
- * element in the ref, up to two. The element must be as high as the panel.
+ * element in the ref: two in the usual window, more in a short one, so the Add tile is never cut off. The element must
+ * be as high as the panel.
  */
 export function useRadioPanelWidth(): {ref: RefObject<HTMLDivElement | null>; width: string} {
     const stations = useVscsStore(state => state.stations);
@@ -188,7 +188,7 @@ export function useRadioPanelWidth(): {ref: RefObject<HTMLDivElement | null>; wi
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     const space = height - BORDERS_PX - 2 * PADDING_REM * rem + GAP_REM * rem;
     const perColumn = height > 0 ? Math.max(1, Math.floor(space / ((OBJECT_HEIGHT_REM + GAP_REM) * rem))) : 4;
-    const count = Math.min(MAX_COLUMNS, Math.max(1, Math.ceil(items / perColumn)));
+    const count = Math.max(1, Math.ceil(items / perColumn));
 
     const width =
         `calc(${count} * ${OBJECT_WIDTH_REM}rem + ${count - 1} * ${GAP_REM}rem` +
