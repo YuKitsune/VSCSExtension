@@ -247,11 +247,8 @@ export type PlaybackRow =
 
 /** The call being replayed. */
 export type NowPlaying = {
-    callId: number;
-    /** "QFA123", "You", or a line call's controllers. */
-    who: string;
-    /** "118.500", or "Hotline" / "Coldline" / "Coord". */
-    where: string;
+    /** The call, as the PLAY BACK list has it. */
+    call: RecordedCall;
     paused: boolean;
     continuous: boolean;
     positionSeconds: number;

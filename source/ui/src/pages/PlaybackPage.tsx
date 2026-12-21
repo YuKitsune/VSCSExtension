@@ -31,14 +31,14 @@ function PlaybackPage() {
             ? Math.min(1, Math.max(0, playback.positionSeconds / playback.lengthSeconds))
             : 0;
     // The chosen record is playing: the Play key pauses it
-    const pausable = playback !== null && playback.callId === chosenId && !playback.paused;
+    const pausable = playback !== null && playback.call.id === chosenId && !playback.paused;
 
     const pilot = settings?.highlightSelectedPilot ? selectedPilot : null;
-    const playingAt = playback === null ? -1 : rows.findIndex(r => r.call?.id === playback.callId);
+    const playingAt = playback === null ? -1 : rows.findIndex(r => r.call?.id === playback.call.id);
 
     // The play keys pause or resume the record playing, and play any other from the start
     function playOrPause(id: number, continuous: boolean) {
-        if (playback?.callId === id) return playback.paused ? resumePlayback() : pausePlayback();
+        if (playback?.call.id === id) return playback.paused ? resumePlayback() : pausePlayback();
         return playCall(id, continuous);
     }
 
@@ -69,7 +69,7 @@ function PlaybackPage() {
                             background={row =>
                                 row.call === null
                                     ? "bg-gray-200 text-gray-600"
-                                    : row.call.id === playback?.callId
+                                    : row.call.id === playback?.call.id
                                       ? "bg-[#5B95F9]"
                                       : pilot != null && isFrom(row.call, pilot.callsign)
                                         ? "bg-[#ffdf9e]"
@@ -89,7 +89,7 @@ function PlaybackPage() {
                     </span>
                     <div
                         className="grow h-4 bg-yellow-50 border border-gray-500"
-                        title={playback === null ? "Nothing is playing" : `${playback.who} ${playback.where}`}
+                        title={playback === null ? "Nothing is playing" : id(playback.call)}
                     >
                         <div
                             className="h-full bg-blue-700 transition-[width] duration-200 ease-linear"

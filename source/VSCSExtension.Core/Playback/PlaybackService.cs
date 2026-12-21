@@ -334,7 +334,7 @@ public sealed class PlaybackService : IDisposable
         if (player?.PlayingClip is { } clip)
         {
             var (position, length) = player.Time;
-            playing = new NowPlaying(clip.Id, Who(clip), Where(clip), player.IsPaused, Playlist.Continuous, position, length);
+            playing = new NowPlaying(ToCall(clip), player.IsPaused, Playlist.Continuous, position, length);
         }
 
         return new PlaybackState(DisabledReason is null, DisabledReason, playing);
@@ -371,18 +371,6 @@ public sealed class PlaybackService : IDisposable
         clip.Blocked,
         clip.BlockedWhileTransmitting,
         clip.IsSilent);
-
-    /// <summary>Who called, as the SAY AGAIN key shows it: "QFA123", "You", or the controllers on a line call.</summary>
-    static string Who(Clip clip) =>
-        clip.IsCoord ? clip.CallsignText : clip.IsOwn ? "You" : clip.Callsigns.FirstOrDefault() ?? "?";
-
-    /// <summary>"118.500" for a frequency call (the last word of "Gingin T 118.500"); "Hotline", "Coldline" or "Coord" for a line call.</summary>
-    static string Where(Clip clip)
-    {
-        if (clip.IsCoord) return string.IsNullOrEmpty(clip.FrequencyName) ? "Coord" : clip.FrequencyName;
-        var parts = (clip.FrequencyName ?? "").Split(' ');
-        return parts[parts.Length - 1];
-    }
 
     // ------------------------------------------------------------------ housekeeping
 

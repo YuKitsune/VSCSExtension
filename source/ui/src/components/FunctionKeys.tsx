@@ -1,6 +1,7 @@
 import {clsx} from "clsx";
 import mission from "../assets/mission.svg";
 import wrenchAndDriver from "../assets/wrench-and-driver.svg";
+import type {RecordedCall} from "../lib/types.ts";
 import {closeMenu, openMenu, pausePlayback, playLatest, resumePlayback, setAfk, useVscsStore} from "../lib/store.ts";
 import Button from "./Button.tsx";
 
@@ -115,9 +116,9 @@ function SayAgainKey() {
         color = "cornflower";
         label = (
             <p className="text-sm leading-4 break-all">
-                {playback.who}
+                {caller(playback.call)}
                 <br />
-                {playback.where}
+                {channel(playback.call)}
             </p>
         );
         title = playback.paused ? "Paused: press to resume" : "Replaying: press to pause";
@@ -137,5 +138,16 @@ function SayAgainKey() {
         </Button>
     );
 }
+
+/** Who called: "You", the pilot, or the controllers on a line call. */
+function caller(call: RecordedCall) {
+    if (call.direction === "tx") return "You";
+    if (call.direction === "coord") return call.callsigns.join(", ") || "?";
+    return call.callsigns[0] ?? "?";
+}
+
+/** The frequency in MHz ("118.500"), or the line: "Hotline", "Coldline" or "Coord". */
+const channel = (call: RecordedCall) =>
+    call.direction === "coord" ? (call.line ?? "Coord") : (call.frequencyHz / 1_000_000).toFixed(3);
 
 export default FunctionKeys;

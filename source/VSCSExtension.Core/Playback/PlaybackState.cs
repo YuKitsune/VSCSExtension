@@ -57,17 +57,13 @@ public enum PlaybackRowKind
 public sealed record PlaybackRow(PlaybackRowKind Kind, RecordedCall? Call, DateTime? AtUtc);
 
 /// <summary>The call being replayed.</summary>
-/// <param name="CallId">The call's ID.</param>
-/// <param name="Who">Who called, as the SAY AGAIN key shows it ("QFA123", "You", or the line call's controllers).</param>
-/// <param name="Where">The frequency ("118.500"), or "Hotline" / "Coldline" for a line call.</param>
+/// <param name="Call">The call, as the PLAY BACK list has it.</param>
 /// <param name="Paused">Held where it stopped.</param>
 /// <param name="Continuous">It carries on into the next newer call when it ends.</param>
 /// <param name="PositionSeconds">How far into it, in seconds of what is heard.</param>
 /// <param name="LengthSeconds">How long it plays for at the replay speed.</param>
 public sealed record NowPlaying(
-    long CallId,
-    string Who,
-    string Where,
+    RecordedCall Call,
     bool Paused,
     bool Continuous,
     double PositionSeconds,
