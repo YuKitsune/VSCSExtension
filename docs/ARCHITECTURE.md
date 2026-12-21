@@ -16,7 +16,7 @@ coldlines, and monitor lines. It needs no server, and it sends nothing to the VA
 | 6 | Coordination uses vatSys's own lines, through vatSys's public plugin API. vatSys sets up the calls and carries the audio. |
 | 7 | Coordination is behind `ICoordinationProvider`, so another calling system (for example, our own WebRTC calls) can be added or swapped in later. |
 | 8 | Extensions may not send PDUs over the VATSIM network, so no signaling over FSD. |
-| 9 | Frequency and line recording, and Say Again, come from [Say-Again](https://github.com/Verbjimtim/Say-Again) (MIT, © Verbjimtim), on the PLAY BACK and SAY AGAIN keys. See [Say Again](#say-again). |
+| 9 | Frequency and line recording, and Say Again, come from [Say-Again](https://github.com/Verbjimtim/Say-Again) (MIT, © Verbjimtim), on the PLAY BACK and SAY AGAIN keys, with its AFK, alerts and media effects. They are features of the extension, not a module of their own. See [Recording, replay and alerts](#recording-replay-and-alerts). |
 
 We considered integrating with vacs itself (its network and WebRTC calls). We did not, because vacs has one kind of
 call, which rings until it is answered, like a coldline. It has no hotlines.
@@ -31,13 +31,14 @@ call, which rings until it is answered, like a coldline. It has no hotlines.
 │  ├─ VatSys/                                                             │
 │  │   ├─ VatSysCoordinationProvider   Audio.VSCSLines, Call/Answer/HangUp│
 │  │   ├─ VatSysRadioProvider          Audio.VSCSFrequencies, Rx/Tx, PTT  │
-│  │   ├─ VatSysSessionProvider        Network.IsConnected, Callsign      │
+│  │   ├─ VatSysSessionProvider        connection, selected pilot, break  │
 │  │   ├─ VatSysAudioSettings          volumes, audio devices             │
 │  │   ├─ BuiltInVscsWindow            shows/hides MMI.VSCSWindow         │
-│  │   └─ VatSysThread                 runs code on vatSys's UI thread    │
-│  ├─ SayAgain/                                                           │
-│  │   ├─ VatSysSayAgain    hooks Audio for VATSIM, lines, mic, keybinds  │
-│  │   └─ VatSysBridge      vatSys/AFV/Mumble internals, by reflection    │
+│  │   ├─ VatSysThread                 runs code on vatSys's UI thread    │
+│  │   ├─ Hooks/   VatSysHooks: AFV receivers, lines, mic, media, alerts  │
+│  │   │           VatSysBridge: vatSys/AFV/Mumble internals, reflection  │
+│  │   └─ Input/   the Replay keybinds, read with DirectInput             │
+│  ├─ Media/              Windows media sessions, Discord's volume        │
 │  ├─ Hosting/                                                            │
 │  │   ├─ WebServer       sockets: embedded UI + WebSocket at /ws         │
 │  │   └─ EmbeddedUi      the ui/* resources                              │
@@ -49,8 +50,10 @@ call, which rings until it is answered, like a coldline. It has no hotlines.
 │  ├─ Coordination/   ICoordinationProvider, CoordinationService          │
 │  ├─ Radio/          IRadioProvider, RadioStation                        │
 │  ├─ Session/        ISessionProvider                                    │
-│  ├─ Audio/          IAudioSettings                                      │
-│  ├─ SayAgain/       SayAgainService: recording, replay, alerts, AFK     │
+│  ├─ Audio/          IAudioSettings, AudioEffects (pause media, duck)    │
+│  ├─ Playback/       PlaybackService: recording, replay (SAY AGAIN)      │
+│  ├─ Afk/            AfkService: AFK, through Request Break              │
+│  ├─ Alerts/         AlertService: Blocked, handoff tones                │
 │  └─ Remote/         RemoteHub: the UI protocol, without the transport   │
 └─────────────────────────────────────────────────────────────────────────┘
         ▲ http://localhost:9610/  (ws://localhost:9610/ws)
@@ -87,7 +90,7 @@ camelCase strings.
 
 | Command | Args |
 |---|---|
-| `state_get` | none. Returns the session, lines, direct access tabs (`tabs`), stations, whether transmitting and cross-coupled, the call history (`calls`), the line keys' colours from the vatSys profile (`lineColours`, null before the profile loads), and Say Again (`sayAgain`: `{state, calls, settings}`, or null without it). |
+| `state_get` | none. Returns the session, lines, direct access tabs (`tabs`), stations, whether transmitting and cross-coupled, the call history (`calls`), the line keys' colours from the vatSys profile (`lineColours`, null before the profile loads), recording and replay (`playback`: `{state, calls, settings}`), whether AFK is on (`afk`), the alerts (`alerts`: `{blocked, settings}`) and the media effects' settings (`effects`). |
 | `coordination_call`, `coordination_answer`, `coordination_hangup` | `{provider, id}` |
 | `coordination_hangup_all` | none (the END key) |
 | `radio_set_rx`, `radio_set_tx` | `{id, value}`. TX on turns RX on; RX off turns TX off |
@@ -113,15 +116,16 @@ camelCase strings.
 | `audio_meter_start` | none. Sends this UI (only) `audio:input_level` events until `audio_meter_stop` or it disconnects. The extension follows AFV's `InputVolumeStream` only while a UI meters, and sends each the loudest `PeakVU` (0 to 1) of every 50 ms with one, and 0 only after 500 ms with none (`InputLevelMeter`, Core). The UI's meter rises at once and falls at most 1.5 of the scale a second |
 | `audio_meter_stop` | none. Stops this UI's meter |
 | `calls_clear` | none. Forgets the call history. The history (`CallHistory`, Core) is worked out from the lines' states as they change: ringing in is an incoming call, ringing out an outgoing one, and either is answered once it connects. A line that connects at once is outgoing if a UI called it in the last 10 seconds. It keeps the last 100 calls while the extension runs |
-| `sayagain_press` | none. The SAY AGAIN key: plays the newest frequency call from someone else; pressed again, pauses, then resumes |
-| `sayagain_play_pause`, `sayagain_play_continuous` | `{id?}`. Plays the call (or the one playing, or the newest), or pauses or resumes the one playing. Continuous plays on into the newer calls |
-| `sayagain_stop` | none. PLAY BACK's Stop, and the END key while anything plays |
-| `sayagain_set_afk` | `{value}`. The AFK key: AFK on or off, which also marks the PLAY BACK list |
-| `sayagain_dismiss_blocked` | none. Clears BLOCKED from the SAY AGAIN key |
-| `sayagain_delete_all` | none. PLAY BACK's DELETE ALL: stops any replay and deletes every call kept |
-| `sayagain_set_settings` | `{settings}`. Applies and saves Say Again's settings, and returns them as applied (in range). The keybinds in it are ignored: they are set in vatSys's Keyboard window |
+| `audio_set_effects` | `{settings}`. Applies and saves the media effects (pause media, duck Discord), and returns them as applied (in range) |
+| `playback_say_again` | none. The SAY AGAIN key: plays the newest frequency call from someone else; pressed again, pauses, then resumes |
+| `playback_play_pause`, `playback_play_continuous` | `{id?}`. Plays the call (or the one playing, or the newest), or pauses or resumes the one playing. Continuous plays on into the newer calls. Fails if the call is no longer kept |
+| `playback_stop` | none. PLAY BACK's Stop, and the END key while anything plays |
+| `playback_delete_all` | none. PLAY BACK's DELETE ALL: stops any replay and deletes every call kept |
+| `playback_set_settings` | `{settings}`. Applies and saves the replay and recording settings, and returns them as applied (in range). The keybinds in it are ignored: they are set in vatSys's Keyboard window |
+| `afk_set` | `{value}`. The AFK key: turns AFK, and vatSys's Request Break, on or off. Marks the PLAY BACK list |
+| `alerts_set_settings` | `{settings}`. Applies and saves the Blocked and handoff alerts' settings (`blockedTone`: `off`, `during` or `after`), and returns them as applied |
 
-Events: `session`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`, `window:always_on_top`, `calls:history`, `audio:volumes` and `audio:devices` (after any UI changes them, and the devices after vatSys's `Audio.DevicesChanged`), `remote_access` (after it is turned on or off), `sayagain:state` (sent only when it changes, checked about every 200 ms), `sayagain:calls` (the PLAY BACK list of recordings, newest first) and `sayagain:settings`. Each carries the whole new value, so every UI's settings follow the others. `audio:input_level` (a number, 0 to 1) goes only to the UIs metering.
+Events: `session`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`, `window:always_on_top`, `calls:history`, `audio:volumes` and `audio:devices` (after any UI changes them, and the devices after vatSys's `Audio.DevicesChanged`), `remote_access` (after it is turned on or off), `playback:state` (sent only when it changes, checked about every 200 ms), `playback:calls` (the PLAY BACK list of recordings, newest first), `playback:settings`, `afk`, `alerts:blocked` (who called over the controller, and the frequencies being called on over them; sent only when it changes), `alerts:settings` and `audio:effects`. Each carries the whole new value, so every UI's settings follow the others. `audio:input_level` (a number, 0 to 1) goes only to the UIs metering.
 
 The `window_*` commands and event are for the UI in the vatSys window, which opens the page with `?desktop`. A UI in a browser zooms itself and uses the browser's full screen.
 
@@ -147,7 +151,12 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
 | `AlwaysOnTop` | false | Keep the VSCS window above other windows: the Display tab's Always on Top key. |
 | `AccessKey` | none | The secret other devices need, carried by the QR code. Made new each time access from other devices is turned on, and deleted when it is turned off. |
 | `OpenOnStart` | true | Open our VSCS, and hide vatSys's, when vatSys starts |
-| `SayAgain` | | Say Again's settings, changed on the settings page (and its keybinds in vatSys's Keyboard window). The first time, they are imported from the Say Again plugin's `%LOCALAPPDATA%\AFVReplay\settings.xml`, if there is one. |
+| `Playback` | | The settings' Play Back tab: replay volume and speed, how long calls are kept, and the Replay keybinds (set in vatSys's Keyboard window). |
+| `Alerts` | | The Alerts tab: Blocked (`ShowBlocked`, `BlockedTone`) and the handoff alert. |
+| `Effects` | | The Effects tab: pausing media and lowering Discord's volume while the radio is busy. |
+
+The first time, these three are filled from the Say Again plugin's `%LOCALAPPDATA%\AFVReplay\settings.xml`, if there is
+one. A file with the old `SayAgain` section has it moved into them (`LegacySayAgainSettings`).
 
 ## Constraints
 
@@ -156,8 +165,8 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
 - **vatSys's UI thread.** vatSys raises its events there, and its lines, frequencies, and windows must only be used
   from there. `VatSysThread` marshals the commands that arrive on the web server's threads.
 - **Internals.** Everything is vatSys's public plugin API, except hiding the VSCS window (`MMI.VSCSWindow`, found by
-  reflection), sending frequency text, some audio settings, and Say Again's hooks (below). If a vatSys update changes
-  them, the window is left alone, and the others say they are not available; Say Again turns itself off and says why,
+  reflection), sending frequency text, some audio settings, and the recording hooks (below). If a vatSys update changes
+  them, the window is left alone, and the others say they are not available; recording turns itself off and says why,
   and the rest of the VSCS carries on.
 - **Audio settings.** The settings' Audio tab (volumes and devices) is vatSys's own, set as vatSys's audio
   settings window sets them, so vatSys keeps them: the frequencies and microphone (`AFV.OuputVolume`/`InputVolume`,
@@ -207,23 +216,29 @@ DEP, FMP), AD (TWR, GND, DEL, RMP) and ATIS, which go by each line's `facility`.
 matching keys of the chosen tab. The radio panel beside the keys has a single
 Radio tab for now.
 
-## Say Again
+## Recording, replay and alerts
 
 Ported from [Say-Again](https://github.com/Verbjimtim/Say-Again) (MIT, © Verbjimtim; the licence is in
-`source/LICENSE-Say-Again.txt`). It keeps the last few minutes of the controller's frequencies and
-lines in memory, so a call can be heard again.
+`source/LICENSE-Say-Again.txt`). The extension keeps the last few minutes of the controller's frequencies and
+lines in memory, so a call can be heard again. Each part is a feature of its own in Core (no vatSys references), which
+reaches vatSys through the providers like the rest:
 
-- **Core** (`VSCSExtension.Core/SayAgain`, no vatSys references): `SayAgainService` (`ISayAgain`, what the hub uses)
-  records, stores and replays the calls, and runs the alerts and AFK. It knows the radio only through `ISayAgainRadio`
-  and plays tones through `IAlertOutput`.
-- **Extension** (`VSCSExtension/SayAgain`): `VatSysSayAgain` implements `ISayAgainRadio`, hooks vatSys, and undoes every
-  hook in `Stop`. `VatSysBridge` holds the reflection into vatSys, Audio for VATSIM and Mumble.
+- **Playback** (`Core/Playback`): `PlaybackService` records, stores and replays the calls (SAY AGAIN and PLAY BACK).
+  It follows transmitting through `IRadioProvider`, and the lines through `CoordinationService`.
+- **AFK** (`Core/Afk`): `AfkService` turns vatSys's Request Break on and off through `ISessionProvider`, and turns AFK
+  off when the controller comes back. Playback marks the PLAY BACK list.
+- **Alerts** (`Core/Alerts`): `AlertService` shows and sounds Blocked, and plays the handoff tones through
+  `IAlertOutput`.
+- **Audio effects** (`Core/Audio`): `AudioEffects` pauses media and lowers Discord's volume while the radio is busy.
+- **Extension** (`VSCSExtension/VatSys/Hooks`): `VatSysHooks` hooks vatSys, feeds the features, and undoes every hook
+  in `Stop`. `VatSysBridge` holds the reflection into vatSys, Audio for VATSIM and Mumble. The session provider gives
+  the selected pilot and Request Break, and the radio provider who is being received and who calls over the
+  controller.
 - **UI**: the SAY AGAIN, PLAY BACK and AFK keys (`FunctionKeys.tsx`), the PLAY BACK window (`PlaybackPage.tsx`: each
   record's type (Rx, Tx, or Ph for a line call), start time and ID (the frequency, the other party, or CONF), in the
   call list's table (`List.tsx`), and Play, Play continuous, Stop and DELETE ALL, which asks first), the red flash
   on a blocked frequency (`RadioPage.tsx`), and the settings' Play Back, Alerts and Effects tabs
-  (`settings/PlayBackSettings.tsx`, `AlertSettings.tsx`, `EffectsSettings.tsx`), shown after the others only with Say
-  Again.
+  (`settings/PlayBackSettings.tsx`, `AlertSettings.tsx`, `EffectsSettings.tsx`).
 
 What it hooks, none of it public API:
 
@@ -244,4 +259,5 @@ Build: vatSys's own assemblies (NAudio, GeoVR, MumbleSharp, SharpDX, Newtonsoft.
 folder and never merged: the replay player must be vatSys's NAudio type to go into vatSys's mixers. The build tells
 ILRepack where they are. Concentus (the Opus codec) is merged.
 
-Say Again must not run twice: if the Say Again plugin is also loaded, this one turns itself off and says so.
+Recording must not run twice: if the Say Again plugin is also loaded, the extension's recording, alerts and effects
+turn off, and it says so.
