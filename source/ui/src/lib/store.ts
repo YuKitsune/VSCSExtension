@@ -41,8 +41,6 @@ type VscsState = {
     activeTab: string | undefined;
     stations: RadioStation[];
     transmitting: boolean;
-    /** Cross-coupling (CPL): the frequencies with TX on are joined. */
-    crossCoupled: boolean;
     /** The calls of this session, newest first. */
     calls: CallRecord[];
     /** The direct access filter (the tabs down the right of the keys): which kinds of position show. */
@@ -99,7 +97,6 @@ export const useVscsStore = create<VscsState>()(() => ({
     activeTab: undefined,
     stations: [],
     transmitting: false,
-    crossCoupled: true,
     calls: [],
     filter: "all",
     menu: undefined,
@@ -146,7 +143,6 @@ export const hangUpAll = () => run(() => transport.invoke("coordination_hangup_a
 
 export const setReceive = (station: RadioStation, value: boolean) =>
     run(() => transport.invoke("radio_set_rx", {id: station.id, value}));
-export const setCrossCoupled = (value: boolean) => run(() => transport.invoke("radio_set_cross_coupled", {value}));
 
 export const setTransmit = (station: RadioStation, value: boolean) =>
     run(() => transport.invoke("radio_set_tx", {id: station.id, value}));
@@ -282,9 +278,6 @@ export function connectToExtension() {
                     break;
                 case "calls:history":
                     useVscsStore.setState({calls: payload as CallRecord[]});
-                    break;
-                case "radio:cross_coupled":
-                    useVscsStore.setState({crossCoupled: payload as boolean});
                     break;
                 case "radio:transmitting":
                     useVscsStore.setState({transmitting: payload as boolean});

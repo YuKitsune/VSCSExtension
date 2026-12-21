@@ -17,7 +17,6 @@ import {
     hangUpAll,
     isDesktopWindow,
     openMenu,
-    setCrossCoupled,
     stopPlayback,
     useVscsStore,
 } from "./lib/store.ts";
@@ -94,11 +93,8 @@ function App() {
                     </div>
                     <div className="h-full flex-1 min-w-0 pr-2 flex flex-row justify-between gap-3">
                         <DirectAccessTabs />
-                        <div className="h-full flex flex-row gap-3">
-                            <CplButton />
-                            {/* In the vatSys window, the PTT key is to hand: the button is for browsers on other devices. */}
-                            {!isDesktopWindow && <PttButton />}
-                        </div>
+                        {/* In the vatSys window, the PTT key is to hand: the button is for browsers on other devices. */}
+                        {!isDesktopWindow && <PttButton />}
                     </div>
                     <div className="h-full w-[12.25rem] shrink-0 pr-2 flex">
                         {/* As in the vacs client, END closes the telephone page first. Either way, it stops playback. */}
@@ -117,29 +113,6 @@ function App() {
                 </div>
             </div>
         </div>
-    );
-}
-
-// Cross-coupling: the frequencies with TX on are joined, so what is said on one goes out on all of them. On by default.
-// Blue while on, as the vacs client shows a key that is turned on.
-function CplButton() {
-    const crossCoupled = useVscsStore(state => state.crossCoupled);
-    const linked = useVscsStore(state => state.linked);
-
-    return (
-        <Button
-            color={crossCoupled ? "blue" : "cyan"}
-            className={clsx("text-lg", !linked && "text-gray-500")}
-            disabled={!linked}
-            title={
-                crossCoupled
-                    ? "Cross-coupling is on: press to turn it off"
-                    : "Cross-coupling is off: press to turn it on"
-            }
-            onClick={() => void setCrossCoupled(!crossCoupled)}
-        >
-            CPL
-        </Button>
     );
 }
 

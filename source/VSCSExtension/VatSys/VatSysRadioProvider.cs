@@ -63,10 +63,10 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
         Refresh();
         OnTransmittingChanged(null, EventArgs.Empty);
 
-        // Cross-coupling is on by default, whatever vatSys started with
+        // Cross-coupling is always on, whatever vatSys started with
         try
         {
-            ApplyCrossCoupled(true);
+            TurnOnCrossCoupling();
         }
         catch (Exception ex)
         {
@@ -75,26 +75,12 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
     }
 
     // vatSys's cross-coupling is Audio.GroupFrequencies (the Group key of its VSCS setup page): while it is on, vatSys
-    // tells Audio for Voice to cross-couple the transceivers of the frequencies with TX on. vatSys raises no event when
-    // it changes, so this keeps its own copy, read from any thread.
-    public bool CrossCoupled => Volatile.Read(ref _crossCoupled);
-
-    bool _crossCoupled;
-
-    public event EventHandler? CrossCoupledChanged;
-
-    public Task SetCrossCoupled(bool crossCoupled, CancellationToken cancellationToken)
+    // tells Audio for Voice to cross-couple the transceivers of the frequencies with TX on, so what is said on one goes
+    // out on all of them. Call on vatSys's UI thread.
+    void TurnOnCrossCoupling()
     {
-        return VatSysThread.Run(() => ApplyCrossCoupled(crossCoupled));
-    }
-
-    // Call on vatSys's UI thread. Setting it makes vatSys send the cross-couple group to Audio for Voice.
-    void ApplyCrossCoupled(bool crossCoupled)
-    {
-        Audio.GroupFrequencies = crossCoupled;
-        Volatile.Write(ref _crossCoupled, Audio.GroupFrequencies);
-        logger.LogInformation("Cross-coupling is {State}", _crossCoupled ? "on" : "off");
-        CrossCoupledChanged?.Invoke(this, EventArgs.Empty);
+        Audio.GroupFrequencies = true;
+        logger.LogInformation("Cross-coupling is {State}", Audio.GroupFrequencies ? "on" : "off");
     }
 
     public IReadOnlyList<RadioStation> GetStations()

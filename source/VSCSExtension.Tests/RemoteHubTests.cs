@@ -412,23 +412,6 @@ public class RemoteHubTests
     }
 
     [Fact]
-    public async Task CrossCoupling_IsInTheState_AndTurnsOff()
-    {
-        using var hub = CreateHub();
-        var events = new List<JsonElement>();
-        hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement);
-
-        var state = await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}""");
-        await Send(hub, """{"type":"invoke","id":"2","cmd":"radio_set_cross_coupled","args":{"value":false}}""");
-
-        state.GetProperty("data").GetProperty("crossCoupled").GetBoolean().ShouldBeTrue();
-        _radio.CrossCoupled.ShouldBeFalse();
-        var changed = events.ShouldHaveSingleItem();
-        changed.GetProperty("name").GetString().ShouldBe("radio:cross_coupled");
-        changed.GetProperty("payload").GetBoolean().ShouldBeFalse();
-    }
-
-    [Fact]
     public async Task CallHistory_FollowsTheLines_AndClears()
     {
         _vatSys.AddLine("SDY");

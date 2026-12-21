@@ -62,9 +62,6 @@ public sealed class RemoteHub : IDisposable
         /// </summary>
         public const string PushToTalk = "radio_ptt";
 
-        /// <summary>Turns cross-coupling (CPL) on or off. Args: <c>{value}</c>.</summary>
-        public const string SetCrossCoupled = "radio_set_cross_coupled";
-
         /// <summary>Removes a frequency. Args: <c>{id}</c>.</summary>
         public const string RemoveStation = "radio_remove";
 
@@ -196,9 +193,6 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Payload: true while transmitting.</summary>
         public const string Transmitting = "radio:transmitting";
 
-        /// <summary>Payload: true while the frequencies the controller transmits on are cross-coupled.</summary>
-        public const string CrossCoupled = "radio:cross_coupled";
-
         /// <summary>Payload: true while the vatSys window is full screen.</summary>
         public const string WindowFullscreen = "window:fullscreen";
 
@@ -250,7 +244,6 @@ public sealed class RemoteHub : IDisposable
         IReadOnlyList<DirectAccessTab> Tabs,
         IReadOnlyList<RadioStation> Stations,
         bool Transmitting,
-        bool CrossCoupled,
         IReadOnlyList<CallRecord> Calls,
         LineColours? LineColours,
         PlaybackSnapshot Playback,
@@ -325,7 +318,6 @@ public sealed class RemoteHub : IDisposable
         _coordination.LinesChanged += OnLinesChanged;
         _radio.StationsChanged += OnStationsChanged;
         _radio.TransmittingChanged += OnTransmittingChanged;
-        _radio.CrossCoupledChanged += OnCrossCoupledChanged;
         _session.SessionChanged += OnSessionChanged;
         _selectedPilot.SelectedPilotChanged += OnSelectedPilotChanged;
         if (_window is not null)
@@ -441,10 +433,6 @@ public sealed class RemoteHub : IDisposable
 
             case Commands.AddStation:
                 await _radio.AddStation(GetString(args, "name"), GetBool(args, "group"), cancellationToken);
-                return null;
-
-            case Commands.SetCrossCoupled:
-                await _radio.SetCrossCoupled(GetBool(args, "value"), cancellationToken);
                 return null;
 
             case Commands.PushToTalk:
@@ -568,7 +556,6 @@ public sealed class RemoteHub : IDisposable
             _coordination.GetTabs(lines),
             _radio.GetStations(),
             _radio.Transmitting,
-            _radio.CrossCoupled,
             _calls.GetCalls(),
             _lineColours?.GetLineColours(),
             _playback.GetSnapshot(),
@@ -648,8 +635,6 @@ public sealed class RemoteHub : IDisposable
     void OnStationsChanged(object? sender, EventArgs e) => Emit(Events.Stations, _radio.GetStations());
 
     void OnTransmittingChanged(object? sender, EventArgs e) => Emit(Events.Transmitting, _radio.Transmitting);
-
-    void OnCrossCoupledChanged(object? sender, EventArgs e) => Emit(Events.CrossCoupled, _radio.CrossCoupled);
 
     void OnSessionChanged(object? sender, EventArgs e) => Emit(Events.Session, _session.GetSession());
 
@@ -758,7 +743,6 @@ public sealed class RemoteHub : IDisposable
         _calls.Changed -= OnCallsChanged;
         _radio.StationsChanged -= OnStationsChanged;
         _radio.TransmittingChanged -= OnTransmittingChanged;
-        _radio.CrossCoupledChanged -= OnCrossCoupledChanged;
         _session.SessionChanged -= OnSessionChanged;
         _selectedPilot.SelectedPilotChanged -= OnSelectedPilotChanged;
         _meter.Dispose();

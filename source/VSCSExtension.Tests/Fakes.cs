@@ -77,17 +77,6 @@ sealed class FakeRadioProvider : IRadioProvider
 
     public event EventHandler? TransmittingChanged;
 
-    public bool CrossCoupled { get; private set; } = true;
-
-    public event EventHandler? CrossCoupledChanged;
-
-    public Task SetCrossCoupled(bool crossCoupled, CancellationToken cancellationToken)
-    {
-        CrossCoupled = crossCoupled;
-        CrossCoupledChanged?.Invoke(this, EventArgs.Empty);
-        return Task.CompletedTask;
-    }
-
     public void RaiseStationsChanged() => StationsChanged?.Invoke(this, EventArgs.Empty);
 
     public void RaiseTransmittingChanged() => TransmittingChanged?.Invoke(this, EventArgs.Empty);
