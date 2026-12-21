@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using vatsys;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Radio;
+using VSCSExtension.VatSys.Hooks;
 
 namespace VSCSExtension.VatSys;
 

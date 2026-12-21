@@ -23,6 +23,7 @@
     <!-- The path of vatSys.exe. The default is the vatSys that the vatSys installer writes to the registry. -->
     <PropertyGroup>
         <VatSysExePath Condition="'$(VatSysExePath)' == ''">$(registry:HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Sawbe\vatSys@Path)\bin\vatSys.exe</VatSysExePath>
+        <VatSysBinDirectory>$([System.IO.Path]::GetDirectoryName('$(VatSysExePath)'))</VatSysBinDirectory>
     </PropertyGroup>
 
     <!--
@@ -53,49 +54,51 @@
         <PackageReference Include="VatSysExtensions.Messaging" Version="0.6.0" />
         <PackageReference Include="VatSysExtensions.Messaging.MediatR" Version="0.6.0" />
         <PackageReference Include="VatSysExtensions.Wpf" Version="0.6.0" />
+        <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.19041.1" PrivateAssets="all" />
     </ItemGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\VSCSExtension.Core\VSCSExtension.Core.csproj" />
     </ItemGroup>
 
-    <!-- This is the only project that references vatSys -->
     <ItemGroup>
         <Reference Include="PresentationCore" />
         <Reference Include="PresentationFramework" />
         <Reference Include="System.ComponentModel.Composition" />
         <Reference Include="System.Drawing" />
-        <Reference Include="vatSys">
-            <HintPath>$(VatSysExePath)</HintPath>
-            <Private>False</Private>
-        </Reference>
         <Reference Include="System.Windows.Forms" />
         <Reference Include="WindowsBase" />
         <Reference Include="WindowsFormsIntegration" />
     </ItemGroup>
 
-    <!-- The Chromium browser that vatSys ships. The VSCS window shows the web UI in it. -->
+    <!--
+        vatSys, and the assemblies it ships. This is the only project that references them. They are never copied: the
+        extension uses the ones vatSys has already loaded, so it always matches the vatSys it runs in.
+    -->
     <PropertyGroup>
-        <VatSysBinDirectory>$([System.IO.Path]::GetDirectoryName('$(VatSysExePath)'))</VatSysBinDirectory>
+        <!-- vatSys.exe references Newtonsoft.Json 13 but ships 12 with a binding redirect. This builds against the shipped one. -->
+        <NoWarn>$(NoWarn);MSB3277</NoWarn>
     </PropertyGroup>
     <ItemGroup>
-        <Reference Include="CefSharp">
-            <HintPath>$(VatSysBinDirectory)\CefSharp.dll</HintPath>
-            <Private>False</Private>
-        </Reference>
-        <Reference Include="CefSharp.Core">
-            <HintPath>$(VatSysBinDirectory)\CefSharp.Core.dll</HintPath>
-            <Private>False</Private>
-        </Reference>
-        <Reference Include="CefSharp.WinForms">
-            <HintPath>$(VatSysBinDirectory)\CefSharp.WinForms.dll</HintPath>
-            <Private>False</Private>
-        </Reference>
-        <!-- vatSys's own controls, such as the scroll bar of its chat windows -->
-        <Reference Include="VATSYSControls">
-            <HintPath>$(VatSysBinDirectory)\VATSYSControls.dll</HintPath>
-            <Private>False</Private>
-        </Reference>
+        <Reference Include="vatSys" HintPath="$(VatSysExePath)" Private="False" />
+        <Reference Include="VATSYSControls" HintPath="$(VatSysBinDirectory)\VATSYSControls.dll" Private="False" />
+
+        <!-- The Chromium browser for the VSCS window -->
+        <Reference Include="CefSharp" HintPath="$(VatSysBinDirectory)\CefSharp.dll" Private="False" />
+        <Reference Include="CefSharp.Core" HintPath="$(VatSysBinDirectory)\CefSharp.Core.dll" Private="False" />
+        <Reference Include="CefSharp.WinForms" HintPath="$(VatSysBinDirectory)\CefSharp.WinForms.dll" Private="False" />
+
+        <!-- 
+            For eecording and replay, we need Audio for VATSIM (GeoVR), the Mumble client for the coord lines,
+            NAudio for the mixers, and DirectInput for the replay keys.
+        -->
+        <Reference Include="GeoVR.Client" HintPath="$(VatSysBinDirectory)\GeoVR.Client.dll" Private="False" />
+        <Reference Include="GeoVR.Shared" HintPath="$(VatSysBinDirectory)\GeoVR.Shared.dll" Private="False" />
+        <Reference Include="MumbleSharp" HintPath="$(VatSysBinDirectory)\MumbleSharp.dll" Private="False" />
+        <Reference Include="NAudio.Core" HintPath="$(VatSysBinDirectory)\NAudio.Core.dll" Private="False" />
+        <Reference Include="Newtonsoft.Json" HintPath="$(VatSysBinDirectory)\Newtonsoft.Json.dll" Private="False" />
+        <Reference Include="SharpDX" HintPath="$(VatSysBinDirectory)\SharpDX.dll" Private="False" />
+        <Reference Include="SharpDX.DirectInput" HintPath="$(VatSysBinDirectory)\SharpDX.DirectInput.dll" Private="False" />
     </ItemGroup>
 
     <!--

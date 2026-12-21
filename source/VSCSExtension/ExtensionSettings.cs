@@ -1,7 +1,11 @@
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using vatsys;
+using VSCSExtension.Core.Alerts;
+using VSCSExtension.Core.Audio;
+using VSCSExtension.Core.Playback;
 
 namespace VSCSExtension;
 
@@ -41,7 +45,23 @@ public sealed class ExtensionSettings
     /// <summary>Smaller than the vacs client, so that the VSCS fits beside the radar on smaller screens.</summary>
     public const double DefaultZoom = 0.75;
 
-    static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    /// <summary>Recording and replay (the Play Back settings, and the replay keybinds in vatSys's Keyboard window).</summary>
+    public PlaybackSettings Playback { get; set; } = new();
+
+    /// <summary>The handoff and Blocked alerts.</summary>
+    public AlertSettings Alerts { get; set; } = new();
+
+    /// <summary>Pause Media and Duck Discord.</summary>
+    public EffectsSettings Effects { get; set; } = new();
+
+    // The features save from the web server's threads
+    static readonly object SaveLock = new();
+
+    static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
 
     public static string FilePath => Path.Combine(Helpers.GetFilesFolder(), "VSCSExtension.json");
 
@@ -53,17 +73,23 @@ public sealed class ExtensionSettings
     {
         var settings = File.Exists(FilePath)
             ? JsonSerializer.Deserialize<ExtensionSettings>(File.ReadAllText(FilePath), JsonOptions)
-              ?? new ExtensionSettings()
             : null;
+        var save = settings is null;
+        settings ??= new ExtensionSettings();
 
-        if (settings is null)
-        {
-            settings = new ExtensionSettings();
-            settings.Save();
-        }
-        else if (settings.AllowRemoteAccess && string.IsNullOrWhiteSpace(settings.AccessKey))
+        // A section set to null by hand goes back to its defaults
+        settings.Playback ??= new PlaybackSettings();
+        settings.Alerts ??= new AlertSettings();
+        settings.Effects ??= new EffectsSettings();
+
+        if (settings.AllowRemoteAccess && string.IsNullOrWhiteSpace(settings.AccessKey))
         {
             settings.AccessKey = NewAccessKey();
+            save = true;
+        }
+
+        if (save)
+        {
             settings.Save();
         }
 
@@ -85,6 +111,19 @@ public sealed class ExtensionSettings
     /// <summary>Writes the settings to the file.</summary>
     public void Save()
     {
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
+        lock (SaveLock)
+        {
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
+        }
+    }
+
+    /// <summary>Changes the settings and writes them, as one, so that changes from other threads are not lost.</summary>
+    public void Save(Action<ExtensionSettings> change)
+    {
+        lock (SaveLock)
+        {
+            change(this);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
+        }
     }
 }

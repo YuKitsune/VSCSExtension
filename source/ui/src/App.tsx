@@ -11,10 +11,19 @@ import InfoGrid from "./components/InfoGrid.tsx";
 import MainPageContainer from "./components/MainPageContainer.tsx";
 import PttButton from "./components/PttButton.tsx";
 import RadioTabs from "./components/RadioTabs.tsx";
-import {closeMenu, connectToExtension, hangUpAll, openMenu, setCrossCoupled, useVscsStore} from "./lib/store.ts";
+import {
+    closeMenu,
+    connectToExtension,
+    hangUpAll,
+    openMenu,
+    setCrossCoupled,
+    stopPlayback,
+    useVscsStore,
+} from "./lib/store.ts";
 import {useWakeLock} from "./lib/wake-lock.ts";
 import {useBrowserZoom} from "./lib/zoom.ts";
 import PhonePage from "./pages/PhonePage.tsx";
+import PlaybackPage from "./pages/PlaybackPage.tsx";
 import RadioPage, {useRadioPanelWidth} from "./pages/RadioPage.tsx";
 import SettingsPage from "./pages/SettingsPage.tsx";
 import TelephonePage from "./pages/TelephonePage.tsx";
@@ -24,6 +33,8 @@ import TelephonePage from "./pages/TelephonePage.tsx";
 // and the calls on the far right.
 function App() {
     const menu = useVscsStore(state => state.menu);
+    // A call is being replayed, from the SAY AGAIN key or PLAY BACK (playing or paused)
+    const playing = useVscsStore(state => state.playback?.playing != null);
     const radio = useRadioPanelWidth();
 
     useEffect(() => connectToExtension(), []);
@@ -61,9 +72,17 @@ function App() {
                         <CallQueue />
                     </div>
                     {/* A menu covers the panels and their filters, as in the vacs client */}
-                    {menu !== undefined && (
+                    {(menu === "settings" || menu === "telephone") && (
                         <div className="absolute inset-y-0 left-1 right-[6.25rem] z-30 flex">
                             {menu === "settings" ? <SettingsPage /> : <TelephonePage />}
+                        </div>
+                    )}
+                    {/* PLAY BACK is a window over the panels, which stay usable around it */}
+                    {menu === "playback" && (
+                        <div className="absolute inset-y-0 left-1 right-[6.25rem] z-30 flex justify-center items-start pointer-events-none">
+                            <div className="w-[46rem] max-w-full h-[36rem] max-h-full flex pointer-events-auto shadow-lg">
+                                <PlaybackPage />
+                            </div>
                         </div>
                     )}
                 </div>
@@ -80,11 +99,15 @@ function App() {
                         </div>
                     </div>
                     <div className="h-full w-[12.25rem] shrink-0 pr-2 flex">
-                        {/* As in the vacs client, END closes the telephone page first */}
+                        {/* As in the vacs client, END closes the telephone page first. Either way, it stops playback. */}
                         <Button
                             color="cyan"
                             className="text-xl w-full"
-                            onClick={() => (menu === "telephone" ? closeMenu() : void hangUpAll())}
+                            onClick={() => {
+                                if (playing) void stopPlayback();
+                                if (menu === "telephone") closeMenu();
+                                else void hangUpAll();
+                            }}
                         >
                             END
                         </Button>

@@ -3,13 +3,20 @@ using System.Windows.Forms;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using VSCSExtension.Core;
+using VSCSExtension.Core.Afk;
+using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Messaging;
+using VSCSExtension.Core.Playback;
+using VSCSExtension.Core.Radar;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Remote;
 using VSCSExtension.Core.Session;
 using VSCSExtension.Hosting;
 using VSCSExtension.VatSys;
+using VSCSExtension.VatSys.Hooks;
 using VSCSExtension.Windows;
 using vatsys;
 using vatsys.Plugin;
@@ -65,7 +72,10 @@ public class Extension : IExtension
             .AddWorkQueue()
             .AddPluginMessenger(MailboxName)
             .AddMediatR(c => c.RegisterServicesFromAssemblyContaining<Extension>())
-            .AddSingleton(_ => ExtensionSettings.Load());
+            .AddSingleton(_ => ExtensionSettings.Load())
+            // The time, and how the services tell each other what happened
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton<IMessageBus, MessageBus>();
 
         // Coordination: every ICoordinationProvider registered here shows its lines on the VSCS.
         // To add another calling system (for example, our own WebRTC calls), register it as another ICoordinationProvider.
@@ -79,6 +89,8 @@ public class Extension : IExtension
             .AddSingleton<IRadioProvider>(sp => sp.GetRequiredService<VatSysRadioProvider>())
             .AddSingleton<VatSysSessionProvider>()
             .AddSingleton<ISessionProvider>(sp => sp.GetRequiredService<VatSysSessionProvider>())
+            .AddSingleton<VatSysSelectedPilotProvider>()
+            .AddSingleton<ISelectedPilotProvider>(sp => sp.GetRequiredService<VatSysSelectedPilotProvider>())
             .AddSingleton<ILineColourProvider, VatSysLineColourProvider>()
             .AddSingleton<VscsWindowController>()
             .AddSingleton<IDesktopWindow>(sp => sp.GetRequiredService<VscsWindowController>())
@@ -88,7 +100,21 @@ public class Extension : IExtension
                 sp.GetRequiredService<WebServer>))
             .AddSingleton<IAudioSettings, VatSysAudioSettings>()
             .AddSingleton<RemoteHub>()
-            .AddSingleton<WebServer>();
+            .AddSingleton<WebServer>()
+
+            // Recording and replay (the SAY AGAIN and PLAY BACK keys), AFK, the alerts, and the media effects. Each saves
+            // its own section of the settings. VatSysHooks hooks them into vatSys's audio.
+            .AddSingleton<SettingsProvider>()
+            .AddSingleton<ISettingsProvider<PlaybackSettings>>(sp => sp.GetRequiredService<SettingsProvider>())
+            .AddSingleton<ISettingsProvider<AlertSettings>>(sp => sp.GetRequiredService<SettingsProvider>())
+            .AddSingleton<ISettingsProvider<EffectsSettings>>(sp => sp.GetRequiredService<SettingsProvider>())
+            .AddSingleton<IAlertOutput, VatSysAlertOutput>()
+            .AddSingleton<IRequestBreak, VatSysRequestBreak>()
+            .AddSingleton<AfkService>()
+            .AddSingleton<PlaybackService>()
+            .AddSingleton<AlertService>()
+            .AddSingleton<AudioEffects>()
+            .AddSingleton<VatSysHooks>();
     }
 
     public Task StartAsync(IServiceProvider serviceProvider, CancellationToken cancellationToken)
@@ -111,24 +137,21 @@ public class Extension : IExtension
         _stopActions.Push(handlers.Dispose);
         messenger.Start();
 
-        // Follow vatSys's frequencies, lines, and connection. The providers unsubscribe from vatSys's static events
-        // in StopAsync, so that an old build does not keep running after a reload.
-        var coordination = serviceProvider.GetRequiredService<VatSysCoordinationProvider>();
-        coordination.Start();
-        _stopActions.Push(coordination.Stop);
-        
-        var radio = serviceProvider.GetRequiredService<VatSysRadioProvider>();
-        radio.Start();
-        _stopActions.Push(radio.Stop);
-        
-        var session = serviceProvider.GetRequiredService<VatSysSessionProvider>();
-        session.Start();
-        _stopActions.Push(session.Stop);
+        // Follow vatSys's frequencies, lines, and connection.
+        // The services started here undo it all when the extension host disposes them after StopAsync.
+        serviceProvider.GetRequiredService<VatSysCoordinationProvider>().Start();
+        serviceProvider.GetRequiredService<VatSysRadioProvider>().Start();
+        serviceProvider.GetRequiredService<VatSysSessionProvider>().Start();
+        serviceProvider.GetRequiredService<VatSysSelectedPilotProvider>().Start();
+
+        // Before the web server, so that the first UI to connect gets their state
+        serviceProvider.GetRequiredService<AfkService>().Start();
+        serviceProvider.GetRequiredService<PlaybackService>().Start();
+        serviceProvider.GetRequiredService<AlertService>().Start();
+        serviceProvider.GetRequiredService<VatSysHooks>().Start();
 
         _webServer = serviceProvider.GetRequiredService<WebServer>();
         var warning = _webServer.Start();
-        // Free the port now, so that a reloaded build can listen on it
-        _stopActions.Push(_webServer.Dispose);
         if (warning is not null)
         {
             _errorWindow.Show(warning);

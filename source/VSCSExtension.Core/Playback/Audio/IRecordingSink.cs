@@ -1,0 +1,19 @@
+namespace VSCSExtension.Core.Playback.Audio;
+
+/// <summary>
+/// Where a recorder sends what it has recorded: a <see cref="ClipFinalizer"/>, which stores it, or a
+/// <see cref="CoordConversation"/>, which joins a line call's utterances into one recording.
+/// </summary>
+public interface IRecordingSink
+{
+    /// <summary>Takes a finished recording. Its audio belongs to the sink from now on.</summary>
+    void Add(RawRecording recording);
+}
+
+/// <summary>Throws recordings away, wiping their audio.</summary>
+public sealed class DiscardingSink : IRecordingSink
+{
+    public static readonly DiscardingSink Instance = new();
+
+    public void Add(RawRecording recording) => recording.Pcm.Clear();
+}

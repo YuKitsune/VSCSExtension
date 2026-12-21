@@ -1,7 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using VSCSExtension.Core.Afk;
+using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Messaging;
+using VSCSExtension.Core.Playback;
+using VSCSExtension.Core.Radar;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Session;
 
@@ -127,12 +132,57 @@ public sealed class RemoteHub : IDisposable
 
         /// <summary>Stops sending this UI the microphone's level. No args.</summary>
         public const string AudioMeterStop = "audio_meter_stop";
+
+        /// <summary>
+        /// Applies and saves the media effects (Pause Media, Duck Discord). Args: <c>{settings}</c>, an
+        /// <see cref="EffectsSettings"/>. Returns them as applied.
+        /// </summary>
+        public const string AudioSetEffects = "audio_set_effects";
+
+        /// <summary>
+        /// Plays a recording from the start, instead of any recording playing. Args: <c>{id, continuous}</c>; played
+        /// continuously, it carries on into the next newer recording. Fails if the recording is no longer kept.
+        /// </summary>
+        public const string PlaybackPlay = "playback_play";
+
+        /// <summary>Plays the newest transmission received, if there is one. No args.</summary>
+        public const string PlaybackPlayLatest = "playback_play_latest";
+
+        /// <summary>Holds the recording playing where it is. No args.</summary>
+        public const string PlaybackPause = "playback_pause";
+
+        /// <summary>Carries on with the paused recording. No args.</summary>
+        public const string PlaybackResume = "playback_resume";
+
+        /// <summary>Stops the replay. No args.</summary>
+        public const string PlaybackStop = "playback_stop";
+
+        /// <summary>PLAY BACK's DELETE ALL: stops any replay and deletes every recording kept. No args.</summary>
+        public const string PlaybackDeleteAll = "playback_delete_all";
+
+        /// <summary>
+        /// Applies and saves the recording and replay settings. Args: <c>{settings}</c>, a <see cref="PlaybackSettings"/>.
+        /// Returns them as applied.
+        /// </summary>
+        public const string PlaybackSetSettings = "playback_set_settings";
+
+        /// <summary>The AFK key: AFK on or off. Args: <c>{value}</c>.</summary>
+        public const string SetAfk = "afk_set";
+
+        /// <summary>
+        /// Applies and saves the alert settings. Args: <c>{settings}</c>, an <see cref="AlertSettings"/>. Returns them as
+        /// applied.
+        /// </summary>
+        public const string AlertsSetSettings = "alerts_set_settings";
     }
 
     public static class Events
     {
         /// <summary>Payload: <see cref="SessionInfo"/>.</summary>
         public const string Session = "session";
+
+        /// <summary>Payload: the <see cref="Radar.SelectedPilot"/>, or null.</summary>
+        public const string SelectedPilot = "radar:selected_pilot";
 
         /// <summary>Payload: every <see cref="CoordinationLine"/>.</summary>
         public const string Lines = "coordination:lines";
@@ -169,18 +219,44 @@ public sealed class RemoteHub : IDisposable
 
         /// <summary>The <see cref="RemoteAccessInfo"/>, after access from other devices is turned on or off.</summary>
         public const string RemoteAccess = "remote_access";
+
+        /// <summary>The <see cref="EffectsSettings"/>, after any UI changes them.</summary>
+        public const string Effects = "audio:effects";
+
+        /// <summary>Payload: <see cref="Core.Playback.PlaybackState"/>. Sent only when it changes.</summary>
+        public const string PlaybackState = "playback:state";
+
+        /// <summary>Payload: every <see cref="Recording"/> kept, newest first.</summary>
+        public const string PlaybackRecordings = "playback:recordings";
+
+        /// <summary>Payload: <see cref="Core.Playback.PlaybackSettings"/>.</summary>
+        public const string PlaybackSettings = "playback:settings";
+
+        /// <summary>Payload: <see cref="AfkState"/>.</summary>
+        public const string Afk = "afk";
+
+        /// <summary>Payload: <see cref="BlockedState"/>. Sent only when it changes.</summary>
+        public const string Blocked = "alerts:blocked";
+
+        /// <summary>Payload: <see cref="AlertSettings"/>.</summary>
+        public const string AlertSettings = "alerts:settings";
     }
 
     /// <summary>Everything the UI shows. The UI asks for it when it connects, then follows the events.</summary>
     public sealed record StateSnapshot(
         SessionInfo Session,
+        SelectedPilot? SelectedPilot,
         IReadOnlyList<CoordinationLine> Lines,
         IReadOnlyList<DirectAccessTab> Tabs,
         IReadOnlyList<RadioStation> Stations,
         bool Transmitting,
         bool CrossCoupled,
         IReadOnlyList<CallRecord> Calls,
-        LineColours? LineColours);
+        LineColours? LineColours,
+        PlaybackSnapshot Playback,
+        AfkState Afk,
+        AlertsSnapshot Alerts,
+        EffectsSettings Effects);
 
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -192,12 +268,21 @@ public sealed class RemoteHub : IDisposable
     readonly CoordinationService _coordination;
     readonly IRadioProvider _radio;
     readonly ISessionProvider _session;
+    readonly ISelectedPilotProvider _selectedPilot;
     readonly IDesktopWindow? _window;
     readonly IRemoteAccess? _remoteAccess;
     readonly ILineColourProvider? _lineColours;
-    readonly IAudioSettings? _audio;
-    readonly InputLevelMeter? _meter;
+    readonly IAudioSettings _audio;
+    readonly InputLevelMeter _meter;
     readonly CallHistory _calls;
+    readonly PlaybackService _playback;
+    readonly AfkService _afk;
+    readonly AlertService _alerts;
+    readonly AudioEffects _effects;
+    readonly IDisposable[] _subscriptions;
+
+    // The last of each event sent regularly, so that it only goes out again when it has changed
+    readonly Dictionary<string, string> _lastSent = new(StringComparer.Ordinal);
 
     // The UIs holding push to talk down. The controller transmits while any does.
     readonly HashSet<string> _pushToTalkHolders = new(StringComparer.Ordinal);
@@ -207,25 +292,33 @@ public sealed class RemoteHub : IDisposable
         CoordinationService coordination,
         IRadioProvider radio,
         ISessionProvider session,
+        ISelectedPilotProvider selectedPilot,
+        IAudioSettings audio,
+        PlaybackService playback,
+        AfkService afk,
+        AlertService alerts,
+        AudioEffects effects,
+        IMessageBus bus,
+        TimeProvider time,
         IDesktopWindow? window = null,
         IRemoteAccess? remoteAccess = null,
-        ILineColourProvider? lineColours = null,
-        Func<DateTimeOffset>? now = null,
-        IAudioSettings? audio = null)
+        ILineColourProvider? lineColours = null)
     {
         _coordination = coordination;
         _radio = radio;
         _session = session;
+        _selectedPilot = selectedPilot;
         _window = window;
         _remoteAccess = remoteAccess;
         _lineColours = lineColours;
         _audio = audio;
-        if (audio is not null)
-        {
-            _meter = new InputLevelMeter(audio, SendInputLevel);
-            audio.DevicesChanged += OnDevicesChanged;
-        }
-        _calls = new CallHistory(now);
+        _meter = new InputLevelMeter(audio, SendInputLevel);
+        _audio.DevicesChanged += OnDevicesChanged;
+        _playback = playback;
+        _afk = afk;
+        _alerts = alerts;
+        _effects = effects;
+        _calls = new CallHistory(time);
         _calls.Update(_coordination.GetLines());
         _calls.Changed += OnCallsChanged;
 
@@ -234,11 +327,20 @@ public sealed class RemoteHub : IDisposable
         _radio.TransmittingChanged += OnTransmittingChanged;
         _radio.CrossCoupledChanged += OnCrossCoupledChanged;
         _session.SessionChanged += OnSessionChanged;
+        _selectedPilot.SelectedPilotChanged += OnSelectedPilotChanged;
         if (_window is not null)
         {
             _window.FullscreenChanged += OnFullscreenChanged;
             _window.AlwaysOnTopChanged += OnAlwaysOnTopChanged;
         }
+
+        _playback.StateChanged += OnPlaybackStateChanged;
+        _playback.RecordingsChanged += OnPlaybackRecordingsChanged;
+        _playback.SettingsChanged += OnPlaybackSettingsChanged;
+        _subscriptions = [bus.Subscribe<AfkChanged>(_ => Emit(Events.Afk, _afk.GetState()))];
+        _alerts.BlockedChanged += OnBlockedChanged;
+        _alerts.SettingsChanged += OnAlertSettingsChanged;
+        _effects.SettingsChanged += OnEffectsChanged;
     }
 
     /// <summary>
@@ -385,34 +487,71 @@ public sealed class RemoteHub : IDisposable
                 return EmitAndReturn(Events.RemoteAccess, await GetRemoteAccess().Enable(cancellationToken));
 
             case Commands.AudioGetVolumes:
-                return await GetAudio().GetVolumes(cancellationToken);
+                return await _audio.GetVolumes(cancellationToken);
 
             case Commands.AudioSetVolume:
-                return EmitAndReturn(Events.Volumes, await GetAudio().SetVolume(
+                return EmitAndReturn(Events.Volumes, await _audio.SetVolume(
                     GetEnum<VolumeKind>(args, "kind"),
                     GetNumber(args, "value"),
                     cancellationToken));
 
             case Commands.AudioGetDevices:
-                return await GetAudio().GetDevices(cancellationToken);
+                return await _audio.GetDevices(cancellationToken);
 
             case Commands.AudioSetDevice:
-                return EmitAndReturn(Events.Devices, await GetAudio().SetDevice(
+                return EmitAndReturn(Events.Devices, await _audio.SetDevice(
                     GetEnum<AudioDeviceKind>(args, "kind"),
                     GetString(args, "id"),
                     cancellationToken));
 
             case Commands.AudioSetRealisticHf:
                 return EmitAndReturn(Events.Devices,
-                    await GetAudio().SetRealisticHf(GetBool(args, "value"), cancellationToken));
+                    await _audio.SetRealisticHf(GetBool(args, "value"), cancellationToken));
 
             case Commands.AudioMeterStart:
-                (_meter ?? throw new InvalidOperationException("The audio settings are not available")).Start(clientId);
+                _meter.Start(clientId);
                 return null;
 
             case Commands.AudioMeterStop:
-                _meter?.Stop(clientId);
+                _meter.Stop(clientId);
                 return null;
+
+            case Commands.AudioSetEffects:
+                return _effects.UpdateSettings(GetSettings<EffectsSettings>(args));
+
+            case Commands.PlaybackPlay:
+                _playback.Play(GetLong(args, "id"), GetBool(args, "continuous"));
+                return null;
+
+            case Commands.PlaybackPlayLatest:
+                _playback.PlayLatest();
+                return null;
+
+            case Commands.PlaybackPause:
+                _playback.Pause();
+                return null;
+
+            case Commands.PlaybackResume:
+                _playback.Resume();
+                return null;
+
+            case Commands.PlaybackStop:
+                _playback.Stop();
+                return null;
+
+            case Commands.PlaybackDeleteAll:
+                _playback.DeleteAll();
+                return null;
+
+            case Commands.PlaybackSetSettings:
+                return _playback.UpdateSettings(GetSettings<PlaybackSettings>(args));
+
+            case Commands.SetAfk:
+                _afk.Set(GetBool(args, "value"));
+                return null;
+
+            case Commands.AlertsSetSettings:
+                return _alerts.UpdateSettings(GetSettings<AlertSettings>(args));
 
             default:
                 throw new InvalidOperationException($"Unknown command: {cmd}");
@@ -424,20 +563,22 @@ public sealed class RemoteHub : IDisposable
         var lines = _coordination.GetLines();
         return new StateSnapshot(
             _session.GetSession(),
+            _selectedPilot.GetSelectedPilot(),
             lines,
             _coordination.GetTabs(lines),
             _radio.GetStations(),
             _radio.Transmitting,
             _radio.CrossCoupled,
             _calls.GetCalls(),
-            _lineColours?.GetLineColours());
+            _lineColours?.GetLineColours(),
+            _playback.GetSnapshot(),
+            _afk.GetState(),
+            _alerts.GetSnapshot(),
+            _effects.GetSettings());
     }
 
     IDesktopWindow GetWindow() =>
         _window ?? throw new InvalidOperationException("There is no VSCS window to change");
-
-    IAudioSettings GetAudio() =>
-        _audio ?? throw new InvalidOperationException("The audio settings are not available");
 
     IRemoteAccess GetRemoteAccess() =>
         _remoteAccess ?? throw new InvalidOperationException("Access from other devices is not available");
@@ -460,6 +601,13 @@ public sealed class RemoteHub : IDisposable
             ? value.GetString()!
             : throw new ArgumentException($"The argument {name} is missing");
 
+    static long GetLong(JsonElement args, string name) =>
+        args.ValueKind == JsonValueKind.Object
+        && args.TryGetProperty(name, out var value)
+        && value.ValueKind == JsonValueKind.Number
+            ? value.GetInt64()
+            : throw new ArgumentException($"The argument {name} is missing");
+
     static double GetNumber(JsonElement args, string name) =>
         args.ValueKind == JsonValueKind.Object
         && args.TryGetProperty(name, out var value)
@@ -472,6 +620,13 @@ public sealed class RemoteHub : IDisposable
         Enum.TryParse<T>(GetString(args, name), ignoreCase: true, out var value) && Enum.IsDefined(typeof(T), value)
             ? value
             : throw new ArgumentException($"Unknown {name}: {GetString(args, name)}");
+
+    static T GetSettings<T>(JsonElement args) where T : class =>
+        args.ValueKind == JsonValueKind.Object
+        && args.TryGetProperty("settings", out var value)
+        && value.ValueKind == JsonValueKind.Object
+            ? value.Deserialize<T>(JsonOptions) ?? throw new ArgumentException("The argument settings is missing")
+            : throw new ArgumentException("The argument settings is missing");
 
     static bool GetBool(JsonElement args, string name) =>
         args.ValueKind == JsonValueKind.Object
@@ -498,6 +653,8 @@ public sealed class RemoteHub : IDisposable
 
     void OnSessionChanged(object? sender, EventArgs e) => Emit(Events.Session, _session.GetSession());
 
+    void OnSelectedPilotChanged(object? sender, EventArgs e) => Emit(Events.SelectedPilot, _selectedPilot.GetSelectedPilot());
+
     void OnFullscreenChanged(bool fullscreen) => Emit(Events.WindowFullscreen, fullscreen);
 
     void OnAlwaysOnTopChanged(bool alwaysOnTop) => Emit(Events.WindowAlwaysOnTop, alwaysOnTop);
@@ -509,7 +666,7 @@ public sealed class RemoteHub : IDisposable
     {
         try
         {
-            Emit(Events.Devices, await _audio!.GetDevices(CancellationToken.None));
+            Emit(Events.Devices, await _audio.GetDevices(CancellationToken.None));
         }
         catch
         {
@@ -524,7 +681,34 @@ public sealed class RemoteHub : IDisposable
         return payload;
     }
 
-    void Emit(string name, object payload) => Broadcast?.Invoke(Serialize(new { type = "event", name, payload }));
+    // Raised about five times a second: sent only when it differs from the last one sent
+    void OnPlaybackStateChanged(object? sender, EventArgs e) => EmitIfChanged(Events.PlaybackState, _playback.GetState());
+
+    void OnPlaybackRecordingsChanged(object? sender, EventArgs e) => Emit(Events.PlaybackRecordings, _playback.GetRecordings());
+
+    void OnPlaybackSettingsChanged(object? sender, EventArgs e) => Emit(Events.PlaybackSettings, _playback.GetSettings());
+
+
+    // Raised about five times a second, as for the playback state
+    void OnBlockedChanged(object? sender, EventArgs e) => EmitIfChanged(Events.Blocked, _alerts.GetBlocked());
+
+    void OnAlertSettingsChanged(object? sender, EventArgs e) => Emit(Events.AlertSettings, _alerts.GetSettings());
+
+    void OnEffectsChanged(object? sender, EventArgs e) => Emit(Events.Effects, _effects.GetSettings());
+
+    void EmitIfChanged(string name, object payload)
+    {
+        var message = Serialize(new { type = "event", name, payload });
+        lock (_lastSent)
+        {
+            if (_lastSent.TryGetValue(name, out var last) && last == message) return;
+            _lastSent[name] = message;
+        }
+
+        Broadcast?.Invoke(message);
+    }
+
+    void Emit(string name, object? payload) => Broadcast?.Invoke(Serialize(new { type = "event", name, payload }));
 
     static string Serialize(object value) => JsonSerializer.Serialize(value, JsonOptions);
 
@@ -534,7 +718,7 @@ public sealed class RemoteHub : IDisposable
     /// </summary>
     public Task ClientDisconnected(string clientId)
     {
-        _meter?.Stop(clientId);
+        _meter.Stop(clientId);
         return SetPushToTalk(clientId, false, CancellationToken.None);
     }
 
@@ -576,15 +760,21 @@ public sealed class RemoteHub : IDisposable
         _radio.TransmittingChanged -= OnTransmittingChanged;
         _radio.CrossCoupledChanged -= OnCrossCoupledChanged;
         _session.SessionChanged -= OnSessionChanged;
-        _meter?.Dispose();
-        if (_audio is not null)
-        {
-            _audio.DevicesChanged -= OnDevicesChanged;
-        }
+        _selectedPilot.SelectedPilotChanged -= OnSelectedPilotChanged;
+        _meter.Dispose();
+        _audio.DevicesChanged -= OnDevicesChanged;
         if (_window is not null)
         {
             _window.FullscreenChanged -= OnFullscreenChanged;
             _window.AlwaysOnTopChanged -= OnAlwaysOnTopChanged;
         }
+
+        _playback.StateChanged -= OnPlaybackStateChanged;
+        _playback.RecordingsChanged -= OnPlaybackRecordingsChanged;
+        _playback.SettingsChanged -= OnPlaybackSettingsChanged;
+        foreach (var subscription in _subscriptions) subscription.Dispose();
+        _alerts.BlockedChanged -= OnBlockedChanged;
+        _alerts.SettingsChanged -= OnAlertSettingsChanged;
+        _effects.SettingsChanged -= OnEffectsChanged;
     }
 }

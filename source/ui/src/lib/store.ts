@@ -3,26 +3,37 @@ import type {Filter} from "./filters.ts";
 import {emitInputLevel} from "./input-level.ts";
 import {transport} from "./transport.ts";
 import type {
+    AfkState,
+    AlertSettings,
     AudioDevices,
     AudioVolumes,
+    BlockedState,
     CallRecord,
+    Command,
     CoordinationLine,
     DirectAccessTab,
+    EffectsSettings,
     LineColours,
     LineKey,
+    PlaybackSettings,
+    PlaybackState,
     RadioStation,
+    Recording,
     RemoteAccessInfo,
+    SelectedPilot,
     SessionInfo,
     StateSnapshot,
 } from "./types.ts";
 
-/** A menu shown over the main area, as in the vacs client. */
-export type Menu = "settings" | "telephone";
+/** A menu shown over the main area, as in the vacs client: the settings, the telephone page, or the PLAY BACK list. */
+export type Menu = "settings" | "telephone" | "playback";
 
 type VscsState = {
     /** The WebSocket to the extension is open and the state has loaded. */
     linked: boolean;
     session: SessionInfo;
+    /** The pilot selected on the radar, or null. */
+    selectedPilot: SelectedPilot | null;
     lines: CoordinationLine[];
     /** The direct access tabs, with their keys at their cells. */
     tabs: DirectAccessTab[];
@@ -55,7 +66,21 @@ type VscsState = {
     volumes: AudioVolumes | undefined;
     audioDevices: AudioDevices | undefined;
     remoteAccess: RemoteAccessInfo | undefined;
+    /** Recording and replay, for the SAY AGAIN key and PLAY BACK. Undefined until the state has loaded. */
+    playback: PlaybackState | undefined;
+    /** The PLAY BACK list, newest first. */
+    playbackRecordings: Recording[];
+    /** AFK (away from keyboard) is on. */
+    afk: AfkState;
+    /** Who blocked the controller, and where (the SAY AGAIN key shows BLOCKED, and the frequencies flash red). */
+    blocked: BlockedState;
+    /** Each feature's settings, once the state has loaded. */
+    playbackSettings: PlaybackSettings | undefined;
+    alertSettings: AlertSettings | undefined;
+    effectsSettings: EffectsSettings | undefined;
 };
+
+const NOT_BLOCKED: BlockedState = {transmission: null, frequencies: []};
 
 /** The colours of vatSys's own profile, until the extension sends the profile's (or if it has none). */
 export const DEFAULT_LINE_COLOURS: LineColours = {
@@ -67,7 +92,8 @@ export const DEFAULT_LINE_COLOURS: LineColours = {
 
 export const useVscsStore = create<VscsState>()(() => ({
     linked: false,
-    session: {connected: false, callsign: null, canTransmit: false},
+    session: {connected: false, callsign: null, canTransmit: false, positionId: null},
+    selectedPilot: null,
     lines: [],
     tabs: [],
     activeTab: undefined,
@@ -85,6 +111,13 @@ export const useVscsStore = create<VscsState>()(() => ({
     volumes: undefined,
     audioDevices: undefined,
     remoteAccess: undefined,
+    playback: undefined,
+    playbackRecordings: [],
+    afk: {on: false, periods: []},
+    blocked: NOT_BLOCKED,
+    playbackSettings: undefined,
+    alertSettings: undefined,
+    effectsSettings: undefined,
 }));
 
 /** The UI is in the vatSys window (?desktop), not a browser. */
@@ -119,6 +152,51 @@ export const setTransmit = (station: RadioStation, value: boolean) =>
     run(() => transport.invoke("radio_set_tx", {id: station.id, value}));
 export const removeStation = (station: RadioStation) => run(() => transport.invoke("radio_remove", {id: station.id}));
 
+// Recording and replay. Each command does one thing: the keys choose which, from what is playing (playback.playing).
+export const playRecording = (id: number, continuous: boolean) =>
+    run(() => transport.invoke("playback_play", {id, continuous}));
+export const playLatest = () => run(() => transport.invoke("playback_play_latest"));
+export const pausePlayback = () => run(() => transport.invoke("playback_pause"));
+export const resumePlayback = () => run(() => transport.invoke("playback_resume"));
+export const stopPlayback = () => run(() => transport.invoke("playback_stop"));
+export const deleteAllRecordings = () => run(() => transport.invoke("playback_delete_all"));
+
+export const setAfk = (value: boolean) => run(() => transport.invoke("afk_set", {value}));
+
+type FeatureSettings = {
+    playbackSettings: PlaybackSettings;
+    alertSettings: AlertSettings;
+    effectsSettings: EffectsSettings;
+};
+
+/** Changes a feature's settings: shown at once, then as the extension applied them (in range). */
+function changeSettings<K extends keyof FeatureSettings>(
+    key: K,
+    command: Command,
+    change: Partial<FeatureSettings[K]>,
+) {
+    const current = useVscsStore.getState()[key] as FeatureSettings[K] | undefined;
+    if (current === undefined) return;
+
+    const settings = {...current, ...change};
+    useVscsStore.setState({[key]: settings});
+    return run(async () => {
+        try {
+            useVscsStore.setState({[key]: await transport.invoke<FeatureSettings[K]>(command, {settings})});
+        } catch (e) {
+            useVscsStore.setState({[key]: current});
+            throw e;
+        }
+    });
+}
+
+export const changePlaybackSettings = (change: Partial<PlaybackSettings>) =>
+    changeSettings("playbackSettings", "playback_set_settings", change);
+export const changeAlertSettings = (change: Partial<AlertSettings>) =>
+    changeSettings("alertSettings", "alerts_set_settings", change);
+export const changeEffectsSettings = (change: Partial<EffectsSettings>) =>
+    changeSettings("effectsSettings", "audio_set_effects", change);
+
 // Choosing a tab or a filter closes the menu over the keys, as in the vacs client
 export const chooseTab = (id: string) => useVscsStore.setState({activeTab: id, menu: undefined});
 
@@ -144,10 +222,18 @@ export function connectToExtension() {
     transport.start({
         onOpen: async () => {
             try {
-                const snapshot = await transport.invoke<StateSnapshot & {lineColours: LineColours | null}>("state_get");
+                const {playback, alerts, effects, ...snapshot} = await transport.invoke<
+                    StateSnapshot & {lineColours: LineColours | null}
+                >("state_get");
                 useVscsStore.setState({
                     ...snapshot,
                     lineColours: snapshot.lineColours ?? DEFAULT_LINE_COLOURS,
+                    playback: playback.state,
+                    playbackRecordings: playback.recordings,
+                    playbackSettings: playback.settings,
+                    blocked: alerts.blocked,
+                    alertSettings: alerts.settings,
+                    effectsSettings: effects,
                     linked: true,
                 });
                 if (isDesktopWindow) {
@@ -166,6 +252,9 @@ export function connectToExtension() {
             switch (name) {
                 case "session":
                     useVscsStore.setState({session: payload as SessionInfo});
+                    break;
+                case "radar:selected_pilot":
+                    useVscsStore.setState({selectedPilot: payload as SelectedPilot | null});
                     break;
                 case "coordination:lines":
                     useVscsStore.setState({lines: payload as CoordinationLine[]});
@@ -199,6 +288,27 @@ export function connectToExtension() {
                     break;
                 case "radio:transmitting":
                     useVscsStore.setState({transmitting: payload as boolean});
+                    break;
+                case "audio:effects":
+                    useVscsStore.setState({effectsSettings: payload as EffectsSettings});
+                    break;
+                case "playback:state":
+                    useVscsStore.setState({playback: payload as PlaybackState});
+                    break;
+                case "playback:recordings":
+                    useVscsStore.setState({playbackRecordings: payload as Recording[]});
+                    break;
+                case "playback:settings":
+                    useVscsStore.setState({playbackSettings: payload as PlaybackSettings});
+                    break;
+                case "afk":
+                    useVscsStore.setState({afk: payload as AfkState});
+                    break;
+                case "alerts:blocked":
+                    useVscsStore.setState({blocked: payload as BlockedState});
+                    break;
+                case "alerts:settings":
+                    useVscsStore.setState({alertSettings: payload as AlertSettings});
                     break;
                 case "window:fullscreen":
                     // Only about the vatSys window. A browser follows its own full screen.

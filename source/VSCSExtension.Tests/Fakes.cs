@@ -1,10 +1,26 @@
+using Shouldly;
+using VSCSExtension.Core;
+using VSCSExtension.Core.Afk;
+using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Messaging;
+using VSCSExtension.Core.Radar;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Remote;
 using VSCSExtension.Core.Session;
 
 namespace VSCSExtension.Tests;
+
+/// <summary>A feature's settings, kept in memory: the last saved, or the defaults.</summary>
+sealed class FakeSettingsProvider<T>(T? settings = null) : ISettingsProvider<T> where T : class, new()
+{
+    public T Settings { get; private set; } = settings ?? new T();
+
+    public T Load() => Settings;
+
+    public void Save(T changed) => Settings = changed;
+}
 
 sealed class FakeCoordinationProvider(string id) : ICoordinationProvider
 {
@@ -133,6 +149,52 @@ sealed class FakeSessionProvider : ISessionProvider
     public event EventHandler? SessionChanged;
 
     public void RaiseSessionChanged() => SessionChanged?.Invoke(this, EventArgs.Empty);
+}
+
+sealed class FakeRequestBreak : IRequestBreak
+{
+    public bool Available { get; set; } = true;
+
+    public bool On { get; set; }
+
+    /// <summary>Set, the first time Request Break is set.</summary>
+    public ManualResetEventSlim Setting { get; } = new();
+
+    /// <summary>While null or set, Request Break is set at once; otherwise, setting it waits for this, as for vatSys.</summary>
+    public ManualResetEventSlim? Gate { get; set; }
+
+    public Task Set(bool on, CancellationToken cancellationToken)
+    {
+        Setting.Set();
+        Gate?.Wait();
+        if (Available) On = on;
+        return Task.CompletedTask;
+    }
+}
+
+sealed class FakeSelectedPilotProvider : ISelectedPilotProvider
+{
+    public SelectedPilot? Pilot { get; private set; }
+
+    public SelectedPilot? GetSelectedPilot() => Pilot;
+
+    public event EventHandler? SelectedPilotChanged;
+
+    public void Select(SelectedPilot? pilot)
+    {
+        Pilot = pilot;
+        SelectedPilotChanged?.Invoke(this, EventArgs.Empty);
+    }
+}
+
+sealed class FakeAlertOutput : IAlertOutput
+{
+    public List<AlertTone> Played { get; } = [];
+
+    public void Play(AlertTone tone, float volume)
+    {
+        lock (Played) Played.Add(tone);
+    }
 }
 
 sealed class FakeDesktopWindow : IDesktopWindow
@@ -265,5 +327,22 @@ sealed class FakeAudioSettings : IAudioSettings
     {
         Devices = Devices with { RealisticHf = value };
         return Task.FromResult(Devices);
+    }
+}
+
+static class MessageBusExtensions
+{
+    sealed record Settled;
+
+    /// <summary>Waits until the bus has handed on every message published before this.</summary>
+    /// <remarks>The bus hands messages on in order, so once one published now is handed on, those before it are.</remarks>
+    public static void Settle(this IMessageBus bus)
+    {
+        using var settled = new ManualResetEventSlim();
+        using (bus.Subscribe<Settled>(_ => settled.Set()))
+        {
+            bus.Publish(new Settled());
+            settled.Wait(TimeSpan.FromSeconds(5)).ShouldBeTrue();
+        }
     }
 }

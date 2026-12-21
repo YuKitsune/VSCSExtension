@@ -55,16 +55,26 @@ export type SessionInfo = {
     callsign: string | null;
     /** Connected as a controller, who may transmit. False for observers. */
     canTransmit: boolean;
+    /** The controller's position ID ("SAN"), if their position has one. */
+    positionId: string | null;
 };
+
+/** The pilot selected on the radar. PLAY BACK highlights their calls. */
+export type SelectedPilot = {callsign: string; name: string | null};
 
 export type StateSnapshot = {
     session: SessionInfo;
+    selectedPilot: SelectedPilot | null;
     lines: CoordinationLine[];
     tabs: DirectAccessTab[];
     stations: RadioStation[];
     transmitting: boolean;
     crossCoupled: boolean;
     calls: CallRecord[];
+    playback: PlaybackSnapshot;
+    afk: AfkState;
+    alerts: AlertsSnapshot;
+    effects: EffectsSettings;
 };
 
 export type Command =
@@ -96,10 +106,21 @@ export type Command =
     | "audio_set_realistic_hf"
     | "audio_meter_start"
     | "audio_meter_stop"
-    | "calls_clear";
+    | "audio_set_effects"
+    | "calls_clear"
+    | "playback_play"
+    | "playback_play_latest"
+    | "playback_pause"
+    | "playback_resume"
+    | "playback_stop"
+    | "playback_delete_all"
+    | "playback_set_settings"
+    | "afk_set"
+    | "alerts_set_settings";
 
 export type EventPayloads = {
     session: SessionInfo;
+    "radar:selected_pilot": SelectedPilot | null;
     "coordination:lines": CoordinationLine[];
     "coordination:tabs": DirectAccessTab[];
     "radio:stations": RadioStation[];
@@ -111,7 +132,14 @@ export type EventPayloads = {
     "audio:input_level": number;
     "audio:volumes": AudioVolumes;
     "audio:devices": AudioDevices;
+    "audio:effects": EffectsSettings;
     remote_access: RemoteAccessInfo;
+    "playback:state": PlaybackState;
+    "playback:recordings": Recording[];
+    "playback:settings": PlaybackSettings;
+    afk: AfkState;
+    "alerts:blocked": BlockedState;
+    "alerts:settings": AlertSettings;
 };
 
 export type EventName = keyof EventPayloads;
@@ -185,3 +213,140 @@ export type CallRecord = {
     /** The call is over. */
     ended: boolean;
 };
+
+// Recording and replay (VSCSExtension.Core/Playback/PlaybackState.cs and PlaybackSettings.cs). Times are UTC, as ISO
+// strings.
+
+/** A transmission received on a frequency, the controller's own transmission, or a line call (hotline or coldline). */
+export type RecordingDirection = "rx" | "tx" | "coord";
+
+/** A station heard, or the controller, on a frequency. */
+export type FrequencyParticipant = {
+    kind: "frequency";
+    /** Null when nobody's was caught. */
+    callsign: string | null;
+    /** For a controller with one, their position ID ("SAN"). */
+    positionId: string | null;
+    frequencyHz: number;
+};
+
+/** A controller on a line call, by position ID ("SAN"), or by callsign if they have none. */
+export type CallParticipant = {kind: "call"; positionId: string};
+
+export type Participant = FrequencyParticipant | CallParticipant;
+
+/** One recording in the PLAY BACK list: a transmission or a line call. The audio stays in the extension. */
+export type Recording = {
+    id: number;
+    direction: RecordingDirection;
+    /** For a line call: "Hotline" or "Coldline", if known. */
+    line: string | null;
+    startUtc: string;
+    endUtc: string;
+    /** 0 for a line call where nobody spoke. */
+    durationSeconds: number;
+    /**
+     * Who was on it. For a transmission, who transmitted and on which frequency; the controller's own transmission has
+     * one for each frequency it went out on. On a line call, who the line was with.
+     */
+    participants: Participant[];
+    /** Other stations blocked each other: more than one transmitted at once. */
+    blocked: boolean;
+    /** It was received while the controller was transmitting: they blocked each other. */
+    blockedWhileTransmitting: boolean;
+    /** A line call where nobody spoke: listed, with nothing to play. */
+    silent: boolean;
+};
+
+/** One time away: when AFK was turned on, and off (null while it is still on). */
+export type AfkPeriod = {startUtc: string; endUtc: string | null};
+
+export type AfkState = {
+    on: boolean;
+    /** The recent times away, oldest first. PLAY BACK marks them in its list. */
+    periods: AfkPeriod[];
+};
+
+/** The recording being replayed. */
+export type NowPlaying = {
+    /** The recording, as the PLAY BACK list has it. */
+    recording: Recording;
+    paused: boolean;
+    continuous: boolean;
+    positionSeconds: number;
+    lengthSeconds: number;
+};
+
+export type PlaybackState = {
+    /** Recording works with this vatSys. If not, disabledReason says why. */
+    available: boolean;
+    disabledReason: string | null;
+    playing: NowPlaying | null;
+};
+
+export type PlaybackSettings = {
+    /** The keybinds, set in vatSys's Keyboard window. Changes from the UI are ignored. */
+    replayBinding: string;
+    coordReplayBinding: string;
+    /** 1-5. */
+    retentionMinutes: number;
+    /** 1-10. */
+    coordRetentionMinutes: number;
+    stopOnNewAudio: boolean;
+    highlightSelectedPilot: boolean;
+    /** 0-200. */
+    volumePercent: number;
+    /** 100-200. */
+    speedPercent: number;
+};
+
+export type PlaybackSnapshot = {
+    state: PlaybackState;
+    recordings: Recording[];
+    settings: PlaybackSettings;
+};
+
+// The alerts (VSCSExtension.Core/Alerts/AlertService.cs and AlertSettings.cs)
+
+/** Who blocked the controller, while the SAY AGAIN key shows BLOCKED; and the frequencies being blocked
+ * the controller right now (in Hz), which flash red. */
+export type BlockedState = {
+    transmission: {callsign: string; where: string} | null;
+    frequencies: number[];
+};
+
+/** When the Blocked tone plays: never, as soon as a station blocks the controller, or at PTT release. */
+export type BlockedTone = "off" | "during" | "after";
+
+export type AlertSettings = {
+    handoffAlert: boolean;
+    /** 3-10, or REPEAT_OFF. */
+    handoffRepeatSeconds: number;
+    /** BLOCKED on the SAY AGAIN key, and the frequency flashing red. */
+    showBlocked: boolean;
+    blockedTone: BlockedTone;
+};
+
+/** handoffRepeatSeconds for "don't repeat". */
+export const REPEAT_OFF = 2;
+
+export type AlertsSnapshot = {
+    blocked: BlockedState;
+    settings: AlertSettings;
+};
+
+// The media effects (VSCSExtension.Core/Audio/EffectsSettings.cs)
+
+export type EffectsSettings = {
+    pauseMedia: boolean;
+    /** 1-5, or RESUME_NEVER. */
+    mediaResumeSeconds: number;
+    duckDiscord: boolean;
+    /** 10-100, in tens. */
+    duckPercent: number;
+    /** A faint mains hum in the controller's frequency transmissions. */
+    mainsNoise: boolean;
+};
+
+/** mediaResumeSeconds for "never resume". */
+export const RESUME_NEVER = 6;

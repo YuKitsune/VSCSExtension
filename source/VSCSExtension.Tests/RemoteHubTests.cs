@@ -1,7 +1,15 @@
-using VSCSExtension.Core.Audio;
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Shouldly;
+using VSCSExtension.Core.Afk;
+using VSCSExtension.Core.Alerts;
+using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Messaging;
+using VSCSExtension.Core.Playback;
+using VSCSExtension.Core.Playback.Audio;
+using VSCSExtension.Core.Radar;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Remote;
 
@@ -12,8 +20,29 @@ public class RemoteHubTests
     readonly FakeCoordinationProvider _vatSys = new("vatsys");
     readonly FakeRadioProvider _radio = new();
     readonly FakeSessionProvider _session = new();
+    readonly FakeSelectedPilotProvider _selectedPilot = new();
+    readonly FakeRequestBreak _requestBreak = new();
+    readonly MessageBus _bus = new(NullLogger<MessageBus>.Instance);
+    readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 21, 4, 0, 0, TimeSpan.Zero));
+    PlaybackService? _playback;
 
-    RemoteHub CreateHub() => new(new CoordinationService([_vatSys]), _radio, _session);
+    RemoteHub CreateHub(
+        IAudioSettings? audio = null,
+        IDesktopWindow? window = null,
+        IRemoteAccess? remoteAccess = null,
+        ILineColourProvider? lineColours = null)
+    {
+        var coordination = new CoordinationService([_vatSys]);
+        var afk = new AfkService(_requestBreak, _bus, _time, NullLogger<AfkService>.Instance);
+        var playback = _playback = new PlaybackService(new FakeSettingsProvider<PlaybackSettings>(), _radio, coordination, _session,
+            _bus, _time, NullLogger<PlaybackService>.Instance);
+        var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(), new FakeAlertOutput(), _radio, _bus, _time,
+            NullLogger<AlertService>.Instance);
+        var effects = new AudioEffects(new FakeSettingsProvider<EffectsSettings>(), _radio, coordination, playback, alerts, _time,
+            NullLogger<AudioEffects>.Instance);
+        return new RemoteHub(coordination, _radio, _session, _selectedPilot, audio ?? new FakeAudioSettings(), playback, afk,
+            alerts, effects, _bus, _time, window, remoteAccess, lineColours);
+    }
 
     static async Task<JsonElement> Send(RemoteHub hub, string message)
     {
@@ -143,7 +172,7 @@ public class RemoteHubTests
     public async Task WindowCommands_GoToTheDesktopWindow()
     {
         var window = new FakeDesktopWindow();
-        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, window);
+        using var hub = CreateHub(window: window);
 
         var zoom = await Send(hub, """{"type":"invoke","id":"1","cmd":"window_zoom","args":{"change":"decrease"}}""");
         var fullscreen = await Send(hub, """{"type":"invoke","id":"2","cmd":"window_set_fullscreen","args":{"value":true}}""");
@@ -160,7 +189,7 @@ public class RemoteHubTests
     public void FullscreenChanged_IsBroadcast()
     {
         var window = new FakeDesktopWindow();
-        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, window);
+        using var hub = CreateHub(window: window);
         var sent = new List<string>();
         hub.Broadcast += sent.Add;
 
@@ -185,7 +214,7 @@ public class RemoteHubTests
     public async Task RemoteAccessCommands_GoToRemoteAccess()
     {
         var remoteAccess = new FakeRemoteAccess();
-        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, remoteAccess: remoteAccess);
+        using var hub = CreateHub(remoteAccess: remoteAccess);
 
         var before = await Send(hub, """{"type":"invoke","id":"1","cmd":"remote_access_get"}""");
         var after = await Send(hub, """{"type":"invoke","id":"2","cmd":"remote_access_enable"}""");
@@ -199,7 +228,7 @@ public class RemoteHubTests
     public async Task RemoteAccess_TurnsOff_AndTurnsOnWithANewKey()
     {
         var remoteAccess = new FakeRemoteAccess();
-        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, remoteAccess: remoteAccess);
+        using var hub = CreateHub(remoteAccess: remoteAccess);
 
         await Send(hub, """{"type":"invoke","id":"1","cmd":"remote_access_enable"}""");
         var disabled = await Send(hub, """{"type":"invoke","id":"2","cmd":"remote_access_disable"}""");
@@ -213,7 +242,7 @@ public class RemoteHubTests
     public async Task Volumes_AreSetByKind()
     {
         var audio = new FakeAudioSettings();
-        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, audio: audio);
+        using var hub = CreateHub(audio: audio);
 
         var reply = await Send(hub, """{"type":"invoke","id":"1","cmd":"audio_set_volume","args":{"kind":"tones","value":0.25}}""");
         var unknown = await Send(hub, """{"type":"invoke","id":"2","cmd":"audio_set_volume","args":{"kind":"loud","value":1}}""");
@@ -228,7 +257,7 @@ public class RemoteHubTests
     public async Task AudioDevices_AreChosenById()
     {
         var audio = new FakeAudioSettings();
-        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, audio: audio);
+        using var hub = CreateHub(audio: audio);
 
         var reply = await Send(hub, """{"type":"invoke","id":"1","cmd":"audio_set_device","args":{"kind":"output","id":"speakers"}}""");
 
@@ -242,7 +271,7 @@ public class RemoteHubTests
     public async Task InputLevel_GoesOnlyToTheUisMetering_WhileTheyAre()
     {
         var audio = new FakeAudioSettings();
-        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, audio: audio);
+        using var hub = CreateHub(audio: audio);
         var sent = new System.Collections.Concurrent.ConcurrentQueue<(string[] Clients, string Message)>();
         hub.Send += (clients, message) => sent.Enqueue((clients.ToArray(), message));
 
@@ -269,7 +298,7 @@ public class RemoteHubTests
     public async Task AudioChanges_AreToldToEveryUi()
     {
         var audio = new FakeAudioSettings();
-        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, audio: audio);
+        using var hub = CreateHub(audio: audio);
         var events = new List<JsonElement>();
         hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement.Clone());
 
@@ -287,7 +316,7 @@ public class RemoteHubTests
     public async Task Speaker_AndRealisticHf_AreSet()
     {
         var audio = new FakeAudioSettings();
-        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, audio: audio);
+        using var hub = CreateHub(audio: audio);
 
         var speaker = await Send(hub, """{"type":"invoke","id":"1","cmd":"audio_set_device","args":{"kind":"speaker","id":"speakers"}}""");
         var hf = await Send(hub, """{"type":"invoke","id":"2","cmd":"audio_set_realistic_hf","args":{"value":true}}""");
@@ -302,7 +331,7 @@ public class RemoteHubTests
     public async Task AlwaysOnTop_IsSet_AndToldToEveryUi()
     {
         var window = new FakeDesktopWindow();
-        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session, window);
+        using var hub = CreateHub(window: window);
         var events = new List<string>();
         hub.Broadcast += events.Add;
 
@@ -317,8 +346,7 @@ public class RemoteHubTests
     public async Task GetState_IncludesTheLineColours()
     {
         var colours = new LineColours("#ebeb00", "#00eb00", "#00ebeb", "#5b447a");
-        using var hub = new RemoteHub(new CoordinationService([_vatSys]), _radio, _session,
-            lineColours: new FakeLineColourProvider(colours));
+        using var hub = CreateHub(lineColours: new FakeLineColourProvider(colours));
 
         var reply = await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}""");
 
@@ -418,5 +446,245 @@ public class RemoteHubTests
         call.GetProperty("direction").GetString().ShouldBe("outgoing");
         events.Last(e => e.GetProperty("name").GetString() == "calls:history")
             .GetProperty("payload").GetArrayLength().ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task GetState_IncludesPlaybackAfkAlertsAndEffects()
+    {
+        using var hub = CreateHub();
+
+        var data = (await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}""")).GetProperty("data");
+
+        data.GetProperty("playback").GetProperty("state").GetProperty("available").GetBoolean().ShouldBeTrue();
+        data.GetProperty("playback").GetProperty("recordings").GetArrayLength().ShouldBe(0);
+        data.GetProperty("playback").GetProperty("settings").GetProperty("retentionMinutes").GetInt32().ShouldBe(5);
+        data.GetProperty("afk").GetProperty("on").GetBoolean().ShouldBeFalse();
+        data.GetProperty("afk").GetProperty("periods").GetArrayLength().ShouldBe(0);
+        data.GetProperty("alerts").GetProperty("settings").GetProperty("blockedTone").GetString().ShouldBe("off");
+        data.GetProperty("effects").GetProperty("duckPercent").GetInt32().ShouldBe(50);
+    }
+
+    [Fact]
+    public async Task Afk_TurnsOnRequestBreak_AndIsToldToEveryUi()
+    {
+        using var hub = CreateHub();
+        var events = new List<JsonElement>();
+        hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement.Clone());
+
+        await Send(hub, """{"type":"invoke","id":"1","cmd":"afk_set","args":{"value":true}}""");
+        var on = _requestBreak.On;
+        // The UIs are told the state as it is when the bus hands the change on
+        _bus.Settle();
+        await Send(hub, """{"type":"invoke","id":"2","cmd":"afk_set","args":{"value":false}}""");
+        _bus.Settle();
+
+        on.ShouldBeTrue();
+        _requestBreak.On.ShouldBeFalse();
+        var afk = events.Where(e => e.GetProperty("name").GetString() == "afk").Select(e => e.GetProperty("payload")).ToList();
+        afk.Select(a => a.GetProperty("on").GetBoolean()).ShouldBe([true, false]);
+        var period = afk[1].GetProperty("periods").EnumerateArray().ShouldHaveSingleItem();
+        period.GetProperty("startUtc").ValueKind.ShouldBe(JsonValueKind.String);
+        period.GetProperty("endUtc").ValueKind.ShouldBe(JsonValueKind.String);
+    }
+
+    [Fact]
+    public async Task SelectedPilot_IsInTheState_AndFollowed()
+    {
+        _selectedPilot.Select(new SelectedPilot("QFA1", "Jo Bloggs"));
+        using var hub = CreateHub();
+        var events = new List<JsonElement>();
+        hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement.Clone());
+
+        var state = await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}""");
+        _selectedPilot.Select(null);
+
+        state.GetProperty("data").GetProperty("selectedPilot").GetProperty("callsign").GetString().ShouldBe("QFA1");
+        var changed = events.ShouldHaveSingleItem();
+        changed.GetProperty("name").GetString().ShouldBe("radar:selected_pilot");
+        changed.GetProperty("payload").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Settings_AreBroughtIntoRange_ByFeature()
+    {
+        using var hub = CreateHub();
+
+        var playback = await Send(hub, """{"type":"invoke","id":"1","cmd":"playback_set_settings","args":{"settings":{"retentionMinutes":9,"replayBinding":"from the UI"}}}""");
+        var alerts = await Send(hub, """{"type":"invoke","id":"2","cmd":"alerts_set_settings","args":{"settings":{"handoffRepeatSeconds":60,"blockedTone":"after"}}}""");
+        var effects = await Send(hub, """{"type":"invoke","id":"3","cmd":"audio_set_effects","args":{"settings":{"duckPercent":47}}}""");
+
+        playback.GetProperty("data").GetProperty("retentionMinutes").GetInt32().ShouldBe(5);
+        // The keybinds are set in vatSys's Keyboard window, never from the UI
+        playback.GetProperty("data").GetProperty("replayBinding").GetString().ShouldBe("");
+        alerts.GetProperty("data").GetProperty("handoffRepeatSeconds").GetInt32().ShouldBe(10);
+        alerts.GetProperty("data").GetProperty("blockedTone").GetString().ShouldBe("after");
+        effects.GetProperty("data").GetProperty("duckPercent").GetInt32().ShouldBe(50);
+    }
+
+    [Fact]
+    public async Task PlayingARecordingNoLongerKept_Fails()
+    {
+        using var hub = CreateHub();
+
+        var reply = await Send(hub, """{"type":"invoke","id":"1","cmd":"playback_play","args":{"id":42,"continuous":false}}""");
+
+        reply.GetProperty("ok").GetBoolean().ShouldBeFalse();
+        reply.GetProperty("error").GetString().ShouldBe("That recording is no longer kept");
+    }
+
+    [Fact]
+    public async Task Recordings_ListTheirParticipants_ByKind()
+    {
+        using var hub = CreateHub();
+        var start = new DateTime(2026, 12, 21, 4, 0, 0, DateTimeKind.Utc);
+        _playback!.Recordings.Add(new Clip(1, start, start.AddSeconds(2), 118_500_000, null,
+            [new FrequencyParticipant("ML-ELW_CTR", "ELW", 118_500_000), new FrequencyParticipant("ML-ELW_CTR", "ELW", 124_200_000)],
+            false, [], 0, isOwn: true));
+        _playback.Recordings.Add(new Clip(2, start.AddSeconds(5), start.AddSeconds(9), 0, "Hotline",
+            [new CallParticipant("SAN")], false, [], 0, isSilent: true));
+
+        var recordings = (await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}"""))
+            .GetProperty("data").GetProperty("playback").GetProperty("recordings").EnumerateArray().ToList();
+
+        recordings.Count.ShouldBe(2);
+        recordings[0].GetProperty("participants").GetRawText()
+            .ShouldBe("""[{"kind":"call","positionId":"SAN"}]""");
+        recordings[1].GetProperty("participants").GetRawText().ShouldBe(
+            """[{"kind":"frequency","callsign":"ML-ELW_CTR","positionId":"ELW","frequencyHz":118500000},"""
+            + """{"kind":"frequency","callsign":"ML-ELW_CTR","positionId":"ELW","frequencyHz":124200000}]""");
+        recordings[1].TryGetProperty("frequencyHz", out _).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Blocked_ComesFromTheBus_AndShowsUntilSixSecondsAfterLettingGo()
+    {
+        using var hub = CreateHub();
+        _radio.Transmitting = true;
+
+        _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
+        _bus.Settle();
+        var whileTransmitting = await Blocked(hub);
+        _radio.Transmitting = false;
+        _radio.RaiseTransmittingChanged();
+        _time.Advance(TimeSpan.FromSeconds(5));
+        var afterLettingGo = await Blocked(hub);
+        _time.Advance(TimeSpan.FromSeconds(2));
+        var later = await Blocked(hub);
+
+        whileTransmitting.GetProperty("callsign").GetString().ShouldBe("QFA1");
+        whileTransmitting.GetProperty("where").GetString().ShouldBe("118.500");
+        afterLettingGo.ValueKind.ShouldBe(JsonValueKind.Object);
+        later.ValueKind.ShouldBe(JsonValueKind.Null);
+
+        static async Task<JsonElement> Blocked(RemoteHub hub) =>
+            (await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}"""))
+            .GetProperty("data").GetProperty("alerts").GetProperty("blocked").GetProperty("transmission");
+    }
+
+    [Theory]
+    [InlineData("playback_play_latest")]
+    [InlineData("playback_pause")]
+    [InlineData("playback_resume")]
+    [InlineData("playback_stop")]
+    public async Task PlaybackCommands_DoNothing_WithNothingToPlay(string command)
+    {
+        using var hub = CreateHub();
+
+        var reply = await Send(hub, $$"""{"type":"invoke","id":"1","cmd":"{{command}}"}""");
+        var state = await Send(hub, """{"type":"invoke","id":"2","cmd":"state_get"}""");
+
+        reply.GetProperty("ok").GetBoolean().ShouldBeTrue();
+        state.GetProperty("data").GetProperty("playback").GetProperty("state").GetProperty("playing").ValueKind
+            .ShouldBe(JsonValueKind.Null);
+    }
+
+    [Theory]
+    [InlineData(BlockedTone.During, true, true)]
+    [InlineData(BlockedTone.After, false, true)]
+    [InlineData(BlockedTone.Off, false, false)]
+    public async Task BlockedTone_PlaysAtItsTime(BlockedTone tone, bool whileTransmitting, bool atRelease)
+    {
+        var output = new FakeAlertOutput();
+        using var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(new() { BlockedTone = tone }), output, _radio,
+            _bus, _time, NullLogger<AlertService>.Instance);
+        _radio.Transmitting = true;
+
+        _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
+        _bus.Settle();
+        await Task.Delay(100);
+        var during = output.Played.Count;
+        _radio.Transmitting = false;
+        _radio.RaiseTransmittingChanged();
+        await Task.Delay(100);
+
+        during.ShouldBe(whileTransmitting ? 1 : 0);
+        output.Played.Count.ShouldBe(atRelease ? 1 : 0);
+        alerts.GetBlocked().Transmission.ShouldBe(new BlockedTransmission("QFA1", "118.500"));
+    }
+
+    [Fact]
+    public async Task TheFirstStationToBlockATransmission_IsReported_OnceATransmission()
+    {
+        var output = new FakeAlertOutput();
+        using var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(new() { BlockedTone = BlockedTone.During }),
+            output, _radio, _bus, _time, NullLogger<AlertService>.Instance);
+        _radio.Transmitting = true;
+        _radio.RaiseTransmittingChanged();
+
+        _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
+        _bus.Publish(new BlockingStarted(124_200_000, "VOZ2"));
+        _bus.Settle();
+        var reported = alerts.GetBlocked().Transmission;
+        _radio.Transmitting = false;
+        _radio.RaiseTransmittingChanged();
+        _radio.Transmitting = true;
+        _radio.RaiseTransmittingChanged();
+        _bus.Publish(new BlockingStarted(124_200_000, "VOZ2"));
+        _bus.Settle();
+        await Task.Delay(100);
+
+        reported.ShouldBe(new BlockedTransmission("QFA1", "118.500"));
+        alerts.GetBlocked().Transmission.ShouldBe(new BlockedTransmission("VOZ2", "124.200"));
+        output.Played.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void TheFrequenciesBlocked_AreThoseAReceiverStillHearsBlocking()
+    {
+        using var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(), new FakeAlertOutput(), _radio, _bus,
+            _time, NullLogger<AlertService>.Instance);
+
+        _bus.Publish(new BlockingStarted(124_200_000, "VOZ2"));
+        _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
+        _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
+        _bus.Publish(new BlockingEnded(118_500_000));
+        _bus.Settle();
+        var oneReceiverLeft = alerts.GetBlocked().Frequencies;
+        _bus.Publish(new BlockingEnded(118_500_000));
+        _bus.Publish(new BlockingEnded(124_200_000));
+        _bus.Settle();
+
+        oneReceiverLeft.ShouldBe([118_500_000u, 124_200_000u]);
+        alerts.GetBlocked().Frequencies.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Blocked_IsHidden_WhenItIsNotDisplayed()
+    {
+        _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
+        using var alerts = new AlertService(
+            new FakeSettingsProvider<AlertSettings>(new() { ShowBlocked = false }),
+            new FakeAlertOutput(),
+            _radio,
+            _bus,
+            _time,
+            NullLogger<AlertService>.Instance);
+
+        _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
+        _bus.Settle();
+
+        var blocked = alerts.GetBlocked();
+        blocked.Transmission.ShouldBeNull();
+        blocked.Frequencies.ShouldBeEmpty();
     }
 }

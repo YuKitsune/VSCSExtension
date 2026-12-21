@@ -44,7 +44,7 @@ public sealed class CallHistory
     // How long after this controller calls a line its connecting counts as the outgoing call
     static readonly TimeSpan DialledWindow = TimeSpan.FromSeconds(10);
 
-    readonly Func<DateTimeOffset> _now;
+    readonly TimeProvider _time;
     readonly object _gate = new();
     readonly List<CallRecord> _calls = [];
     readonly Dictionary<LineKey, LineState> _states = [];
@@ -52,9 +52,9 @@ public sealed class CallHistory
     readonly Dictionary<LineKey, DateTimeOffset> _dialled = [];
     long _nextId = 1;
 
-    public CallHistory(Func<DateTimeOffset>? now = null)
+    public CallHistory(TimeProvider time)
     {
-        _now = now ?? (() => DateTimeOffset.UtcNow);
+        _time = time;
     }
 
     /// <summary>Raised when the calls change.</summary>
@@ -74,7 +74,7 @@ public sealed class CallHistory
     {
         lock (_gate)
         {
-            _dialled[line] = _now();
+            _dialled[line] = _time.GetUtcNow();
         }
     }
 
@@ -84,7 +84,7 @@ public sealed class CallHistory
         var changed = false;
         lock (_gate)
         {
-            var now = _now();
+            var now = _time.GetUtcNow();
             var seen = new HashSet<LineKey>();
             foreach (var line in lines)
             {

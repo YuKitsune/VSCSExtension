@@ -1,8 +1,11 @@
 import {useState} from "react";
 import CloseButton from "../components/CloseButton.tsx";
 import TabButton from "../components/TabButton.tsx";
+import AlertSettings from "../components/settings/AlertSettings.tsx";
 import AudioSettings from "../components/settings/AudioSettings.tsx";
 import DisplaySettings from "../components/settings/DisplaySettings.tsx";
+import EffectsSettings from "../components/settings/EffectsSettings.tsx";
+import PlayBackSettings from "../components/settings/PlayBackSettings.tsx";
 import RemoteControlSettings from "../components/settings/RemoteControlSettings.tsx";
 import {isDesktopWindow} from "../lib/store.ts";
 
@@ -10,12 +13,15 @@ import {isDesktopWindow} from "../lib/store.ts";
 // from the network is for the computer running vatSys to decide.
 const onThisComputer = isDesktopWindow || ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
 
-type SettingsTab = "audio" | "display" | "remote";
+type SettingsTab = "audio" | "display" | "remote" | "playBack" | "alerts" | "effects";
 
 const TABS: {id: SettingsTab; label: string}[] = [
     {id: "audio", label: "Audio"},
     {id: "display", label: "Display"},
     ...(onThisComputer ? [{id: "remote" as const, label: "Remote Control"}] : []),
+    {id: "playBack", label: "Play Back"},
+    {id: "alerts", label: "Alerts"},
+    {id: "effects", label: "Effects"},
 ];
 
 // The settings menu, over the main area, styled as the vacs client's (pages/SettingsPage.tsx): a blue frame with the
@@ -33,6 +39,12 @@ function SettingsPage() {
                         <AudioSettings />
                     ) : tab === "display" ? (
                         <DisplaySettings />
+                    ) : tab === "playBack" ? (
+                        <PlayBackSettings />
+                    ) : tab === "alerts" ? (
+                        <AlertSettings />
+                    ) : tab === "effects" ? (
+                        <EffectsSettings />
                     ) : (
                         <RemoteControlSettings />
                     )}

@@ -8,7 +8,8 @@ namespace VSCSExtension.Core.Session;
 /// <param name="CanTransmit">
 /// Connected as a controller, who may transmit on the frequencies. False for observers, who may only listen.
 /// </param>
-public sealed record SessionInfo(bool Connected, string? Callsign, bool CanTransmit = false);
+/// <param name="PositionId">The controller's position ID (e.g. "SAN"), if connected and their position has one.</param>
+public sealed record SessionInfo(bool Connected, string? Callsign, bool CanTransmit = false, string? PositionId = null);
 
 public interface ISessionProvider
 {

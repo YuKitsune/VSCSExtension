@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using vatsys;
 using VSCSExtension.Core.Session;
 
@@ -6,7 +7,7 @@ namespace VSCSExtension.VatSys;
 /// <summary>
 /// The controller's connection to VATSIM, from vatSys.
 /// </summary>
-sealed class VatSysSessionProvider : ISessionProvider, IDisposable
+sealed class VatSysSessionProvider(ILogger<VatSysSessionProvider> logger) : ISessionProvider, IDisposable
 {
     readonly object _gate = new();
     SessionInfo _session = new(false, null);
@@ -19,12 +20,11 @@ sealed class VatSysSessionProvider : ISessionProvider, IDisposable
     {
         if (_started)
             return;
-        
+
         _started = true;
-        Network.Connected += OnConnectionChanged;
-        Network.Disconnected += OnConnectionChanged;
-        Network.ValidATCChanged += OnConnectionChanged;
-        
+        Network.Connected += OnChanged;
+        Network.Disconnected += OnChanged;
+        Network.ValidATCChanged += OnChanged;
         Refresh();
     }
 
@@ -36,15 +36,24 @@ sealed class VatSysSessionProvider : ISessionProvider, IDisposable
         }
     }
 
-    void OnConnectionChanged(object? sender, EventArgs e)
+    // vatSys's events: vatSys must never see an exception
+    void OnChanged(object? sender, EventArgs e)
     {
-        Refresh();
+        try
+        {
+            Refresh();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("session refresh failed: {Error}", ex.GetType().Name);
+        }
     }
 
     void Refresh()
     {
         var connected = Network.IsConnected;
-        var session = new SessionInfo(connected, connected ? Network.Callsign : null, connected && Network.ValidATC);
+        var callsign = connected ? Network.Callsign : null;
+        var session = new SessionInfo(connected, callsign, connected && Network.ValidATC, PositionIds.FindByCallsign(callsign));
         lock (_gate)
         {
             if (session == _session) return;
@@ -59,15 +68,13 @@ sealed class VatSysSessionProvider : ISessionProvider, IDisposable
     {
         if (!_started)
             return;
-        
-        _started = false;
 
-        Network.Connected -= OnConnectionChanged;
-        Network.Disconnected -= OnConnectionChanged;
-        Network.ValidATCChanged -= OnConnectionChanged;
+        _started = false;
+        Network.Connected -= OnChanged;
+        Network.Disconnected -= OnChanged;
+        Network.ValidATCChanged -= OnChanged;
     }
 
-    // StopAsync normally stops the provider first, on the UI thread
     public void Dispose()
     {
         VatSysThread.Run(Stop);
