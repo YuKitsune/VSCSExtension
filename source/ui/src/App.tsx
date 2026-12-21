@@ -15,6 +15,7 @@ import {
     closeMenu,
     connectToExtension,
     hangUpAll,
+    isDesktopWindow,
     openMenu,
     setCrossCoupled,
     stopPlayback,
@@ -95,7 +96,8 @@ function App() {
                         <DirectAccessTabs />
                         <div className="h-full flex flex-row gap-3">
                             <CplButton />
-                            <PttButton />
+                            {/* In the vatSys window, the PTT key is to hand: the button is for browsers on other devices. */}
+                            {!isDesktopWindow && <PttButton />}
                         </div>
                     </div>
                     <div className="h-full w-[12.25rem] shrink-0 pr-2 flex">
