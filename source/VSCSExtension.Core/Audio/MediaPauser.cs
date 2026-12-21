@@ -27,40 +27,39 @@ public sealed class MediaPauser : IDisposable
 {
     private readonly IMediaControl media;
     private readonly ILogger logger;
-    private readonly Func<bool> enabled;
-    private readonly Func<bool> busy;
-    private readonly Func<TimeSpan?> resumeDelay;
-    private readonly Func<DateTime> clock;
+    private readonly IEffectsState effects;
+    private readonly TimeProvider time;
     private readonly object sync = new object();
-    private Timer? timer;
+    private ITimer? timer;
     private DateTime lastBusyUtc;
 
-    public MediaPauser(IMediaControl media, Func<bool> enabled, Func<bool> busy, Func<TimeSpan?> resumeDelay, ILogger logger, Func<DateTime>? clock = null)
+    public MediaPauser(IMediaControl media, IEffectsState effects, TimeProvider time, ILogger logger)
     {
-        this.logger = logger;
-        this.resumeDelay = resumeDelay;
         this.media = media;
-        this.enabled = enabled;
-        this.busy = busy;
-        this.clock = clock ?? (() => DateTime.UtcNow);
+        this.effects = effects;
+        this.time = time;
+        this.logger = logger;
     }
+
+    private DateTime Now() => time.GetUtcNow().UtcDateTime;
 
     /// <summary>True while this has media paused.</summary>
     public bool Paused { get; private set; }
 
-    public void Start(TimeSpan interval) => timer = new Timer(_ => Tick(), null, TimeSpan.Zero, interval);
+    public void Start(TimeSpan interval) => timer = time.CreateTimer(_ => Tick(), null, TimeSpan.Zero, interval);
 
     public void Tick()
     {
         if (!Monitor.TryEnter(sync)) return;
         try
         {
-            var now = clock();
-            bool on = enabled();
+            var now = Now();
+            var settings = effects.Settings;
+            bool on = settings.PauseMedia;
             bool isBusy = false;
             if (on)
             {
-                try { isBusy = busy(); }
+                try { isBusy = effects.RadioBusy; }
                 catch (Exception ex) { logger.LogWarning("media pause check failed: {Error}", ex.GetType().Name); }
             }
 
@@ -75,7 +74,7 @@ public sealed class MediaPauser : IDisposable
             }
             else if (Paused)
             {
-                var delay = resumeDelay();
+                var delay = settings.MediaResumeDelay();
                 if (!on || (delay.HasValue && now - lastBusyUtc >= delay.Value))
                 {
                     Paused = false;

@@ -17,26 +17,29 @@ namespace VSCSExtension.VatSys;
 internal sealed class HandoffMonitor : IDisposable
 {
     private readonly HandoffTracker tracker = new HandoffTracker();
-    private readonly AlertPlayer player;
-    private readonly Func<bool> enabled;
-    private readonly Func<TimeSpan?> repeat;
+    private readonly AlertService alerts;
+    private readonly TimeProvider time;
     private readonly ILogger logger;
     private readonly IErrorWindow errorWindow;
-    private readonly Func<IEnumerable<TrackSnapshot>> snapshots;
     private readonly Timer timer = new Timer { Interval = 250 };
-    private readonly DateTime started = DateTime.UtcNow;
+    private readonly DateTime started;
     private bool failed, checkedForOldPlugin;
 
-    public HandoffMonitor(AlertPlayer player, Func<bool> enabled, Func<TimeSpan?> repeat, ILogger logger, IErrorWindow errorWindow, Func<IEnumerable<TrackSnapshot>>? snapshots = null)
+    /// <param name="alerts">Whether Handoff Alert is on and how often it repeats, and where its tones play.</param>
+    /// <param name="time">The time.</param>
+    /// <param name="logger">Where diagnostics go.</param>
+    /// <param name="errorWindow">Where the controller is told if it stops working.</param>
+    public HandoffMonitor(AlertService alerts, TimeProvider time, ILogger logger, IErrorWindow errorWindow)
     {
-        this.player = player;
-        this.enabled = enabled;
-        this.repeat = repeat;
+        this.alerts = alerts;
+        this.time = time;
         this.logger = logger;
         this.errorWindow = errorWindow;
-        this.snapshots = snapshots ?? VatSysBridge.GetHandoffSnapshots;
+        started = Now();
         timer.Tick += (s, e) => Tick();
     }
+
+    private DateTime Now() => time.GetUtcNow().UtcDateTime;
 
     public int Waiting => tracker.Waiting;
 
@@ -52,8 +55,9 @@ internal sealed class HandoffMonitor : IDisposable
         try
         {
             CheckForOldPlugin();
-            foreach (var e in tracker.Update(snapshots(), DateTime.UtcNow, enabled(), repeat()))
-                player.Play(e == HandoffEvent.Accepted ? AlertTone.Accepted : AlertTone.Incoming);
+            var settings = alerts.Settings;
+            foreach (var e in tracker.Update(VatSysBridge.GetHandoffSnapshots(), Now(), settings.HandoffAlert, settings.HandoffRepeat()))
+                alerts.Tones.Play(e == HandoffEvent.Accepted ? AlertTone.Accepted : AlertTone.Incoming);
         }
         catch (Exception ex)
         {
@@ -68,8 +72,8 @@ internal sealed class HandoffMonitor : IDisposable
     {
         try
         {
-            if (!failed && !e.Removed && HandoffTracker.IsRefusal(e.Error?.Message) && enabled())
-                player.Play(AlertTone.Refused);
+            if (!failed && !e.Removed && HandoffTracker.IsRefusal(e.Error?.Message) && alerts.Settings.HandoffAlert)
+                alerts.Tones.Play(AlertTone.Refused);
         }
         catch (Exception ex)
         {
@@ -84,7 +88,7 @@ internal sealed class HandoffMonitor : IDisposable
     /// </summary>
     private void CheckForOldPlugin()
     {
-        if (checkedForOldPlugin || DateTime.UtcNow - started < TimeSpan.FromSeconds(10)) return;
+        if (checkedForOldPlugin || Now() - started < TimeSpan.FromSeconds(10)) return;
         checkedForOldPlugin = true;
         if (VatSysBridge.HandoffAlertPluginLoaded())
             errorWindow.ShowError(logger, "The VSCS Extension now includes Handoff Alert. The separate Handoff Alert plugin is also installed, so with both on you'll hear each handoff tone twice. Remove HandoffAlertPlugin.dll from your Plugins folder.");

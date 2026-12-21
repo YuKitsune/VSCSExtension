@@ -1,6 +1,7 @@
 using System.Threading;
 using System;
 using Microsoft.Extensions.Logging;
+using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Playback.Audio;
 
 namespace VSCSExtension.VatSys.Hooks;
@@ -15,34 +16,28 @@ namespace VSCSExtension.VatSys.Hooks;
 /// </summary>
 internal sealed class MicHook : IDisposable
 {
-    private readonly Func<object?> getAfvInput;
-    private readonly Func<object?> getMumble;
     private readonly OwnTxRecorder ownTx;
     private readonly CoordRecorder coord;
     private readonly ILogger logger;
-    private readonly Func<string?> ownCallsign;
-    private readonly Func<object?, bool> isCoordSending;
     private readonly object sync = new object();
     private Timer? timer;
     private object? afvInput, coordInput, mumble;
     private Delegate? afvSub, coordSub;
-    private readonly Func<bool> mainsNoiseOn;
+    private readonly IEffectsState effects;
     private MainsNoise? noise;
     private object? noiseMix;   // the AFV mic mix the noise is currently in, or null
     private bool noiseFailed;
 
-    /// <param name="mainsNoiseOn">The mains background noise is turned on. Read every tick.</param>
-    public MicHook(Func<object?> getAfvInput, Func<object?> getMumble, OwnTxRecorder ownTx, CoordRecorder coord, Func<string?> ownCallsign,
-                   Func<bool> mainsNoiseOn, ILogger logger, Func<object?, bool>? isCoordSending = null)
+    /// <param name="ownTx">Records the controller's frequency transmissions.</param>
+    /// <param name="coord">Records the controller's side of a line call.</param>
+    /// <param name="effects">Whether the mains background noise is turned on. Read every tick.</param>
+    /// <param name="logger">Where diagnostics go.</param>
+    public MicHook(OwnTxRecorder ownTx, CoordRecorder coord, IEffectsState effects, ILogger logger)
     {
-        this.mainsNoiseOn = mainsNoiseOn;
-        this.isCoordSending = isCoordSending ?? VatSysBridge.IsCoordSending;
-        this.getAfvInput = getAfvInput;
-        this.getMumble = getMumble;
+        this.effects = effects;
         this.logger = logger;
         this.ownTx = ownTx;
         this.coord = coord;
-        this.ownCallsign = ownCallsign;
         var missing = VatSysBridge.ValidateMicMixer();
         if (missing != null) { noiseFailed = true; logger.LogWarning("mains noise unavailable: {Missing}", missing); }
     }
@@ -62,7 +57,7 @@ internal sealed class MicHook : IDisposable
     {
         lock (sync)
         {
-            var a = getAfvInput();
+            var a = VatSysBridge.GetAfvInputMix();
             if (!ReferenceEquals(a, afvInput))
             {
                 if (afvSub != null) { try { VatSysBridge.UnsubscribeInput(afvInput!, afvSub); } catch { } }
@@ -71,7 +66,7 @@ internal sealed class MicHook : IDisposable
             }
             UpdateMainsNoise();
 
-            var m = getMumble();
+            var m = VatSysBridge.GetMumble();
             var c = m == null ? null : VatSysBridge.GetMumbleInputMix(m);
             if (!ReferenceEquals(c, coordInput))
             {
@@ -87,7 +82,7 @@ internal sealed class MicHook : IDisposable
     /// <summary>Keeps the mains noise in the current AFV mic mix while it is on, and out of it while off. Call under sync.</summary>
     private void UpdateMainsNoise()
     {
-        object? want = noiseFailed || !mainsNoiseOn() ? null : afvInput;
+        object? want = noiseFailed || !effects.Settings.MainsNoise ? null : afvInput;
         if (ReferenceEquals(want, noiseMix)) return;
         RemoveMainsNoise();
         if (want == null) return;
@@ -117,8 +112,8 @@ internal sealed class MicHook : IDisposable
     private void OnCoordMic(byte[] buf, int off, int len)
     {
         // vatSys captures the mic all the time; only what it actually sends to an open line counts.
-        if (!isCoordSending(mumble)) return;
-        coord.Feed(ownCallsign() ?? "You", buf, off, len, own: true);
+        if (!VatSysBridge.IsCoordSending(mumble)) return;
+        coord.Feed(vatsys.Network.Callsign ?? "You", buf, off, len, own: true);
     }
 
     public void Unhook()

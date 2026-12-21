@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using VSCSExtension.Core.Messaging;
 
 namespace VSCSExtension.Core.Playback.Audio;
 
@@ -33,16 +34,21 @@ public sealed class CoordRecorder
 
     private readonly object sync = new object();
     private readonly Dictionary<string, Stream> streams = new Dictionary<string, Stream>();
-    private readonly Action<RawRecording> onComplete;
-    private readonly Action<string>? onSpeechStart;
-    private readonly Func<DateTime> clock;
+    private readonly IRecordingSink sink;
+    private readonly IMessageBus bus;
+    private readonly TimeProvider time;
 
-    public CoordRecorder(Action<RawRecording> onComplete, Action<string>? onSpeechStart, Func<DateTime>? clock = null)
+    /// <param name="sink">Where each utterance goes.</param>
+    /// <param name="bus">Where <see cref="LineSpeechStarted"/> is published.</param>
+    /// <param name="time">The time.</param>
+    public CoordRecorder(IRecordingSink sink, IMessageBus bus, TimeProvider time)
     {
-        this.onComplete = onComplete;
-        this.onSpeechStart = onSpeechStart;
-        this.clock = clock ?? (() => DateTime.UtcNow);
+        this.sink = sink;
+        this.bus = bus;
+        this.time = time;
     }
+
+    private DateTime Now() => time.GetUtcNow().UtcDateTime;
 
     private static int Ms(int ms) => AudioFormat.SampleRate * ms / 1000;
 
@@ -54,7 +60,7 @@ public sealed class CoordRecorder
     {
         get
         {
-            var now = clock();
+            var now = Now();
             lock (sync) return streams.Values.Any(s => now - s.LastPacketUtc < StreamTimeout);
         }
     }
@@ -70,7 +76,7 @@ public sealed class CoordRecorder
     public void Feed(string user, byte[] pcm16, int offset, int byteCount, bool own)
     {
         if (string.IsNullOrEmpty(user) || pcm16 == null) return;
-        var now = clock();
+        var now = Now();
         List<RawRecording>? done = null;
         List<string>? started = null;
         lock (sync)
@@ -90,14 +96,14 @@ public sealed class CoordRecorder
                 if (result.Finished != null) (done ?? (done = new List<RawRecording>())).Add(result.Finished);
             }
         }
-        if (started != null) foreach (var u in started) onSpeechStart?.Invoke(u);
-        if (done != null) foreach (var r in done) onComplete(r);
+        if (started != null) foreach (var u in started) bus.Publish(new LineSpeechStarted(u));
+        if (done != null) foreach (var r in done) sink.Add(r);
     }
 
     /// <summary>Ends clips for streams that stopped (line closed or connection lost). Call regularly.</summary>
     public void Tick()
     {
-        var now = clock();
+        var now = Now();
         List<RawRecording>? done = null;
         lock (sync)
         {
@@ -111,7 +117,7 @@ public sealed class CoordRecorder
                 streams.Remove(key);
             }
         }
-        if (done != null) foreach (var r in done) onComplete(r);
+        if (done != null) foreach (var r in done) sink.Add(r);
     }
 
     /// <summary>Drops everything in progress (privacy wipe).</summary>

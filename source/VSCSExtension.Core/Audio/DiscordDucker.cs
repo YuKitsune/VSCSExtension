@@ -62,28 +62,24 @@ public sealed class DiscordDucker : IDisposable
 
     private readonly IAppVolume app;
     private readonly ILogger logger;
-    private readonly Func<bool> enabled;
-    private readonly Func<bool> busy;
-    private readonly Func<int> percent;
-    private readonly Func<TimeSpan?> resumeDelay;
-    private readonly Func<DateTime> clock;
+    private readonly IEffectsState effects;
+    private readonly TimeProvider time;
     private readonly object sync = new object();
-    private Timer? timer;
+    private ITimer? timer;
     private DateTime lastBusyUtc, lastDuckUtc, lastProbeUtc = DateTime.MinValue;
     private volatile DiscordState state = DiscordState.Off;
     private int duckedPercent = -1; // compared as a whole number: on 32-bit vatSys a float like 0.1 can differ from itself
     private int lastCount = -1;
 
-    public DiscordDucker(IAppVolume app, Func<bool> enabled, Func<bool> busy, Func<int> percent, Func<TimeSpan?> resumeDelay, ILogger logger, Func<DateTime>? clock = null)
+    public DiscordDucker(IAppVolume app, IEffectsState effects, TimeProvider time, ILogger logger)
     {
         this.app = app;
+        this.effects = effects;
+        this.time = time;
         this.logger = logger;
-        this.enabled = enabled;
-        this.busy = busy;
-        this.percent = percent;
-        this.resumeDelay = resumeDelay;
-        this.clock = clock ?? (() => DateTime.UtcNow);
     }
+
+    private DateTime Now() => time.GetUtcNow().UtcDateTime;
 
     /// <summary>True while this has Discord lowered.</summary>
     public bool Ducked { get; private set; }
@@ -91,19 +87,20 @@ public sealed class DiscordDucker : IDisposable
     /// <summary>What it can see of Discord right now (updated every couple of seconds while switched on).</summary>
     public DiscordState State => state;
 
-    public void Start(TimeSpan interval) => timer = new Timer(_ => Tick(), null, TimeSpan.Zero, interval);
+    public void Start(TimeSpan interval) => timer = time.CreateTimer(_ => Tick(), null, TimeSpan.Zero, interval);
 
     public void Tick()
     {
         if (!Monitor.TryEnter(sync)) return;
         try
         {
-            var now = clock();
-            bool on = enabled();
+            var now = Now();
+            var settings = effects.Settings;
+            bool on = settings.DuckDiscord;
             bool isBusy = false;
             if (on)
             {
-                try { isBusy = busy(); }
+                try { isBusy = effects.RadioBusy; }
                 catch (Exception ex) { logger.LogWarning("ducking check failed: {Error}", ex.GetType().Name); }
             }
 
@@ -118,7 +115,7 @@ public sealed class DiscordDucker : IDisposable
 
             if (Ducked)
             {
-                var delay = resumeDelay() ?? NeverFallback;
+                var delay = settings.MediaResumeDelay() ?? NeverFallback;
                 if (!on || (!isBusy && now - lastBusyUtc >= delay))
                 {
                     Ducked = false;
@@ -152,7 +149,7 @@ public sealed class DiscordDucker : IDisposable
         }
     }
 
-    private int Percent() => Math.Max(0, Math.Min(100, percent()));
+    private int Percent() => Math.Max(0, Math.Min(100, effects.Settings.DuckPercent));
 
     private void Duck(int byPercent, DateTime now)
     {

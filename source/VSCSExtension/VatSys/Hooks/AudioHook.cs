@@ -6,6 +6,7 @@ using GeoVR.Client;
 using Microsoft.Extensions.Logging;
 using NAudio.Wave.SampleProviders;
 using NAudio.Wave;
+using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Playback.Audio;
 
 namespace VSCSExtension.VatSys.Hooks;
@@ -17,37 +18,29 @@ namespace VSCSExtension.VatSys.Hooks;
 /// </summary>
 internal sealed class AudioHook : IDisposable
 {
-    private readonly Func<SoundcardSampleProvider?> getSoundcard;
-    private readonly ClipStore store;
-    private readonly ClipFinalizer finalizer;
+    private readonly IRecordingSink sink;
     private readonly ReplayPlayer player;
+    private readonly IMessageBus bus;
+    private readonly TimeProvider time;
     private readonly ILogger logger;
     private readonly Dictionary<ReceiverSampleProvider, ReceiverTap> taps = new Dictionary<ReceiverSampleProvider, ReceiverTap>();
     private readonly object tickLock = new object();
-    private readonly Func<bool>? isTransmitting;
-    private readonly Func<string?>? ownCallsign;
     private Timer? timer;
     private SoundcardSampleProvider? current;
 
-    /// <param name="isTransmitting">True while you're transmitting (vatSys PTT). Null: blocked transmissions aren't caught.</param>
-    /// <param name="ownCallsign">Your callsign.</param>
-    public AudioHook(Func<SoundcardSampleProvider?> getSoundcard, ClipStore store, ClipFinalizer finalizer, ReplayPlayer player,
-                     ILogger logger, Func<bool>? isTransmitting = null, Func<string?>? ownCallsign = null)
+    /// <param name="sink">Where the calls the receivers record go.</param>
+    /// <param name="player">The frequency replay player, put in the mix.</param>
+    /// <param name="bus">Where the receivers publish what they hear.</param>
+    /// <param name="time">The time.</param>
+    /// <param name="logger">Where diagnostics go.</param>
+    public AudioHook(IRecordingSink sink, ReplayPlayer player, IMessageBus bus, TimeProvider time, ILogger logger)
     {
-        this.getSoundcard = getSoundcard;
-        this.store = store;
-        this.finalizer = finalizer;
+        this.sink = sink;
         this.player = player;
+        this.bus = bus;
+        this.time = time;
         this.logger = logger;
-        this.isTransmitting = isTransmitting;
-        this.ownCallsign = ownCallsign;
     }
-
-    /// <summary>A new transmission has started on some frequency (raised on the audio thread).</summary>
-    public event EventHandler<uint>? RxStarted;
-
-    /// <summary>A station called on a frequency while you were transmitting on it (raised on the audio thread).</summary>
-    public event EventHandler<BlockedEventArgs>? Blocked;
 
     public bool IsHooked => current != null;
 
@@ -72,10 +65,8 @@ internal sealed class AudioHook : IDisposable
         if (!Monitor.TryEnter(tickLock)) return;
         try
         {
-            store.Prune(DateTime.UtcNow);
-
             SoundcardSampleProvider? ssp;
-            try { ssp = getSoundcard(); }
+            try { ssp = VatSysBridge.GetSoundcardSampleProvider(); }
             catch (Exception ex) { logger.LogWarning("soundcard lookup failed: {Error}", ex.GetType().Name); ssp = null; }
 
             if (!ReferenceEquals(ssp, current))
@@ -109,7 +100,7 @@ internal sealed class AudioHook : IDisposable
                 switch (sources[i])
                 {
                     case ReceiverSampleProvider receiver:
-                        var tap = new ReceiverTap(receiver, finalizer.Enqueue, OnRxStart, logger, isTransmitting, ownCallsign, OnBlocked);
+                        var tap = new ReceiverTap(receiver, sink, bus, time, logger);
                         sources[i] = tap;
                         taps[receiver] = tap;
                         break;
@@ -129,10 +120,6 @@ internal sealed class AudioHook : IDisposable
             }
         }
     }
-
-    private void OnRxStart(uint frequencyHz) => RxStarted?.Invoke(this, frequencyHz);
-
-    private void OnBlocked(uint frequencyHz, string callsign) => Blocked?.Invoke(this, new BlockedEventArgs(frequencyHz, callsign));
 
     /// <summary>Puts the original receivers back and removes the player.</summary>
     private void Unhook()
@@ -175,11 +162,4 @@ internal sealed class AudioHook : IDisposable
         timer?.Dispose();
         lock (tickLock) Unhook();
     }
-}
-
-internal sealed class BlockedEventArgs : EventArgs
-{
-    public BlockedEventArgs(uint frequencyHz, string callsign) { FrequencyHz = frequencyHz; Callsign = callsign; }
-    public uint FrequencyHz { get; }
-    public string Callsign { get; }
 }

@@ -14,7 +14,7 @@ namespace VSCSExtension.Core.Playback.Audio;
 /// on more than one receiver (only one carries the audio), so overlapping recordings of the
 /// same frequency are collapsed into the loudest one.
 /// </summary>
-public sealed class ClipFinalizer : IDisposable
+public sealed class ClipFinalizer : IDisposable, IRecordingSink
 {
     /// <summary>In stored (headroom-scaled) units; roughly 0.004 of real level.</summary>
     private const double SilenceRms = 0.0005;
@@ -33,10 +33,6 @@ public sealed class ClipFinalizer : IDisposable
         worker.Start();
     }
 
-    /// <summary>Raised (on the worker thread) after a clip is stored.</summary>
-    public event EventHandler<Clip>? ClipAdded;
-
-    private int inFlight;
     private int transmitted, received;
 
     /// <summary>Your own transmissions stored since this started (vatSys start). Not reset by wipes.</summary>
@@ -45,27 +41,16 @@ public sealed class ClipFinalizer : IDisposable
     /// <summary>Calls from others stored since this started; a better copy of the same call from another receiver isn't counted again.</summary>
     public int Received => Volatile.Read(ref received);
 
-    public void Enqueue(RawRecording rec)
+    /// <summary>Queues a recording to be stored as a call.</summary>
+    public void Add(RawRecording rec)
     {
         if (queue.IsAddingCompleted) return;
-        Interlocked.Increment(ref inFlight);
-        if (!queue.TryAdd(rec)) Interlocked.Decrement(ref inFlight);
-    }
-
-    /// <summary>Waits until everything queued so far has been processed. For tests.</summary>
-    public void Drain(TimeSpan timeout)
-    {
-        var deadline = DateTime.UtcNow + timeout;
-        while (Volatile.Read(ref inFlight) > 0 && DateTime.UtcNow < deadline) Thread.Sleep(5);
+        queue.TryAdd(rec);
     }
 
     public void DiscardPending()
     {
-        while (queue.TryTake(out var rec))
-        {
-            Array.Clear(rec.Pcm, 0, rec.Length);
-            Interlocked.Decrement(ref inFlight);
-        }
+        while (queue.TryTake(out var rec)) Array.Clear(rec.Pcm, 0, rec.Length);
     }
 
     private void Run()
@@ -74,11 +59,7 @@ public sealed class ClipFinalizer : IDisposable
         {
             try { Process(rec); }
             catch (Exception ex) { logger.LogWarning("finalize failed: {Error}", ex.GetType().Name); }
-            finally
-            {
-                Array.Clear(rec.Pcm, 0, rec.Length);
-                Interlocked.Decrement(ref inFlight);
-            }
+            finally { Array.Clear(rec.Pcm, 0, rec.Length); }
         }
     }
 
@@ -90,7 +71,6 @@ public sealed class ClipFinalizer : IDisposable
             var silent = new Clip(store.NextId(), rec.StartUtc, rec.EndUtc, rec.FrequencyHz, rec.Line,
                                   ParticipantsOf(rec), false, new List<byte[]>(), 0, rec.IsOwn, isSilent: true);
             store.Add(silent);
-            ClipAdded?.Invoke(this, silent);
             return;
         }
         double rms = Rms(rec.Pcm, rec.Length);
@@ -126,7 +106,6 @@ public sealed class ClipFinalizer : IDisposable
         {
             if (!store.Contains(id)) rmsById.Remove(id);
         }
-        ClipAdded?.Invoke(this, clip);
     }
 
     // A frequency call keeps its frequency even when nobody's callsign was caught

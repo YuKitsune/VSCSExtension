@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using VSCSExtension.Core.Messaging;
 
 namespace VSCSExtension.Core.Playback.Audio;
 
@@ -48,9 +49,9 @@ public sealed class ClipRecorder
 
     private enum State { Idle, Receiving, Hangover }
 
-    private readonly Action<RawRecording> onComplete;
-    private readonly Action<uint> onRxStart;
-    private readonly Func<DateTime> clock;
+    private readonly IRecordingSink sink;
+    private readonly IMessageBus bus;
+    private readonly TimeProvider time;
 
     private readonly short[] preRoll = new short[PreRollSamples];
     private int preRollPos;
@@ -68,12 +69,17 @@ public sealed class ClipRecorder
     private bool blockedWhileTransmitting;
     private volatile bool resetRequested;
 
-    public ClipRecorder(Action<RawRecording> onComplete, Action<uint> onRxStart, Func<DateTime>? clock = null)
+    /// <param name="sink">Where each transmission goes.</param>
+    /// <param name="bus">Where <see cref="FrequencyCallStarted"/> is published.</param>
+    /// <param name="time">The time.</param>
+    public ClipRecorder(IRecordingSink sink, IMessageBus bus, TimeProvider time)
     {
-        this.onComplete = onComplete;
-        this.onRxStart = onRxStart;
-        this.clock = clock ?? (() => DateTime.UtcNow);
+        this.sink = sink;
+        this.bus = bus;
+        this.time = time;
     }
+
+    private DateTime Now() => time.GetUtcNow().UtcDateTime;
 
     public bool IsRecording => state != State.Idle;
 
@@ -143,7 +149,7 @@ public sealed class ClipRecorder
     private void Start(uint frequencyHz)
     {
         frequency = frequencyHz;
-        startUtc = clock() - TimeSpan.FromSeconds(PreRollLength / (double)AudioFormat.SampleRate);
+        startUtc = Now() - TimeSpan.FromSeconds(PreRollLength / (double)AudioFormat.SampleRate);
         buffer = new short[InitialCapacity];
         length = 0;
         rxSamples = 0;
@@ -151,7 +157,7 @@ public sealed class ClipRecorder
         maxSimultaneous = 0;
         blockedWhileTransmitting = false;
         CopyPreRollInto();
-        onRxStart?.Invoke(frequencyHz);
+        bus.Publish(new FrequencyCallStarted(frequencyHz));
     }
 
     private void Finish(bool continueAfter)
@@ -160,12 +166,12 @@ public sealed class ClipRecorder
         bool carryBlocked = continueAfter && blockedWhileTransmitting;
         if (rxSamples >= MinRxSamples)
         {
-            onComplete(new RawRecording
+            sink.Add(new RawRecording
             {
                 Pcm = buffer,
                 Length = length,
                 StartUtc = startUtc,
-                EndUtc = clock(),
+                EndUtc = Now(),
                 FrequencyHz = frequency,
                 Callsigns = callsigns.ToList(),
                 Blocked = maxSimultaneous > 1,

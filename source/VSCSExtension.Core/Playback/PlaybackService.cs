@@ -1,8 +1,10 @@
 using Microsoft.Extensions.Logging;
 using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Playback.Audio;
 using VSCSExtension.Core.Radio;
+using VSCSExtension.Core.Session;
 
 namespace VSCSExtension.Core.Playback;
 
@@ -24,25 +26,35 @@ public sealed class PlaybackService : IDisposable
 
     readonly IRadioProvider _radio;
     readonly CoordinationService _coordination;
-    readonly AfkService _afk;
+    readonly ISessionProvider _session;
+    readonly IMessageBus _bus;
+    readonly TimeProvider _time;
     readonly ISettingsProvider<PlaybackSettings> _store;
     readonly ILogger _logger;
     readonly object _settingsSync = new();
+    readonly IDisposable[] _subscriptions;
     PlaybackSettings _settings;
-    Timer? _timer;
+    ITimer? _timer;
     int _callsChanged;
     bool _disposed;
 
     /// <param name="store">Where the settings are kept.</param>
-    /// <param name="radio">The controller's radio: transmitting stops a replay, and it names the frequencies.</param>
+    /// <param name="radio">The controller's radio: transmitting stops a replay, and the controller's own transmissions go out on its frequencies.</param>
     /// <param name="coordination">The lines, for who a line call was with.</param>
-    /// <param name="afk">AFK: calls made while away are kept, and the list is marked.</param>
+    /// <param name="session">The controller's callsign and position ID, for their own transmissions.</param>
+    /// <param name="bus">
+    /// What happens: a new call stops a replay (<see cref="FrequencyCallStarted"/>, <see cref="LineSpeechStarted"/>), and
+    /// calls made while AFK is on are kept (<see cref="AfkChanged"/>).
+    /// </param>
+    /// <param name="time">The time, which calls expire by.</param>
     /// <param name="logger">Where diagnostics go.</param>
     public PlaybackService(
         ISettingsProvider<PlaybackSettings> store,
         IRadioProvider radio,
         CoordinationService coordination,
-        AfkService afk,
+        ISessionProvider session,
+        IMessageBus bus,
+        TimeProvider time,
         ILogger<PlaybackService> logger)
     {
         _logger = logger;
@@ -52,11 +64,13 @@ public sealed class PlaybackService : IDisposable
         _store = store;
         _radio = radio;
         _coordination = coordination;
-        _afk = afk;
+        _session = session;
+        _bus = bus;
+        _time = time;
 
-        Store = new ClipStore();
+        Store = new ClipStore(ClipStore.MaxRetention, time);
         Player = new ReplayPlayer();
-        CoordStore = new ClipStore(ClipStore.CoordMaxRetention);
+        CoordStore = new ClipStore(ClipStore.CoordMaxRetention, time);
         CoordPlayer = new ReplayPlayer();
         Playlist = new Playlist(Store, Player, CoordStore, CoordPlayer, logger);
         Finalizer = new ClipFinalizer(Store, logger);
@@ -67,8 +81,13 @@ public sealed class PlaybackService : IDisposable
 
         Store.Changed += OnCallsChanged;
         CoordStore.Changed += OnCallsChanged;
-        _afk.Changed += OnAfkChanged;
         _radio.TransmittingChanged += OnTransmittingChanged;
+        _subscriptions =
+        [
+            bus.Subscribe<FrequencyCallStarted>(OnFrequencyCallStarted),
+            bus.Subscribe<LineSpeechStarted>(OnLineSpeechStarted),
+            bus.Subscribe<AfkChanged>(OnAfkChanged),
+        ];
 
         ApplySettings(_settings);
     }
@@ -123,7 +142,7 @@ public sealed class PlaybackService : IDisposable
     public event EventHandler? SettingsChanged;
 
     /// <summary>Starts keeping the state up to date.</summary>
-    public void Start() => _timer ??= new Timer(_ => Tick(), null, TickInterval, TickInterval);
+    public void Start() => _timer ??= _time.CreateTimer(_ => Tick(), null, TickInterval, TickInterval);
 
     /// <summary>Calls cannot be recorded with this vatSys: the UI shows why.</summary>
     public void Disable(string reason)
@@ -143,30 +162,14 @@ public sealed class PlaybackService : IDisposable
     {
         if (CoordRecorder is not null) return;
         CoordFinalizer = new ClipFinalizer(CoordStore, _logger);
-        CoordConversation = new CoordConversation(
-            CoordFinalizer.Enqueue,
-            Store.Snapshot,
-            // One call per line call, pauses included: the line's state, backed up by line audio arriving
-            lineOpen: () => CoordRecorder?.LineOpen ?? false,
-            lines: ActiveLines);
-        CoordRecorder = new CoordRecorder(
-            CoordConversation.Add,
-            _ =>
-            {
-                if (Settings.StopOnNewCall) CoordPlayer.Stop();
-            });
+        CoordConversation = new CoordConversation(CoordFinalizer, Store, _time);
+        CoordRecorder = new CoordRecorder(CoordConversation, _bus, _time);
     }
 
-    /// <summary>Records the controller's own frequency transmissions, from the microphone.</summary>
-    /// <param name="transmittingOnFrequency">A frequency transmission is going out (not a SELCAL, say).</param>
-    /// <param name="describe">The frequencies transmitted on, and the controller's callsign and position ID.</param>
-    /// <param name="micGainDb">The gain, in dB, applied to the microphone before it is sent.</param>
-    public void EnableOwnTransmissions(
-        Func<bool> transmittingOnFrequency,
-        Func<(IReadOnlyList<uint> FrequenciesHz, string Callsign, string? PositionId)> describe,
-        Func<float> micGainDb)
+    /// <summary>Records the controller's own frequency transmissions, from <paramref name="microphone"/>.</summary>
+    public void EnableOwnTransmissions(IMicrophone microphone)
     {
-        OwnTx ??= new OwnTxRecorder(Finalizer.Enqueue, transmittingOnFrequency, describe, gainDb: micGainDb);
+        OwnTx ??= new OwnTxRecorder(Finalizer, microphone, _radio, _session, _time);
     }
 
     // ------------------------------------------------------------------ what the UI does
@@ -271,10 +274,16 @@ public sealed class PlaybackService : IDisposable
 
     // ------------------------------------------------------------------ what happens in vatSys
 
-    /// <summary>A new call has started on a frequency (on the audio thread).</summary>
-    public void OnFrequencyCallStarted()
+    // On the audio thread
+    void OnFrequencyCallStarted(FrequencyCallStarted message)
     {
         if (Settings.StopOnNewCall) Player.Stop();
+    }
+
+    // On vatSys's Mumble thread
+    void OnLineSpeechStarted(LineSpeechStarted message)
+    {
+        if (Settings.StopOnNewCall) CoordPlayer.Stop();
     }
 
     /// <summary>
@@ -358,11 +367,10 @@ public sealed class PlaybackService : IDisposable
     // ------------------------------------------------------------------ housekeeping
 
     // Calls made while away are kept until the usual keep time after AFK ends
-    void OnAfkChanged(object? sender, EventArgs e)
+    void OnAfkChanged(AfkChanged message)
     {
-        var hold = _afk.On;
-        Store.HoldNew = hold;
-        CoordStore.HoldNew = hold;
+        Store.HoldNew = message.On;
+        CoordStore.HoldNew = message.On;
     }
 
     void ApplySettings(PlaybackSettings settings)
@@ -382,9 +390,11 @@ public sealed class PlaybackService : IDisposable
         if (_disposed) return;
         try
         {
-            var now = DateTime.UtcNow;
-            Store.Prune(now);
-            CoordStore.Prune(now);
+            Store.Prune();
+            CoordStore.Prune();
+            // A line call lasts as long as its line is open, pauses included: the lines' state, backed up by line audio
+            // arriving
+            CoordConversation?.Tick(ActiveLines(), CoordRecorder?.LineOpen ?? false);
 
             if (Interlocked.Exchange(ref _callsChanged, 0) == 1) CallsChanged?.Invoke(this, EventArgs.Empty);
             StateChanged?.Invoke(this, EventArgs.Empty);
@@ -400,7 +410,7 @@ public sealed class PlaybackService : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _afk.Changed -= OnAfkChanged;
+        foreach (var subscription in _subscriptions) subscription.Dispose();
         _radio.TransmittingChanged -= OnTransmittingChanged;
         Try(() => _timer?.Dispose());
         Try(() => CoordFinalizer?.Dispose());

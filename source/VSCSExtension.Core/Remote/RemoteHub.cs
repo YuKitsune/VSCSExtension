@@ -4,6 +4,7 @@ using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Playback;
 using VSCSExtension.Core.Radar;
 using VSCSExtension.Core.Radio;
@@ -278,6 +279,7 @@ public sealed class RemoteHub : IDisposable
     readonly AfkService _afk;
     readonly AlertService _alerts;
     readonly AudioEffects _effects;
+    readonly IDisposable[] _subscriptions;
 
     // The last of each event sent regularly, so that it only goes out again when it has changed
     readonly Dictionary<string, string> _lastSent = new(StringComparer.Ordinal);
@@ -296,10 +298,11 @@ public sealed class RemoteHub : IDisposable
         AfkService afk,
         AlertService alerts,
         AudioEffects effects,
+        IMessageBus bus,
+        TimeProvider time,
         IDesktopWindow? window = null,
         IRemoteAccess? remoteAccess = null,
-        ILineColourProvider? lineColours = null,
-        Func<DateTimeOffset>? now = null)
+        ILineColourProvider? lineColours = null)
     {
         _coordination = coordination;
         _radio = radio;
@@ -315,7 +318,7 @@ public sealed class RemoteHub : IDisposable
         _afk = afk;
         _alerts = alerts;
         _effects = effects;
-        _calls = new CallHistory(now);
+        _calls = new CallHistory(time);
         _calls.Update(_coordination.GetLines());
         _calls.Changed += OnCallsChanged;
 
@@ -334,7 +337,7 @@ public sealed class RemoteHub : IDisposable
         _playback.StateChanged += OnPlaybackStateChanged;
         _playback.CallsChanged += OnPlaybackCallsChanged;
         _playback.SettingsChanged += OnPlaybackSettingsChanged;
-        _afk.Changed += OnAfkChanged;
+        _subscriptions = [bus.Subscribe<AfkChanged>(_ => Emit(Events.Afk, _afk.GetState()))];
         _alerts.BlockedChanged += OnBlockedChanged;
         _alerts.SettingsChanged += OnAlertSettingsChanged;
         _effects.SettingsChanged += OnEffectsChanged;
@@ -685,7 +688,6 @@ public sealed class RemoteHub : IDisposable
 
     void OnPlaybackSettingsChanged(object? sender, EventArgs e) => Emit(Events.PlaybackSettings, _playback.GetSettings());
 
-    void OnAfkChanged(object? sender, EventArgs e) => Emit(Events.Afk, _afk.GetState());
 
     // Raised about five times a second, as for the playback state
     void OnBlockedChanged(object? sender, EventArgs e) => EmitIfChanged(Events.Blocked, _alerts.GetBlocked());
@@ -770,7 +772,7 @@ public sealed class RemoteHub : IDisposable
         _playback.StateChanged -= OnPlaybackStateChanged;
         _playback.CallsChanged -= OnPlaybackCallsChanged;
         _playback.SettingsChanged -= OnPlaybackSettingsChanged;
-        _afk.Changed -= OnAfkChanged;
+        foreach (var subscription in _subscriptions) subscription.Dispose();
         _alerts.BlockedChanged -= OnBlockedChanged;
         _alerts.SettingsChanged -= OnAlertSettingsChanged;
         _effects.SettingsChanged -= OnEffectsChanged;

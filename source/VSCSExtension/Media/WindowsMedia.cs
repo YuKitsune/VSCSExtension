@@ -28,9 +28,9 @@ internal sealed class WindowsMedia : IMediaControl, IDisposable
 
     public WindowsMedia(ILogger logger) => this.logger = logger;
 
-    public void PausePlaying() => Enqueue(PauseNow);
+    public void PausePlaying() => Enqueue(Pause);
 
-    public void ResumePaused() => Enqueue(ResumeNow);
+    public void ResumePaused() => Enqueue(Resume);
 
     public void Forget() => Enqueue(() => { paused.Clear(); return Task.CompletedTask; });
 
@@ -54,7 +54,7 @@ internal sealed class WindowsMedia : IMediaControl, IDisposable
         }
     }
 
-    private async Task<GlobalSystemMediaTransportControlsSessionManager?> Manager()
+    private async Task<GlobalSystemMediaTransportControlsSessionManager?> TryGetManager()
     {
         if (manager != null || unavailable) return manager;
         try
@@ -70,9 +70,9 @@ internal sealed class WindowsMedia : IMediaControl, IDisposable
         return manager;
     }
 
-    private async Task PauseNow()
+    private async Task Pause()
     {
-        var m = await Manager().ConfigureAwait(false);
+        var m = await TryGetManager().ConfigureAwait(false);
         if (m == null) return;
         foreach (var session in m.GetSessions())
         {
@@ -89,7 +89,7 @@ internal sealed class WindowsMedia : IMediaControl, IDisposable
         }
     }
 
-    private async Task ResumeNow()
+    private async Task Resume()
     {
         var toResume = paused.ToArray();
         paused.Clear();

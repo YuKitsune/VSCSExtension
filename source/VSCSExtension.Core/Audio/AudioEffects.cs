@@ -14,7 +14,7 @@ namespace VSCSExtension.Core.Audio;
 /// paused), or a tone plays. The extension gives it Windows' media controls (<see cref="EnableMediaPause"/>) and
 /// Discord's volume (<see cref="EnableDiscordDuck"/>). Thread-safe.
 /// </remarks>
-public sealed class AudioEffects : IDisposable
+public sealed class AudioEffects : IEffectsState, IDisposable
 {
     static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(100);
 
@@ -23,6 +23,7 @@ public sealed class AudioEffects : IDisposable
     readonly PlaybackService _playback;
     readonly AlertService _alerts;
     readonly ISettingsProvider<EffectsSettings> _store;
+    readonly TimeProvider _time;
     readonly ILogger _logger;
     readonly Random _quackDice = new();
     readonly object _settingsSync = new();
@@ -37,6 +38,7 @@ public sealed class AudioEffects : IDisposable
     /// <param name="coordination">An open line makes the radio busy.</param>
     /// <param name="playback">A replay makes the radio busy.</param>
     /// <param name="alerts">A tone makes the radio busy.</param>
+    /// <param name="time">The time, which media resumes by.</param>
     /// <param name="logger">Where diagnostics go.</param>
     public AudioEffects(
         ISettingsProvider<EffectsSettings> store,
@@ -44,8 +46,10 @@ public sealed class AudioEffects : IDisposable
         CoordinationService coordination,
         PlaybackService playback,
         AlertService alerts,
+        TimeProvider time,
         ILogger<AudioEffects> logger)
     {
+        _time = time;
         _logger = logger;
         _settings = store.Load().Clone();
         _settings.Normalise();
@@ -75,7 +79,7 @@ public sealed class AudioEffects : IDisposable
     {
         if (_mediaPauser is not null) return;
         _media = media;
-        _mediaPauser = new MediaPauser(media, () => Settings.PauseMedia, RadioBusy, () => Settings.MediaResumeDelay(), _logger);
+        _mediaPauser = new MediaPauser(media, this, _time, _logger);
         _mediaPauser.Start(Interval);
     }
 
@@ -83,7 +87,7 @@ public sealed class AudioEffects : IDisposable
     public void EnableDiscordDuck(IAppVolume discord)
     {
         if (_ducker is not null) return;
-        _ducker = new DiscordDucker(discord, () => Settings.DuckDiscord, RadioBusy, () => Settings.DuckPercent, () => Settings.MediaResumeDelay(), _logger);
+        _ducker = new DiscordDucker(discord, this, _time, _logger);
         _ducker.Start(Interval);
     }
 
@@ -108,24 +112,25 @@ public sealed class AudioEffects : IDisposable
         return applied.Clone();
     }
 
-    /// <summary>
-    /// Receiving, transmitting, a line open, a replay playing (not paused), or a tone playing: other apps' media waits.
-    /// </summary>
-    public bool RadioBusy()
+    public bool RadioBusy
     {
-        try
+        get
         {
-            return _playback.Replaying
-                   || _alerts.Tones.IsPlaying
-                   || _radio.Receiving
-                   || _radio.Transmitting
-                   || _playback.LineAudio
-                   || _coordination.GetLines().Any(l => l.Type is LineType.Hotline or LineType.Coldline && l.State == LineState.Connected);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning("busy check failed: {Error}", ex.GetType().Name);
-            return false;
+            try
+            {
+                return _playback.Replaying
+                       || _alerts.Tones.IsPlaying
+                       || _radio.Receiving
+                       || _radio.Transmitting
+                       || _playback.LineAudio
+                       || _coordination.GetLines()
+                           .Any(l => l.Type is LineType.Hotline or LineType.Coldline && l.State == LineState.Connected);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("busy check failed: {Error}", ex.GetType().Name);
+                return false;
+            }
         }
     }
 

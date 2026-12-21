@@ -16,7 +16,7 @@ namespace VSCSExtension.Core.Playback.Audio;
 /// even if they never spoke.
 /// Each utterance is checked for frequency bleed before it's mixed in (see <see cref="CoordBleed"/>).
 /// </summary>
-public sealed class CoordConversation
+public sealed class CoordConversation : IRecordingSink
 {
     /// <summary>How long after the line closes (or, with no line information, after the last word) a call ends.</summary>
     public static readonly TimeSpan Gap = TimeSpan.FromSeconds(4);
@@ -27,11 +27,9 @@ public sealed class CoordConversation
     public const double MaxBoost = 8;
 
     private readonly object sync = new object();
-    private readonly Action<RawRecording> onComplete;
-    private readonly Func<IReadOnlyList<Clip>> freqClips;
-    private readonly Func<DateTime> clock;
-    private readonly Func<bool> lineOpen;
-    private readonly Func<IReadOnlyList<CoordLineInfo>> lines;
+    private readonly IRecordingSink sink;
+    private readonly ClipStore frequencyCalls;
+    private readonly TimeProvider time;
     private DateTime lastOpenUtc = DateTime.MinValue;
 
     // Lines open during the current call (or just before it): who it was with, and what kind.
@@ -46,15 +44,17 @@ public sealed class CoordConversation
     /// <summary>Line calls logged with nobody speaking.</summary>
     public int SilentCalls { get { lock (sync) return silent; } }
 
-    public CoordConversation(Action<RawRecording> onComplete, Func<IReadOnlyList<Clip>> freqClips, Func<DateTime>? clock = null,
-                             Func<bool>? lineOpen = null, Func<IReadOnlyList<CoordLineInfo>>? lines = null)
+    /// <param name="sink">Where each line call goes.</param>
+    /// <param name="frequencyCalls">The frequency calls, to find frequency audio that bled into the line.</param>
+    /// <param name="time">The time.</param>
+    public CoordConversation(IRecordingSink sink, ClipStore frequencyCalls, TimeProvider time)
     {
-        this.lineOpen = lineOpen ?? (() => false);
-        this.lines = lines ?? (() => Array.Empty<CoordLineInfo>());
-        this.onComplete = onComplete;
-        this.freqClips = freqClips ?? (() => Array.Empty<Clip>());
-        this.clock = clock ?? (() => DateTime.UtcNow);
+        this.sink = sink;
+        this.frequencyCalls = frequencyCalls;
+        this.time = time;
     }
+
+    private DateTime Now() => time.GetUtcNow().UtcDateTime;
 
     /// <summary>Utterances heard from other controllers / from you, and copies dropped as frequency bleed.</summary>
     public (int remote, int own, int dropped) Counts
@@ -80,25 +80,28 @@ public sealed class CoordConversation
             }
             parts.Add(utterance);
         }
-        if (flushed != null) onComplete(flushed);
+        if (flushed != null) sink.Add(flushed);
     }
 
-    /// <summary>Ends the conversation once the line has been closed (or silent, without line information) for <see cref="Gap"/>. Call regularly.</summary>
-    public void Tick()
+    /// <summary>
+    /// Ends the conversation once the line has been closed (or silent, without line information) for <see cref="Gap"/>.
+    /// Call regularly.
+    /// </summary>
+    /// <param name="lines">The hotlines and coldlines with a call on them now.</param>
+    /// <param name="lineAudio">Line audio is arriving now, which keeps the call going without line information.</param>
+    public void Tick(IReadOnlyList<CoordLineInfo> lines, bool lineAudio)
     {
         RawRecording? flushed = null;
         lock (sync)
         {
-            var now = clock();
-            IReadOnlyList<CoordLineInfo> current;
-            try { current = lines() ?? Array.Empty<CoordLineInfo>(); } catch { current = Array.Empty<CoordLineInfo>(); }
-            var open = current.Where(l => l.IsOpen).ToList();
+            var now = Now();
+            var open = lines.Where(l => l.IsOpen).ToList();
             if (open.Count > 0 && callLines.Count == 0) callOpenedUtc = now;
             foreach (var l in open)
             {
                 if (!callLines.Contains(l)) callLines.Add(l);
             }
-            if (open.Count > 0 || lineOpen()) lastOpenUtc = now;
+            if (open.Count > 0 || lineAudio) lastOpenUtc = now;
             if (parts.Count > 0 && now - LastActivity() > Gap) flushed = Flush();
             // A line that opened and closed with nobody talking: logged as a silent call.
             else if (parts.Count == 0 && callLines.Count > 0 && now - lastOpenUtc > Gap)
@@ -108,7 +111,7 @@ public sealed class CoordConversation
                 callHadSpeech = false;
             }
         }
-        if (flushed != null) onComplete(flushed);
+        if (flushed != null) sink.Add(flushed);
     }
 
     /// <summary>The later of the last word and the last moment the line was seen open.</summary>
@@ -132,7 +135,7 @@ public sealed class CoordConversation
     private RawRecording? Flush()
     {
         // Bleed check now, a few seconds after the talking: any frequency clip it duplicates has landed by then.
-        var freq = freqClips();
+        var freq = frequencyCalls.Snapshot();
         var kept = new List<RawRecording>();
         foreach (var p in parts)
         {
@@ -146,8 +149,8 @@ public sealed class CoordConversation
         parts.Clear();
         var withLines = callLines.ToList();
         // Lines still open carry on into the next part of a split call; closed ones are done with.
-        if (clock() - lastOpenUtc > TimeSpan.FromSeconds(1)) { callLines.Clear(); callHadSpeech = false; }
-        else { callOpenedUtc = clock(); callHadSpeech |= kept.Count > 0; }
+        if (Now() - lastOpenUtc > TimeSpan.FromSeconds(1)) { callLines.Clear(); callHadSpeech = false; }
+        else { callOpenedUtc = Now(); callHadSpeech |= kept.Count > 0; }
         // Everything said was frequency bleed: still a line call, just a silent one.
         if (kept.Count == 0) return withLines.Count > 0 ? SilentCall(withLines) : null;
 

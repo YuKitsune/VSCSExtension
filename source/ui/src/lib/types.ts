@@ -55,6 +55,8 @@ export type SessionInfo = {
     callsign: string | null;
     /** Connected as a controller, who may transmit. False for observers. */
     canTransmit: boolean;
+    /** The controller's position ID ("SAN"), if their position has one. */
+    positionId: string | null;
 };
 
 /** The pilot selected on the radar. PLAY BACK highlights their calls. */

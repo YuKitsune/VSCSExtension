@@ -4,6 +4,8 @@ using GeoVR.Client;
 using GeoVR.Shared;
 using Microsoft.Extensions.Logging;
 using NAudio.Wave;
+using VSCSExtension.Core.Alerts;
+using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Playback.Audio;
 
 namespace VSCSExtension.VatSys.Hooks;
@@ -14,38 +16,34 @@ namespace VSCSExtension.VatSys.Hooks;
 /// <para>
 /// Blocked transmissions: while you transmit, AFV mutes the receivers you're transmitting on, and a muted
 /// receiver drops every packet (SoundcardSampleProvider.AddOpusSamples), so a station calling at the same
-/// time is never heard or seen. When <c>isTransmitting</c> says you're transmitting and AFV has muted this
-/// receiver, the tap un-mutes it and outputs silence itself instead: you hear exactly what AFV would have
-/// given you (nothing), but the call is recorded and reported through <c>onBlocked</c>. When you stop
-/// transmitting the silence ends, so the rest of the call plays as it normally would.
+/// time is never heard or seen. When you're transmitting and AFV has muted this receiver, the tap un-mutes
+/// it and outputs silence itself instead: you hear exactly what AFV would have given you (nothing), but the
+/// call is recorded and <see cref="BlockedWhileTransmitting"/> is published. When you stop transmitting the
+/// silence ends, so the rest of the call plays as it normally would.
 /// </para>
 /// </summary>
 internal sealed class ReceiverTap : ISampleProvider
 {
     private readonly ClipRecorder recorder;
     private readonly ILogger logger;
-    private readonly Func<bool>? isTransmitting;
-    private readonly Func<string?>? ownCallsign;
-    private readonly Action<uint, string>? onBlocked;
+    private readonly IMessageBus bus;
     private volatile bool detached;
 
     private volatile bool silencing;   // we un-muted this receiver for your transmission: output nothing
     private bool reported;             // audio thread only: a station blocking this transmission has been reported
     private volatile bool blocking;  // a station is blocking your transmission on it right now
 
-    /// <param name="isTransmitting">True while you're transmitting; null leaves AFV's mute alone.</param>
-    /// <param name="ownCallsign">Your callsign: never counted as blocking you.</param>
-    /// <param name="onBlocked">A station started calling on this frequency while you were transmitting
-    /// (frequency, their callsign). Once per transmission; raised on the audio thread.</param>
-    public ReceiverTap(ReceiverSampleProvider receiver, Action<RawRecording> onComplete, Action<uint> onRxStart, ILogger logger,
-                       Func<bool>? isTransmitting = null, Func<string?>? ownCallsign = null, Action<uint, string>? onBlocked = null)
+    /// <param name="receiver">The receiver it stands in for.</param>
+    /// <param name="sink">Where the calls it records go.</param>
+    /// <param name="bus">Where <see cref="BlockedWhileTransmitting"/> and the recorder's messages are published.</param>
+    /// <param name="time">The time.</param>
+    /// <param name="logger">Where diagnostics go.</param>
+    public ReceiverTap(ReceiverSampleProvider receiver, IRecordingSink sink, IMessageBus bus, TimeProvider time, ILogger logger)
     {
         Receiver = receiver;
+        this.bus = bus;
         this.logger = logger;
-        recorder = new ClipRecorder(onComplete, onRxStart);
-        this.isTransmitting = isTransmitting;
-        this.ownCallsign = ownCallsign;
-        this.onBlocked = onBlocked;
+        recorder = new ClipRecorder(sink, bus, time);
         receiver.ReceivingCallsignsChanged += Receiver_ReceivingCallsignsChanged;
     }
 
@@ -77,10 +75,9 @@ internal sealed class ReceiverTap : ISampleProvider
 
     private void FollowTransmit()
     {
-        if (isTransmitting == null) return;
         try
         {
-            bool tx = isTransmitting();
+            bool tx = vatsys.Audio.Transmitting;
             // Once silencing, keep it up until you stop transmitting: the receiver is un-muted, so stopping early would
             // let through the call that blocks your transmission.
             if (tx && Receiver.Mute)
@@ -129,8 +126,7 @@ internal sealed class ReceiverTap : ISampleProvider
                     if (!reported)
                     {
                         reported = true;
-                        try { onBlocked?.Invoke(Receiver.Frequency, others[0]); }
-                        catch (Exception ex) { logger.LogWarning("blocked report failed: {Error}", ex.GetType().Name); }
+                        bus.Publish(new BlockedWhileTransmitting(Receiver.Frequency, others[0]));
                     }
                 }
                 return;
@@ -143,7 +139,7 @@ internal sealed class ReceiverTap : ISampleProvider
 
     private string? SafeOwnCallsign()
     {
-        try { return ownCallsign?.Invoke(); }
+        try { return vatsys.Network.Callsign; }
         catch { return null; }
     }
 
@@ -154,7 +150,7 @@ internal sealed class ReceiverTap : ISampleProvider
         silencing = false;
         blocking = false;
         bool tx;
-        try { tx = isTransmitting?.Invoke() ?? false; }
+        try { tx = vatsys.Audio.Transmitting; }
         catch { tx = true; } // can't tell: err on the side of hearing nothing while you transmit
         if (tx) Receiver.Mute = true;
     }

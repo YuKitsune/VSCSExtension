@@ -3,6 +3,7 @@ using vatsys;
 using VatSysExtensions.Core;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
+using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Playback.Audio;
 using VSCSExtension.Core.Playback;
 using VSCSExtension.Media;
@@ -26,6 +27,8 @@ sealed class VatSysHooks(
     AlertService alerts,
     AudioEffects effects,
     VatSysRadioProvider radio,
+    IMessageBus bus,
+    TimeProvider time,
     ILoggerFactory loggerFactory,
     IErrorWindow errorWindow) : IDisposable
 {
@@ -122,24 +125,13 @@ sealed class VatSysHooks(
 
     void StartFrequency()
     {
-        var hook = new AudioHook(
-            VatSysBridge.GetSoundcardSampleProvider,
-            playback.Store,
-            playback.Finalizer,
-            playback.Player,
-            loggerFactory.CreateLogger<AudioHook>(),
-            isTransmitting: () => Audio.Transmitting,
-            ownCallsign: () => Network.Callsign);
-        hook.RxStarted += OnRxStarted;
-        hook.Blocked += OnBlocked;
+        var hook = new AudioHook(playback.Finalizer, playback.Player, bus, time, loggerFactory.CreateLogger<AudioHook>());
         hook.Start(HookInterval);
         _hook = hook;
         radio.Receivers = hook;
         _stopActions.Push(() =>
         {
             radio.Receivers = null;
-            hook.RxStarted -= OnRxStarted;
-            hook.Blocked -= OnBlocked;
             hook.Dispose();
             _hook = null;
         });
@@ -163,8 +155,7 @@ sealed class VatSysHooks(
         }
 
         playback.EnableCoord();
-        var hook = new CoordHook(VatSysBridge.GetMumble, playback.CoordRecorder!, playback.CoordPlayer, playback.CoordStore,
-            loggerFactory.CreateLogger<CoordHook>(), playback.CoordConversation!.Tick);
+        var hook = new CoordHook(playback.CoordRecorder!, playback.CoordPlayer, loggerFactory.CreateLogger<CoordHook>());
         hook.Start(LineInterval);
         _stopActions.Push(hook.Dispose);
     }
@@ -179,23 +170,12 @@ sealed class VatSysHooks(
             return;
         }
 
-        playback.EnableOwnTransmissions(
-            transmittingOnFrequency: () => Audio.Transmitting && !Audio.SelcalTransmitting && AFV.IsConnected,
-            describe: DescribeTransmit,
-            micGainDb: () => AFV.InputVolume);
+        playback.EnableOwnTransmissions(new VatSysMicrophone());
         // Without line calls, your side of a line call has nowhere to go: a recorder that drops it
-        var coord = playback.CoordRecorder ?? new CoordRecorder(r => Array.Clear(r.Pcm, 0, r.Length), null);
-        var hook = new MicHook(VatSysBridge.GetAfvInputMix, VatSysBridge.GetMumble, playback.OwnTx!, coord, () => Network.Callsign,
-            () => effects.Settings.MainsNoise, loggerFactory.CreateLogger<MicHook>());
+        var coord = playback.CoordRecorder ?? new CoordRecorder(DiscardingSink.Instance, bus, time);
+        var hook = new MicHook(playback.OwnTx!, coord, effects, loggerFactory.CreateLogger<MicHook>());
         hook.Start(LineInterval);
         _stopActions.Push(hook.Dispose);
-    }
-
-    // The frequencies the controller transmits on, and their callsign and position ID
-    static (IReadOnlyList<uint> FrequenciesHz, string Callsign, string? PositionId) DescribeTransmit()
-    {
-        var frequencies = Audio.VSCSFrequencies.ToList().Where(f => f.Transmit).Select(f => f.Frequency).ToList();
-        return (frequencies, Network.Callsign, PositionIds.FindByCallsign(Network.Callsign));
     }
 
     // Pause Media and Duck Discord
@@ -226,12 +206,7 @@ sealed class VatSysHooks(
     {
         try
         {
-            var handoff = new HandoffMonitor(
-                alerts.Tones,
-                () => alerts.Settings.HandoffAlert,
-                () => alerts.Settings.HandoffRepeat(),
-                loggerFactory.CreateLogger<HandoffMonitor>(),
-                errorWindow);
+            var handoff = new HandoffMonitor(alerts, time, loggerFactory.CreateLogger<HandoffMonitor>(), errorWindow);
             handoff.Start();
             _stopActions.Push(handoff.Dispose);
         }
@@ -280,11 +255,6 @@ sealed class VatSysHooks(
     }
 
     // ------------------------------------------------------------------ vatSys's events (vatSys must never see an exception)
-
-    void OnRxStarted(object? sender, uint frequencyHz) => Guard(playback.OnFrequencyCallStarted);
-
-    void OnBlocked(object? sender, BlockedEventArgs e) =>
-        Guard(() => alerts.OnBlocked(e.FrequencyHz, e.Callsign, Audio.Transmitting));
 
     void OnAfvDisconnected(object? sender, EventArgs e) => Guard(() =>
     {

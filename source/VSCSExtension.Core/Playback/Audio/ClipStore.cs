@@ -22,14 +22,16 @@ public sealed class ClipStore
     private readonly object sync = new object();
     private readonly List<Clip> clips = new List<Clip>();
     private readonly TimeSpan cap;
+    private readonly TimeProvider time;
     private TimeSpan retention;
     private long nextId;
 
-    public ClipStore() : this(MaxRetention) { }
-
-    public ClipStore(TimeSpan cap)
+    /// <param name="cap">The longest calls are kept, whatever the settings say.</param>
+    /// <param name="time">The time, which calls expire by.</param>
+    public ClipStore(TimeSpan cap, TimeProvider time)
     {
         this.cap = cap;
+        this.time = time;
         retention = cap;
     }
 
@@ -46,7 +48,7 @@ public sealed class ClipStore
             if (value <= TimeSpan.Zero) value = TimeSpan.FromMinutes(1);
             if (value > cap) value = cap;
             lock (sync) retention = value;
-            Prune(DateTime.UtcNow);
+            Prune();
         }
     }
 
@@ -59,11 +61,12 @@ public sealed class ClipStore
     public bool HoldNew
     {
         get { lock (sync) return holdNew; }
-        set => SetHoldNew(value, DateTime.UtcNow);
+        set => SetHoldNew(value);
     }
 
-    internal void SetHoldNew(bool hold, DateTime nowUtc)
+    private void SetHoldNew(bool hold)
     {
+        var nowUtc = Now();
         lock (sync)
         {
             if (holdNew == hold) return;
@@ -77,8 +80,10 @@ public sealed class ClipStore
                 }
             }
         }
-        Prune(nowUtc);
+        Prune();
     }
+
+    private DateTime Now() => time.GetUtcNow().UtcDateTime;
 
     public long NextId() => System.Threading.Interlocked.Increment(ref nextId);
 
@@ -119,8 +124,10 @@ public sealed class ClipStore
 
     public int Count { get { lock (sync) return clips.Count; } }
 
-    public void Prune(DateTime nowUtc)
+    /// <summary>Wipes the calls kept longer than the retention.</summary>
+    public void Prune()
     {
+        var nowUtc = Now();
         bool changed = false;
         lock (sync)
         {

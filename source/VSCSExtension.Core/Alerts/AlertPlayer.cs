@@ -20,7 +20,7 @@ public interface IAlertOutput
 /// for refused), the Blocked tone and the quack through an <see cref="IAlertOutput"/>. Generated in memory:
 /// nothing is read from or written to disk. Calls queue in order on a background task, never blocking vatSys.
 /// </summary>
-public sealed class AlertPlayer(IAlertOutput output, ILogger logger)
+public sealed class AlertPlayer(IAlertOutput output, TimeProvider time, ILogger logger)
 {
     private readonly object sync = new object();
     private Task queue = Task.CompletedTask;
@@ -30,14 +30,16 @@ public sealed class AlertPlayer(IAlertOutput output, ILogger logger)
     public float Volume { get; set; } = 1f;
 
     /// <summary>True while a tone is playing (for Pause Media).</summary>
-    public bool IsPlaying { get { lock (sync) return DateTime.UtcNow < playingUntilUtc; } }
+    public bool IsPlaying { get { lock (sync) return Now() < playingUntilUtc; } }
+
+    private DateTime Now() => time.GetUtcNow().UtcDateTime;
 
     public void Play(AlertTone tone)
     {
         // Busy from now until the tone ends (or, if tones queue up, until the last one does).
         lock (sync)
         {
-            var now = DateTime.UtcNow;
+            var now = Now();
             playingUntilUtc = (playingUntilUtc > now ? playingUntilUtc : now) + LengthOf(tone);
             queue = queue.ContinueWith(_ => PlayNow(tone), TaskScheduler.Default);
         }

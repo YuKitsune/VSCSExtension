@@ -14,24 +14,18 @@ namespace VSCSExtension.VatSys.Hooks;
 /// </summary>
 internal sealed class CoordHook : IDisposable
 {
-    private readonly Func<object?> getMumble;
     private readonly CoordRecorder recorder;
     private readonly ReplayPlayer player;
-    private readonly ClipStore store;
     private readonly ILogger logger;
-    private readonly Action? onTick;
     private readonly object sync = new object();
     private Timer? timer;
     private object? protocol;
     private Delegate? subscription;
     private MixingSampleProvider? mixer;
 
-    public CoordHook(Func<object?> getMumble, CoordRecorder recorder, ReplayPlayer player, ClipStore store, ILogger logger, Action? onTick = null)
+    public CoordHook(CoordRecorder recorder, ReplayPlayer player, ILogger logger)
     {
-        this.onTick = onTick;
-        this.store = store;
         this.logger = logger;
-        this.getMumble = getMumble;
         this.recorder = recorder;
         this.player = player;
     }
@@ -53,7 +47,7 @@ internal sealed class CoordHook : IDisposable
     {
         lock (sync)
         {
-            var mumble = getMumble();
+            var mumble = VatSysBridge.GetMumble();
             var p = mumble == null ? null : VatSysBridge.GetMumbleProtocol(mumble);
             var m = mumble == null ? null : VatSysBridge.GetMumbleMixer(mumble);
 
@@ -76,8 +70,6 @@ internal sealed class CoordHook : IDisposable
             }
         }
         recorder.Tick();
-        onTick?.Invoke();
-        store.Prune(DateTime.UtcNow);
     }
 
     private void OnAudio(MumbleSharp.Model.User user, byte[] audio)

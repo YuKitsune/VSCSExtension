@@ -1,10 +1,12 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Shouldly;
 using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Playback;
 using VSCSExtension.Core.Playback.Audio;
 using VSCSExtension.Core.Radar;
@@ -20,6 +22,8 @@ public class RemoteHubTests
     readonly FakeSessionProvider _session = new();
     readonly FakeSelectedPilotProvider _selectedPilot = new();
     readonly FakeRequestBreak _requestBreak = new();
+    readonly MessageBus _bus = new(NullLogger<MessageBus>.Instance);
+    readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 21, 4, 0, 0, TimeSpan.Zero));
     PlaybackService? _playback;
 
     RemoteHub CreateHub(
@@ -29,15 +33,15 @@ public class RemoteHubTests
         ILineColourProvider? lineColours = null)
     {
         var coordination = new CoordinationService([_vatSys]);
-        var afk = new AfkService(_requestBreak, NullLogger<AfkService>.Instance);
-        var playback = _playback = new PlaybackService(
-            new FakeSettingsProvider<PlaybackSettings>(), _radio, coordination, afk, NullLogger<PlaybackService>.Instance);
-        var alerts = new AlertService(
-            new FakeSettingsProvider<AlertSettings>(), new FakeAlertOutput(), _radio, NullLogger<AlertService>.Instance);
-        var effects = new AudioEffects(
-            new FakeSettingsProvider<EffectsSettings>(), _radio, coordination, playback, alerts, NullLogger<AudioEffects>.Instance);
+        var afk = new AfkService(_requestBreak, _bus, _time, NullLogger<AfkService>.Instance);
+        var playback = _playback = new PlaybackService(new FakeSettingsProvider<PlaybackSettings>(), _radio, coordination, _session,
+            _bus, _time, NullLogger<PlaybackService>.Instance);
+        var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(), new FakeAlertOutput(), _radio, _bus, _time,
+            NullLogger<AlertService>.Instance);
+        var effects = new AudioEffects(new FakeSettingsProvider<EffectsSettings>(), _radio, coordination, playback, alerts, _time,
+            NullLogger<AudioEffects>.Instance);
         return new RemoteHub(coordination, _radio, _session, _selectedPilot, audio ?? new FakeAudioSettings(), playback, afk,
-            alerts, effects, window, remoteAccess, lineColours);
+            alerts, effects, _bus, _time, window, remoteAccess, lineColours);
     }
 
     static async Task<JsonElement> Send(RemoteHub hub, string message)
@@ -548,6 +552,31 @@ public class RemoteHubTests
         calls[1].TryGetProperty("frequencyHz", out _).ShouldBeFalse();
     }
 
+    [Fact]
+    public async Task Blocked_ComesFromTheBus_AndShowsUntilSixSecondsAfterLettingGo()
+    {
+        using var hub = CreateHub();
+        _radio.Transmitting = true;
+
+        _bus.Publish(new BlockedWhileTransmitting(118_500_000, "QFA1"));
+        var whileTransmitting = await Blocked(hub);
+        _radio.Transmitting = false;
+        _radio.RaiseTransmittingChanged();
+        _time.Advance(TimeSpan.FromSeconds(5));
+        var afterLettingGo = await Blocked(hub);
+        _time.Advance(TimeSpan.FromSeconds(2));
+        var later = await Blocked(hub);
+
+        whileTransmitting.GetProperty("callsign").GetString().ShouldBe("QFA1");
+        whileTransmitting.GetProperty("where").GetString().ShouldBe("118.500");
+        afterLettingGo.ValueKind.ShouldBe(JsonValueKind.Object);
+        later.ValueKind.ShouldBe(JsonValueKind.Null);
+
+        static async Task<JsonElement> Blocked(RemoteHub hub) =>
+            (await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}"""))
+            .GetProperty("data").GetProperty("alerts").GetProperty("blocked").GetProperty("call");
+    }
+
     [Theory]
     [InlineData("playback_play_latest")]
     [InlineData("playback_pause")]
@@ -572,11 +601,11 @@ public class RemoteHubTests
     public async Task BlockedTone_PlaysAtItsTime(BlockedTone tone, bool whileTransmitting, bool atRelease)
     {
         var output = new FakeAlertOutput();
-        using var alerts = new AlertService(
-            new FakeSettingsProvider<AlertSettings>(new() { BlockedTone = tone }), output, _radio, NullLogger<AlertService>.Instance);
+        using var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(new() { BlockedTone = tone }), output, _radio,
+            _bus, _time, NullLogger<AlertService>.Instance);
         _radio.Transmitting = true;
 
-        alerts.OnBlocked(118_500_000, "QFA1", stillTransmitting: true);
+        _bus.Publish(new BlockedWhileTransmitting(118_500_000, "QFA1"));
         await Task.Delay(100);
         var during = output.Played.Count;
         _radio.Transmitting = false;
@@ -596,9 +625,11 @@ public class RemoteHubTests
             new FakeSettingsProvider<AlertSettings>(new() { ShowBlocked = false }),
             new FakeAlertOutput(),
             _radio,
+            _bus,
+            _time,
             NullLogger<AlertService>.Instance);
 
-        alerts.OnBlocked(118_500_000, "QFA1", stillTransmitting: false);
+        _bus.Publish(new BlockedWhileTransmitting(118_500_000, "QFA1"));
 
         var blocked = alerts.GetBlocked();
         blocked.Call.ShouldBeNull();

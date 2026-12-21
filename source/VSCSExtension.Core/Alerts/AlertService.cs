@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Radio;
 
 namespace VSCSExtension.Core.Alerts;
@@ -18,8 +19,8 @@ public sealed record AlertsSnapshot(BlockedState Blocked, AlertSettings Settings
 /// The alerts: Blocked, when a station blocks the controller's transmission, and the tones for it and for handoffs.
 /// </summary>
 /// <remarks>
-/// The extension tells it when the controller is blocked (<see cref="OnBlocked"/>, from vatSys's audio) and plays the
-/// handoff tones through <see cref="Tones"/>. Thread-safe.
+/// It hears when the controller is blocked from the bus (<see cref="BlockedWhileTransmitting"/>, from vatSys's audio), and
+/// the extension plays the handoff tones through <see cref="Tones"/>. Thread-safe.
 /// </remarks>
 public sealed class AlertService : IDisposable
 {
@@ -30,22 +31,34 @@ public sealed class AlertService : IDisposable
     readonly ILogger _logger;
     readonly object _settingsSync = new();
     readonly BlockedAlert _blocked = new();
+    readonly TimeProvider _time;
+    readonly IDisposable _subscription;
     AlertSettings _settings;
-    Timer? _timer;
+    ITimer? _timer;
 
     /// <param name="store">Where the settings are kept.</param>
     /// <param name="output">Where the tones play.</param>
     /// <param name="radio">The controller's radio: Blocked ends when push to talk is let go.</param>
+    /// <param name="bus">Where <see cref="BlockedWhileTransmitting"/> comes from.</param>
+    /// <param name="time">The time, which Blocked ends by.</param>
     /// <param name="logger">Where diagnostics go.</param>
-    public AlertService(ISettingsProvider<AlertSettings> store, IAlertOutput output, IRadioProvider radio, ILogger<AlertService> logger)
+    public AlertService(
+        ISettingsProvider<AlertSettings> store,
+        IAlertOutput output,
+        IRadioProvider radio,
+        IMessageBus bus,
+        TimeProvider time,
+        ILogger<AlertService> logger)
     {
+        _time = time;
         _settings = store.Load().Clone();
         _settings.Normalise();
         _store = store;
         _radio = radio;
         _logger = logger;
-        Tones = new AlertPlayer(output, logger);
+        Tones = new AlertPlayer(output, time, logger);
         _radio.TransmittingChanged += OnTransmittingChanged;
+        _subscription = bus.Subscribe<BlockedWhileTransmitting>(OnBlocked);
     }
 
     public AlertSettings Settings
@@ -69,7 +82,8 @@ public sealed class AlertService : IDisposable
     public event EventHandler? SettingsChanged;
 
     /// <summary>Starts keeping Blocked up to date.</summary>
-    public void Start() => _timer ??= new Timer(_ => BlockedChanged?.Invoke(this, EventArgs.Empty), null, TickInterval, TickInterval);
+    public void Start() =>
+        _timer ??= _time.CreateTimer(_ => BlockedChanged?.Invoke(this, EventArgs.Empty), null, TickInterval, TickInterval);
 
     public AlertsSnapshot GetSnapshot() => new(GetBlocked(), GetSettings());
 
@@ -92,7 +106,7 @@ public sealed class AlertService : IDisposable
         if (!Settings.ShowBlocked) return new BlockedState(null, []);
 
         BlockedCall? call = null;
-        if (_blocked.Current(DateTime.UtcNow) is { } current) call = new BlockedCall(current.Callsign, current.Where);
+        if (_blocked.Current(Now()) is { } current) call = new BlockedCall(current.Callsign, current.Where);
 
         IReadOnlyList<uint> frequencies = [];
         try
@@ -107,14 +121,13 @@ public sealed class AlertService : IDisposable
         return new BlockedState(call, frequencies);
     }
 
-    /// <summary>
-    /// A station blocked the controller's transmission (on the audio thread, once a transmission). With a Blocked
-    /// tone, it plays now if its timing is During, otherwise when the controller lets go of push to talk.
-    /// </summary>
-    public void OnBlocked(uint frequencyHz, string? callsign, bool stillTransmitting)
+    // On the audio thread, once a transmission. With a Blocked tone, it plays now if its timing is During, otherwise when
+    // the controller lets go of push to talk.
+    void OnBlocked(BlockedWhileTransmitting message)
     {
         _logger.LogInformation("blocked transmission caught");
-        var releasedAlready = _blocked.Report(callsign ?? "?", FrequencyFormat.Megahertz(frequencyHz), stillTransmitting, DateTime.UtcNow);
+        var releasedAlready = _blocked.Report(
+            message.Callsign, FrequencyFormat.Megahertz(message.FrequencyHz), _radio.Transmitting, Now());
         var tone = Settings.BlockedTone;
         if (tone == BlockedTone.During || (tone == BlockedTone.After && releasedAlready)) Tones.Play(AlertTone.Blocked);
     }
@@ -125,12 +138,15 @@ public sealed class AlertService : IDisposable
     void OnTransmittingChanged(object? sender, EventArgs e)
     {
         if (_radio.Transmitting) return;
-        var blocked = _blocked.TransmitEnded(DateTime.UtcNow);
+        var blocked = _blocked.TransmitEnded(Now());
         if (blocked && Settings.BlockedTone == BlockedTone.After) Tones.Play(AlertTone.Blocked);
     }
 
+    DateTime Now() => _time.GetUtcNow().UtcDateTime;
+
     public void Dispose()
     {
+        _subscription.Dispose();
         _radio.TransmittingChanged -= OnTransmittingChanged;
         _timer?.Dispose();
     }

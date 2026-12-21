@@ -8,6 +8,7 @@ using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Playback;
 using VSCSExtension.Core.Radar;
 using VSCSExtension.Core.Radio;
@@ -71,7 +72,10 @@ public class Extension : IExtension
             .AddWorkQueue()
             .AddPluginMessenger(MailboxName)
             .AddMediatR(c => c.RegisterServicesFromAssemblyContaining<Extension>())
-            .AddSingleton(_ => ExtensionSettings.Load());
+            .AddSingleton(_ => ExtensionSettings.Load())
+            // The time, and how the services tell each other what happened
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton<IMessageBus, MessageBus>();
 
         // Coordination: every ICoordinationProvider registered here shows its lines on the VSCS.
         // To add another calling system (for example, our own WebRTC calls), register it as another ICoordinationProvider.

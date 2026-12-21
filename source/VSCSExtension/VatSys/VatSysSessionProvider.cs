@@ -52,7 +52,8 @@ sealed class VatSysSessionProvider(ILogger<VatSysSessionProvider> logger) : ISes
     void Refresh()
     {
         var connected = Network.IsConnected;
-        var session = new SessionInfo(connected, connected ? Network.Callsign : null, connected && Network.ValidATC);
+        var callsign = connected ? Network.Callsign : null;
+        var session = new SessionInfo(connected, callsign, connected && Network.ValidATC, PositionIds.FindByCallsign(callsign));
         lock (_gate)
         {
             if (session == _session) return;

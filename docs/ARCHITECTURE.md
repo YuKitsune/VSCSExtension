@@ -57,6 +57,7 @@ call, which rings until it is answered, like a coldline. It has no hotlines.
 │  ├─ Playback/       PlaybackService: recording, replay (SAY AGAIN)      │
 │  ├─ Afk/            AfkService, IRequestBreak                           │
 │  ├─ Alerts/         AlertService: Blocked, handoff tones                │
+│  ├─ Messaging/      IMessageBus: what happened, between the services    │
 │  └─ Remote/         RemoteHub: the UI protocol, without the transport   │
 └─────────────────────────────────────────────────────────────────────────┘
         ▲ http://localhost:9610/  (ws://localhost:9610/ws)
@@ -236,6 +237,14 @@ reaches vatSys through the providers like the rest:
 - **Alerts** (`Core/Alerts`): `AlertService` shows and sounds Blocked, and plays the handoff tones through
   `IAlertOutput`.
 - **Audio effects** (`Core/Audio`): `AudioEffects` pauses media and lowers Discord's volume while the radio is busy.
+- **How they're wired**: the parts take what they need in their constructors, not callbacks. Recordings go to an
+  `IRecordingSink` (`ClipFinalizer` stores them; `CoordConversation` joins line speech into calls first). The time
+  comes from `TimeProvider`, so the tests can move it. What happened goes on `IMessageBus`, a small in-process bus
+  (`Core/Messaging`): a recorder publishes `FrequencyCallStarted` and `LineSpeechStarted` (a replay stops, when the
+  settings say so), a receiver tap publishes `BlockedWhileTransmitting` (`AlertService` shows it), and `AfkService`
+  publishes `AfkChanged` (new calls are held while away, and the hub tells the UIs). A subscription lasts until it
+  is disposed, and the handlers run on the publisher's thread. The hub's own events to the UIs are still C# events.
+  MediatR is used only for messages to and from other vatSys plugins.
 - **Extension** (`VSCSExtension/VatSys/Hooks`): `VatSysHooks` hooks vatSys, feeds the features, and undoes every hook
   in `Stop`. `VatSysBridge` holds the reflection into vatSys, Audio for VATSIM and Mumble. `VatSysRequestBreak` reaches
   Request Break, and the radio provider gives who is being received and who is blocking the controller. The PLAY BACK

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using VSCSExtension.Core.Radio;
+using VSCSExtension.Core.Session;
 
 namespace VSCSExtension.Core.Playback.Audio;
 
@@ -15,11 +17,11 @@ public sealed class OwnTxRecorder
     public static readonly TimeSpan StreamTimeout = TimeSpan.FromMilliseconds(400);
 
     private readonly object sync = new object();
-    private readonly Action<RawRecording> onComplete;
-    private readonly Func<bool> isTransmitting;
-    private readonly Func<(IReadOnlyList<uint> FrequenciesHz, string Callsign, string? PositionId)> describe;
-    private readonly Func<DateTime> clock;
-    private readonly Func<float>? gainDb;
+    private readonly IRecordingSink sink;
+    private readonly IMicrophone microphone;
+    private readonly IRadioProvider radio;
+    private readonly ISessionProvider session;
+    private readonly TimeProvider time;
     private float gain = 1f;
 
     private short[]? clip;
@@ -31,16 +33,22 @@ public sealed class OwnTxRecorder
     private DateTime lastAudioUtc;
     private bool ignoringPress; // PTT held but nothing is being transmitted (no transmit frequency)
 
-    /// <param name="describe">The frequencies you're transmitting on, your callsign and your position ID, read when PTT goes down.</param>
-    public OwnTxRecorder(Action<RawRecording> onComplete, Func<bool> isTransmitting,
-                         Func<(IReadOnlyList<uint> FrequenciesHz, string Callsign, string? PositionId)> describe, Func<DateTime>? clock = null, Func<float>? gainDb = null)
+    /// <param name="sink">Where each transmission goes.</param>
+    /// <param name="microphone">Whether a transmission is going out, and the microphone's gain.</param>
+    /// <param name="radio">The frequencies transmitted on, read when push to talk goes down.</param>
+    /// <param name="session">The controller's callsign and position ID, read when push to talk goes down.</param>
+    /// <param name="time">The time.</param>
+    public OwnTxRecorder(IRecordingSink sink, IMicrophone microphone, IRadioProvider radio, ISessionProvider session,
+                         TimeProvider time)
     {
-        this.gainDb = gainDb;
-        this.onComplete = onComplete;
-        this.isTransmitting = isTransmitting;
-        this.describe = describe;
-        this.clock = clock ?? (() => DateTime.UtcNow);
+        this.sink = sink;
+        this.microphone = microphone;
+        this.radio = radio;
+        this.session = session;
+        this.time = time;
     }
+
+    private DateTime Now() => time.GetUtcNow().UtcDateTime;
 
     public bool IsRecording { get { lock (sync) return clip != null; } }
 
@@ -56,8 +64,8 @@ public sealed class OwnTxRecorder
     /// <summary>16-bit little-endian mono 48 kHz mic audio.</summary>
     public void Feed(byte[] pcm16, int offset, int byteCount)
     {
-        var now = clock();
-        bool tx = isTransmitting();
+        var now = Now();
+        bool tx = microphone.SendingOnFrequency;
         var done = new List<RawRecording>(1);
         lock (sync)
         {
@@ -91,22 +99,22 @@ public sealed class OwnTxRecorder
                 }
             }
         }
-        foreach (var r in done) onComplete(r);
+        foreach (var r in done) sink.Add(r);
     }
 
     /// <summary>Closes the clip if PTT was released or the mic stopped. Call regularly.</summary>
     public void Tick()
     {
-        var now = clock();
+        var now = Now();
         RawRecording? r = null;
         lock (sync)
         {
-            bool tx = isTransmitting();
+            bool tx = microphone.SendingOnFrequency;
             if (tx && !wasTransmitting) Presses++;
             wasTransmitting = tx;
             if (clip != null && (!tx || now - lastAudioUtc > StreamTimeout)) r = Finish(now);
         }
-        if (r != null) onComplete(r);
+        if (r != null) sink.Add(r);
     }
 
     public void Reset()
@@ -126,14 +134,14 @@ public sealed class OwnTxRecorder
         clipLen = 0;
         startUtc = now;
         // AFV boosts or cuts the mic by the vatSys input volume (dB) before sending: match what was sent.
-        try { gain = gainDb == null ? 1f : (float)Math.Pow(10, Math.Max(-18f, Math.Min(18f, gainDb())) / 20.0); }
+        try { gain = (float)Math.Pow(10, Math.Max(-18f, Math.Min(18f, microphone.GainDb)) / 20.0); }
         catch { gain = 1f; }
         try
         {
-            var d = describe();
-            frequenciesHz = d.FrequenciesHz.Where(hz => hz != 0).Distinct().ToList();
-            callsign = string.IsNullOrEmpty(d.Callsign) ? "You" : d.Callsign;
-            positionId = string.IsNullOrWhiteSpace(d.PositionId) ? null : d.PositionId;
+            frequenciesHz = radio.GetStations().Where(s => s.Transmit && s.Frequency != 0).Select(s => s.Frequency).Distinct().ToList();
+            var controller = session.GetSession();
+            callsign = string.IsNullOrEmpty(controller.Callsign) ? "You" : controller.Callsign!;
+            positionId = string.IsNullOrWhiteSpace(controller.PositionId) ? null : controller.PositionId;
         }
         catch
         {

@@ -92,7 +92,7 @@ export const DEFAULT_LINE_COLOURS: LineColours = {
 
 export const useVscsStore = create<VscsState>()(() => ({
     linked: false,
-    session: {connected: false, callsign: null, canTransmit: false},
+    session: {connected: false, callsign: null, canTransmit: false, positionId: null},
     selectedPilot: null,
     lines: [],
     tabs: [],
