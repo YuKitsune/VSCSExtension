@@ -53,6 +53,7 @@ public class Extension : IExtension
     WebServer _webServer = null!;
     ExtensionSettings _settings = null!;
     VscsWindowController _windowController = null!;
+    IRadioProvider _radio = null!;
     VscsBrowserWindow? _window;
     FrequencyChatWindow? _chatWindow;
     ToolStripMenuItem? _extensionMenuItem;
@@ -126,6 +127,7 @@ public class Extension : IExtension
         var settings = serviceProvider.GetRequiredService<ExtensionSettings>();
         _settings = settings;
         _windowController = serviceProvider.GetRequiredService<VscsWindowController>();
+        _radio = serviceProvider.GetRequiredService<IRadioProvider>();
 
         // Connect the MediatR handlers that have [PluginMessageHandler] to the messages from other plugins.
         // Make sure you add all the handlers here before you start the messenger.
@@ -377,7 +379,7 @@ public class Extension : IExtension
             return;
         }
 
-        _chatWindow = new FrequencyChatWindow();
+        _chatWindow = new FrequencyChatWindow(_radio);
         _chatWindow.FormClosed += (_, _) => _chatWindow = null;
         if (_window is not null)
         {

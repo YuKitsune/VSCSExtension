@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -11,7 +12,8 @@ namespace VSCSExtension.Windows;
 /// <summary>
 /// The text chat on the frequencies, which vatSys's own VSCS window had (and which the extension hides). Laid out and
 /// behaving as vatSys's private and controller chat windows: the history, always scrolled to the newest message, and a
-/// field to send. Left of the field is the callsign of the selected aircraft, which a message is addressed to.
+/// field to send. Left of the field is the callsign of the selected aircraft, which a message is addressed to. The
+/// title shows the frequencies the controller receives on.
 /// </summary>
 /// <remarks>
 /// vatSys sends and receives the messages: the window sends as vatSys's VSCS did, on the frequencies transmitting.
@@ -19,6 +21,8 @@ namespace VSCSExtension.Windows;
 /// </remarks>
 sealed class FrequencyChatWindow : BaseForm
 {
+    const string Title = "Frequency Chat";
+
     // vatSys's VSCS sent through this: the frequencies, to (empty), the message, wants a response, responding to, close
     // request, direct text. Direct text keeps vatSys from opening its current messages window for the controller's own
     // message. Not public, so it is looked up.
@@ -32,6 +36,7 @@ sealed class FrequencyChatWindow : BaseForm
     static readonly FieldInfo? NetworkInstanceField =
         typeof(Network).GetField("Instance", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
 
+    readonly IRadioProvider _radio;
     readonly InsetPanel _historyPanel;
     readonly ChatHistoryBox _history;
     readonly ScrollBar _scrollBar;
@@ -49,11 +54,12 @@ sealed class FrequencyChatWindow : BaseForm
     // The callsign shown, which messages are addressed to, or null
     string? _addressee;
 
-    public FrequencyChatWindow()
+    public FrequencyChatWindow(IRadioProvider radio)
     {
+        _radio = radio;
         var font = MMI.eurofont_winsml;
 
-        Text = "Frequency Chat";
+        Text = Title;
         StartPosition = FormStartPosition.Manual;
         ClientSize = new Size(414, 137);
         MinimumSize = new Size(331, 125);
@@ -179,8 +185,10 @@ sealed class FrequencyChatWindow : BaseForm
 
         UpdateCallsign();
         UpdateCanSend();
+        UpdateTitle();
         ConfigureScrollBar();
 
+        _radio.StationsChanged += OnStationsChanged;
         Network.NewRadioMessage += OnNewRadioMessage;
         MMI.SelectedTrackChanged += OnSelectedTrackChanged;
         MMI.SelectedGroundTrackChanged += OnSelectedGroundTrackChanged;
@@ -219,6 +227,7 @@ sealed class FrequencyChatWindow : BaseForm
     {
         if (disposing)
         {
+            _radio.StationsChanged -= OnStationsChanged;
             Network.NewRadioMessage -= OnNewRadioMessage;
             MMI.SelectedTrackChanged -= OnSelectedTrackChanged;
             MMI.SelectedGroundTrackChanged -= OnSelectedGroundTrackChanged;
@@ -319,6 +328,26 @@ sealed class FrequencyChatWindow : BaseForm
             _callsignDismissed = true;
             UpdateCallsign();
         });
+    }
+
+    void OnStationsChanged(object? sender, EventArgs e)
+    {
+        RunOnWindowThread(UpdateTitle);
+    }
+
+    // The frequencies with RX on, in the order of the VSCS: "Frequency Chat - 118.500 / 124.200"
+    void UpdateTitle()
+    {
+        var frequencies = _radio.GetStations()
+            .Where(s => s.Receive)
+            .Select(s => (s.Frequency / 1_000_000.0).ToString("0.000", CultureInfo.InvariantCulture))
+            .Distinct()
+            .ToList();
+        var title = frequencies.Count > 0 ? $"{Title} - {string.Join(" / ", frequencies)}" : Title;
+        if (Text != title)
+        {
+            Text = title;
+        }
     }
 
     void OnValidAtcChanged(object? sender, EventArgs e)
