@@ -34,6 +34,7 @@ public sealed class AlertService : IDisposable
     readonly TimeProvider _time;
     readonly IDisposable[] _subscriptions;
     readonly Dictionary<uint, int> _blockingOn = []; // receivers blocked on each frequency, under _blockingSync
+    bool _reported; // Blocked was reported in this transmission, under _blockingSync
     readonly object _blockingSync = new();
     AlertSettings _settings;
     ITimer? _timer;
@@ -62,8 +63,7 @@ public sealed class AlertService : IDisposable
         _radio.TransmittingChanged += OnTransmittingChanged;
         _subscriptions =
         [
-            bus.Subscribe<BlockedWhileTransmitting>(OnBlocked),
-            bus.Subscribe<BlockingStarted>(m => CountBlocking(m.FrequencyHz, 1)),
+            bus.Subscribe<BlockingStarted>(OnBlockingStarted),
             bus.Subscribe<BlockingEnded>(m => CountBlocking(m.FrequencyHz, -1)),
         ];
     }
@@ -121,21 +121,19 @@ public sealed class AlertService : IDisposable
         return new BlockedState(transmission, frequencies);
     }
 
-    void CountBlocking(uint frequencyHz, int change)
+    // On the audio thread. The first station to block a transmission is reported: with a Blocked tone, it plays now if
+    // its timing is During, otherwise when the controller lets go of push to talk.
+    void OnBlockingStarted(BlockingStarted message)
     {
+        bool first;
         lock (_blockingSync)
         {
-            _blockingOn.TryGetValue(frequencyHz, out var count);
-            count += change;
-            if (count > 0) _blockingOn[frequencyHz] = count;
-            else _blockingOn.Remove(frequencyHz);
+            Count(message.FrequencyHz, 1);
+            first = !_reported;
+            _reported = true;
         }
-    }
+        if (!first) return;
 
-    // On the audio thread, once a transmission. With a Blocked tone, it plays now if its timing is During, otherwise when
-    // the controller lets go of push to talk.
-    void OnBlocked(BlockedWhileTransmitting message)
-    {
         _logger.LogInformation("blocked transmission caught");
         var releasedAlready = _blocked.Report(
             message.Callsign, FrequencyFormat.Megahertz(message.FrequencyHz), _radio.Transmitting, Now());
@@ -143,12 +141,32 @@ public sealed class AlertService : IDisposable
         if (tone == BlockedTone.During || (tone == BlockedTone.After && releasedAlready)) Tones.Play(AlertTone.Blocked);
     }
 
+    void CountBlocking(uint frequencyHz, int change)
+    {
+        lock (_blockingSync) Count(frequencyHz, change);
+    }
+
+    // Under _blockingSync
+    void Count(uint frequencyHz, int change)
+    {
+        _blockingOn.TryGetValue(frequencyHz, out var count);
+        count += change;
+        if (count > 0) _blockingOn[frequencyHz] = count;
+        else _blockingOn.Remove(frequencyHz);
+    }
+
     /// <summary>Forgets Blocked (on disconnect).</summary>
     public void Reset() => _blocked.Reset();
 
     void OnTransmittingChanged(object? sender, EventArgs e)
     {
-        if (_radio.Transmitting) return;
+        if (_radio.Transmitting)
+        {
+            // A new transmission: its first blocker is reported
+            lock (_blockingSync) _reported = false;
+            return;
+        }
+
         var blocked = _blocked.TransmitEnded(Now());
         if (blocked && Settings.BlockedTone == BlockedTone.After) Tones.Play(AlertTone.Blocked);
     }

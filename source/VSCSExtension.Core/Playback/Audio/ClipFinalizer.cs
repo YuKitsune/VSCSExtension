@@ -33,17 +33,6 @@ public sealed class ClipFinalizer : IDisposable, IRecordingSink
         worker.Start();
     }
 
-    private int transmitted, received;
-
-    /// <summary>Your own transmissions stored since this started (vatSys start). Not reset by wipes.</summary>
-    public int Transmitted => Volatile.Read(ref transmitted);
-
-    /// <summary>
-    /// Transmissions received and stored since this started; a better copy of the same transmission from another receiver
-    /// isn't counted again.
-    /// </summary>
-    public int Received => Volatile.Read(ref received);
-
     /// <summary>Queues a recording to be stored.</summary>
     public void Add(RawRecording rec)
     {
@@ -82,7 +71,6 @@ public sealed class ClipFinalizer : IDisposable, IRecordingSink
 
         // Collapse duplicates of the same transmission picked up by another receiver.
         // (Line calls come from one stream per controller, so they never have duplicates.)
-        bool replacing = false;
         if (rec.FrequencyHz != 0 && !rec.IsOwn)
         foreach (var existing in store.Snapshot())
         {
@@ -93,7 +81,6 @@ public sealed class ClipFinalizer : IDisposable, IRecordingSink
             if (existingRms >= rms) return;
             store.Remove(existing);
             rmsById.Remove(existing.Id);
-            replacing = true;
             break;
         }
 
@@ -103,8 +90,6 @@ public sealed class ClipFinalizer : IDisposable, IRecordingSink
         clip.SpeechLevel = AudioLevel.Speech(rec.Pcm, rec.Length);
         rmsById[clip.Id] = rms;
         store.Add(clip);
-        if (rec.IsOwn) Interlocked.Increment(ref transmitted);
-        else if (!replacing) Interlocked.Increment(ref received);
         foreach (var id in rmsById.Keys.ToList())
         {
             if (!store.Contains(id)) rmsById.Remove(id);

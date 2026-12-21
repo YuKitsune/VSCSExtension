@@ -534,10 +534,10 @@ public class RemoteHubTests
     {
         using var hub = CreateHub();
         var start = new DateTime(2026, 12, 21, 4, 0, 0, DateTimeKind.Utc);
-        _playback!.Store.Add(new Clip(1, start, start.AddSeconds(2), 118_500_000, null,
+        _playback!.Transmissions.Store.Add(new Clip(1, start, start.AddSeconds(2), 118_500_000, null,
             [new FrequencyParticipant("ML-ELW_CTR", "ELW", 118_500_000), new FrequencyParticipant("ML-ELW_CTR", "ELW", 124_200_000)],
             false, [], 0, isOwn: true));
-        _playback.CoordStore.Add(new Clip(2, start.AddSeconds(5), start.AddSeconds(9), 0, "Hotline",
+        _playback.LineCalls.Store.Add(new Clip(2, start.AddSeconds(5), start.AddSeconds(9), 0, "Hotline",
             [new CallParticipant("SAN")], false, [], 0, isSilent: true));
 
         var recordings = (await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}"""))
@@ -558,7 +558,7 @@ public class RemoteHubTests
         using var hub = CreateHub();
         _radio.Transmitting = true;
 
-        _bus.Publish(new BlockedWhileTransmitting(118_500_000, "QFA1"));
+        _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
         var whileTransmitting = await Blocked(hub);
         _radio.Transmitting = false;
         _radio.RaiseTransmittingChanged();
@@ -605,7 +605,7 @@ public class RemoteHubTests
             _bus, _time, NullLogger<AlertService>.Instance);
         _radio.Transmitting = true;
 
-        _bus.Publish(new BlockedWhileTransmitting(118_500_000, "QFA1"));
+        _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
         await Task.Delay(100);
         var during = output.Played.Count;
         _radio.Transmitting = false;
@@ -618,14 +618,38 @@ public class RemoteHubTests
     }
 
     [Fact]
+    public async Task TheFirstStationToBlockATransmission_IsReported_OnceATransmission()
+    {
+        var output = new FakeAlertOutput();
+        using var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(new() { BlockedTone = BlockedTone.During }),
+            output, _radio, _bus, _time, NullLogger<AlertService>.Instance);
+        _radio.Transmitting = true;
+        _radio.RaiseTransmittingChanged();
+
+        _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
+        _bus.Publish(new BlockingStarted(124_200_000, "VOZ2"));
+        var reported = alerts.GetBlocked().Transmission;
+        _radio.Transmitting = false;
+        _radio.RaiseTransmittingChanged();
+        _radio.Transmitting = true;
+        _radio.RaiseTransmittingChanged();
+        _bus.Publish(new BlockingStarted(124_200_000, "VOZ2"));
+        await Task.Delay(100);
+
+        reported.ShouldBe(new BlockedTransmission("QFA1", "118.500"));
+        alerts.GetBlocked().Transmission.ShouldBe(new BlockedTransmission("VOZ2", "124.200"));
+        output.Played.Count.ShouldBe(2);
+    }
+
+    [Fact]
     public void TheFrequenciesBlocked_AreThoseAReceiverStillHearsBlocking()
     {
         using var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(), new FakeAlertOutput(), _radio, _bus,
             _time, NullLogger<AlertService>.Instance);
 
-        _bus.Publish(new BlockingStarted(124_200_000));
-        _bus.Publish(new BlockingStarted(118_500_000));
-        _bus.Publish(new BlockingStarted(118_500_000));
+        _bus.Publish(new BlockingStarted(124_200_000, "VOZ2"));
+        _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
+        _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
         _bus.Publish(new BlockingEnded(118_500_000));
         var oneReceiverLeft = alerts.GetBlocked().Frequencies;
         _bus.Publish(new BlockingEnded(118_500_000));
@@ -638,7 +662,7 @@ public class RemoteHubTests
     [Fact]
     public void Blocked_IsHidden_WhenItIsNotDisplayed()
     {
-        _bus.Publish(new BlockingStarted(118_500_000));
+        _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
         using var alerts = new AlertService(
             new FakeSettingsProvider<AlertSettings>(new() { ShowBlocked = false }),
             new FakeAlertOutput(),
@@ -647,7 +671,7 @@ public class RemoteHubTests
             _time,
             NullLogger<AlertService>.Instance);
 
-        _bus.Publish(new BlockedWhileTransmitting(118_500_000, "QFA1"));
+        _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
 
         var blocked = alerts.GetBlocked();
         blocked.Transmission.ShouldBeNull();

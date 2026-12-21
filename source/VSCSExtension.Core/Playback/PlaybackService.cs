@@ -13,10 +13,10 @@ namespace VSCSExtension.Core.Playback;
 /// SAY AGAIN key, PLAY BACK, and the replay keybinds.
 /// </summary>
 /// <remarks>
-/// <para>This owns everything that does not touch vatSys: the stores of recordings, the replay players, and the recorders.
-/// The extension hooks vatSys's audio into it (see <see cref="Store"/>, <see cref="Finalizer"/>, <see cref="Player"/>,
-/// <see cref="OwnTx"/> and <see cref="CoordRecorder"/>) and tells it what happens in vatSys (the <c>On...</c>
-/// methods). The radio, the lines, and AFK come from their own services.</para>
+/// <para>This owns everything that does not touch vatSys: the two kinds of recording (<see cref="Transmissions"/> and
+/// <see cref="LineCalls"/>, each with its store and replay player), and the recorders. The extension hooks vatSys's audio
+/// into it (the lanes, <see cref="OwnTx"/> and <see cref="CoordRecorder"/>) and tells it what happens in vatSys (the
+/// <c>On...</c> methods). The radio, the lines, and AFK come from their own services.</para>
 /// <para>Privacy: recordings are only ever kept in memory, for at most 5 minutes (transmissions) or 10 minutes (line
 /// calls). They are wiped on disconnect and when this is disposed. Nothing about them is logged.</para>
 /// </remarks>
@@ -33,9 +33,11 @@ public sealed class PlaybackService : IDisposable
     readonly ILogger _logger;
     readonly object _settingsSync = new();
     readonly IDisposable[] _subscriptions;
+    readonly Playlist _playlist; // PLAY BACK's keys
     PlaybackSettings _settings;
     ITimer? _timer;
     IFrequencyReceivers? _receivers;
+    CoordConversation? _conversation; // joins a line call's utterances into one recording; null with CoordRecorder
     int _recordingsChanged;
     bool _disposed;
 
@@ -69,19 +71,12 @@ public sealed class PlaybackService : IDisposable
         _bus = bus;
         _time = time;
 
-        Store = new ClipStore(ClipStore.MaxRetention, time);
-        Player = new ReplayPlayer();
-        CoordStore = new ClipStore(ClipStore.CoordMaxRetention, time);
-        CoordPlayer = new ReplayPlayer();
-        Playlist = new Playlist(Store, Player, CoordStore, CoordPlayer, logger);
-        Finalizer = new ClipFinalizer(Store, logger);
+        Transmissions = new RecordingLane(ClipStore.MaxRetention, time, logger);
+        LineCalls = new RecordingLane(ClipStore.CoordMaxRetention, time, logger);
+        _playlist = new Playlist(Transmissions, LineCalls, logger);
 
-        // Only one replay at a time, so it is always clear what you are hearing
-        Player.PlaybackStarted += (_, _) => CoordPlayer.Stop();
-        CoordPlayer.PlaybackStarted += (_, _) => Player.Stop();
-
-        Store.Changed += OnRecordingsChanged;
-        CoordStore.Changed += OnRecordingsChanged;
+        Transmissions.Store.Changed += OnRecordingsChanged;
+        LineCalls.Store.Changed += OnRecordingsChanged;
         _radio.TransmittingChanged += OnTransmittingChanged;
         _subscriptions =
         [
@@ -101,16 +96,11 @@ public sealed class PlaybackService : IDisposable
         }
     }
 
-    // Transmissions
-    public ClipStore Store { get; }
-    public ReplayPlayer Player { get; }
-    public ClipFinalizer Finalizer { get; }
+    /// <summary>Transmissions, received and the controller's own: kept up to 5 minutes.</summary>
+    public RecordingLane Transmissions { get; }
 
-    // Line calls: their own store (kept up to 10 minutes), player and keybind
-    public ClipStore CoordStore { get; }
-    public ReplayPlayer CoordPlayer { get; }
-    public ClipFinalizer? CoordFinalizer { get; private set; }
-    public CoordConversation? CoordConversation { get; private set; }
+    /// <summary>Line calls: kept up to 10 minutes, with their own player and keybind.</summary>
+    public RecordingLane LineCalls { get; }
 
     /// <summary>Cuts line audio into utterances. Null when line calls cannot be recorded with this vatSys.</summary>
     public CoordRecorder? CoordRecorder { get; private set; }
@@ -118,17 +108,11 @@ public sealed class PlaybackService : IDisposable
     /// <summary>Records the controller's own frequency transmissions. Null until <see cref="EnableOwnTransmissions"/>.</summary>
     public OwnTxRecorder? OwnTx { get; private set; }
 
-    /// <summary>PLAY BACK's keys.</summary>
-    public Playlist Playlist { get; }
-
     /// <summary>Why nothing is recorded, or null if recording works.</summary>
     public string? DisabledReason { get; private set; }
 
-    /// <summary>Why line calls are not recorded, or null if they are.</summary>
-    public string? CoordDisabledReason { get; private set; }
-
     /// <summary>A replay is playing (not paused).</summary>
-    public bool Replaying => Replays(Player) || Replays(CoordPlayer);
+    public bool Replaying => Transmissions.Replaying || LineCalls.Replaying;
 
     /// <summary>A transmission is being received now, as the receivers hear it. False until <see cref="EnableReceivers"/>.</summary>
     public bool Receiving => _receivers?.Receiving ?? false;
@@ -155,9 +139,6 @@ public sealed class PlaybackService : IDisposable
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Line calls cannot be recorded with this vatSys.</summary>
-    public void DisableCoord(string reason) => CoordDisabledReason = reason;
-
     /// <summary>
     /// Records line calls: utterances from both sides become one recording per line call, checked for frequency audio
     /// that bled into the line, and mixed.
@@ -165,9 +146,8 @@ public sealed class PlaybackService : IDisposable
     public void EnableCoord()
     {
         if (CoordRecorder is not null) return;
-        CoordFinalizer = new ClipFinalizer(CoordStore, _logger);
-        CoordConversation = new CoordConversation(CoordFinalizer, Store, _time);
-        CoordRecorder = new CoordRecorder(CoordConversation, _bus, _time);
+        _conversation = new CoordConversation(LineCalls.Finalizer, Transmissions.Store, _time);
+        CoordRecorder = new CoordRecorder(_conversation, _bus, _time);
     }
 
     /// <summary>Follows the receivers that transmissions are recorded from, for <see cref="Receiving"/>.</summary>
@@ -179,7 +159,7 @@ public sealed class PlaybackService : IDisposable
     /// <summary>Records the controller's own frequency transmissions, from <paramref name="microphone"/>.</summary>
     public void EnableOwnTransmissions(IMicrophone microphone)
     {
-        OwnTx ??= new OwnTxRecorder(Finalizer, microphone, _radio, _session, _time);
+        OwnTx ??= new OwnTxRecorder(Transmissions.Finalizer, microphone, _radio, _session, _time);
     }
 
     // ------------------------------------------------------------------ what the UI does
@@ -230,9 +210,9 @@ public sealed class PlaybackService : IDisposable
     /// <exception cref="InvalidOperationException">The recording is no longer kept.</exception>
     public void Play(long recordingId, bool continuously)
     {
-        var clip = Playlist.Items().FirstOrDefault(c => c.Id == recordingId)
+        var clip = _playlist.Items().FirstOrDefault(c => c.Id == recordingId)
                    ?? throw new InvalidOperationException("That recording is no longer kept");
-        Playlist.Play(clip, continuously);
+        _playlist.Play(clip, continuously);
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -240,7 +220,7 @@ public sealed class PlaybackService : IDisposable
     public void PlayLatest()
     {
         if (DisabledReason is not null) return;
-        Playlist.PlayLatest(coord: false);
+        _playlist.PlayLatest(Transmissions);
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -248,37 +228,37 @@ public sealed class PlaybackService : IDisposable
     public void PlayLatestCoord()
     {
         if (DisabledReason is not null) return;
-        Playlist.PlayLatest(coord: true);
+        _playlist.PlayLatest(LineCalls);
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Holds the recording playing where it is. Does nothing if nothing is playing.</summary>
     public void Pause()
     {
-        Playlist.Pause();
+        _playlist.Pause();
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Carries on with the paused recording. Does nothing if nothing is paused.</summary>
     public void Resume()
     {
-        Playlist.Resume();
+        _playlist.Resume();
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Stops any replay, frequency or line, and continuous play.</summary>
     public void Stop()
     {
-        Playlist.Stop();
+        _playlist.Stop();
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>PLAY BACK's DELETE ALL: stops any replay and deletes every recording kept.</summary>
     public void DeleteAll()
     {
-        Playlist.Stop();
-        Store.Clear();
-        CoordStore.Clear();
+        _playlist.Stop();
+        Transmissions.Store.Clear();
+        LineCalls.Store.Clear();
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -287,52 +267,46 @@ public sealed class PlaybackService : IDisposable
     // On the audio thread
     void OnIncomingTransmissionStarted(IncomingTransmissionStarted message)
     {
-        if (Settings.StopOnNewAudio) Player.Stop();
+        if (Settings.StopOnNewAudio) Transmissions.Player.Stop();
     }
 
     // On vatSys's Mumble thread
     void OnLineSpeechStarted(LineSpeechStarted message)
     {
-        if (Settings.StopOnNewAudio) CoordPlayer.Stop();
+        if (Settings.StopOnNewAudio) LineCalls.Player.Stop();
     }
 
     /// <summary>
     /// Audio for VATSIM disconnected: transmissions are wiped (the extension resets its receiver taps first).
     /// </summary>
-    public void OnAfvDisconnected() => WipeFrequency();
+    public void OnAfvDisconnected() => WipeTransmissions();
 
     /// <summary>The controller disconnected from the network: everything is wiped.</summary>
     public void OnNetworkDisconnected()
     {
-        WipeFrequency();
-        WipeCoord();
+        WipeTransmissions();
+        WipeLineCalls();
     }
 
     // Never talk over yourself
     void OnTransmittingChanged(object? sender, EventArgs e)
     {
-        if (_radio.Transmitting) Playlist.Stop();
+        if (_radio.Transmitting) _playlist.Stop();
     }
 
     /// <summary>Transmissions the SAY AGAIN key and the PLAY BACK page can no longer play.</summary>
-    void WipeFrequency()
+    void WipeTransmissions()
     {
-        Finalizer.DiscardPending();
         OwnTx?.Reset();
-        Player.Stop();
-        Store.Clear();
+        Transmissions.Wipe();
     }
 
-    void WipeCoord()
+    void WipeLineCalls()
     {
-        CoordPlayer.Stop();
         CoordRecorder?.Reset();
-        CoordConversation?.Reset();
-        CoordFinalizer?.DiscardPending();
-        CoordStore.Clear();
+        _conversation?.Reset();
+        LineCalls.Wipe();
     }
-
-    static bool Replays(ReplayPlayer player) => player.PlayingClip is not null && !player.IsPaused;
 
     // The hotlines and coldlines with a call on them, for who a line call was with
     IReadOnlyList<CoordLineInfo> ActiveLines() => _coordination.GetLines()
@@ -349,18 +323,18 @@ public sealed class PlaybackService : IDisposable
     public PlaybackState GetState()
     {
         NowPlaying? playing = null;
-        var player = Player.IsPlaying ? Player : CoordPlayer.IsPlaying ? CoordPlayer : null;
+        var player = _playlist.ActivePlayer();
         if (player?.PlayingClip is { } clip)
         {
             var (position, length) = player.Time;
-            playing = new NowPlaying(ToRecording(clip), player.IsPaused, Playlist.Continuous, position, length);
+            playing = new NowPlaying(ToRecording(clip), player.IsPaused, _playlist.Continuous, position, length);
         }
 
         return new PlaybackState(DisabledReason is null, DisabledReason, playing);
     }
 
     /// <summary>The recordings kept, transmissions and line calls, newest first.</summary>
-    public IReadOnlyList<Recording> GetRecordings() => Playlist.Items().Select(ToRecording).ToList();
+    public IReadOnlyList<Recording> GetRecordings() => _playlist.Items().Select(ToRecording).ToList();
 
     static Recording ToRecording(Clip clip) => new(
         clip.Id,
@@ -379,16 +353,19 @@ public sealed class PlaybackService : IDisposable
     // What is recorded while away is kept until the usual keep time after AFK ends
     void OnAfkChanged(AfkChanged message)
     {
-        Store.HoldNew = message.On;
-        CoordStore.HoldNew = message.On;
+        Transmissions.Store.HoldNew = message.On;
+        LineCalls.Store.HoldNew = message.On;
     }
 
     void ApplySettings(PlaybackSettings settings)
     {
-        Store.Retention = TimeSpan.FromMinutes(settings.RetentionMinutes);
-        CoordStore.Retention = TimeSpan.FromMinutes(settings.CoordRetentionMinutes);
-        Player.Volume = CoordPlayer.Volume = settings.VolumePercent / 100f;
-        Player.Speed = CoordPlayer.Speed = settings.SpeedPercent / 100f;
+        Transmissions.Store.Retention = TimeSpan.FromMinutes(settings.RetentionMinutes);
+        LineCalls.Store.Retention = TimeSpan.FromMinutes(settings.CoordRetentionMinutes);
+        foreach (var lane in new[] { Transmissions, LineCalls })
+        {
+            lane.Player.Volume = settings.VolumePercent / 100f;
+            lane.Player.Speed = settings.SpeedPercent / 100f;
+        }
     }
 
     void Save(PlaybackSettings settings) => _store.Save(settings);
@@ -400,11 +377,11 @@ public sealed class PlaybackService : IDisposable
         if (_disposed) return;
         try
         {
-            Store.Prune();
-            CoordStore.Prune();
+            Transmissions.Store.Prune();
+            LineCalls.Store.Prune();
             // A line call lasts as long as its line is open, pauses included: the lines' state, backed up by line audio
             // arriving
-            CoordConversation?.Tick(ActiveLines(), CoordRecorder?.LineOpen ?? false);
+            _conversation?.Tick(ActiveLines(), CoordRecorder?.LineOpen ?? false);
 
             if (Interlocked.Exchange(ref _recordingsChanged, 0) == 1) RecordingsChanged?.Invoke(this, EventArgs.Empty);
             StateChanged?.Invoke(this, EventArgs.Empty);
@@ -423,11 +400,11 @@ public sealed class PlaybackService : IDisposable
         foreach (var subscription in _subscriptions) subscription.Dispose();
         _radio.TransmittingChanged -= OnTransmittingChanged;
         Try(() => _timer?.Dispose());
-        Try(() => CoordFinalizer?.Dispose());
-        Try(() => Finalizer.Dispose());
-        Try(Playlist.Stop);
-        Try(WipeCoord);
-        Try(WipeFrequency);
+        Try(LineCalls.Dispose);
+        Try(Transmissions.Dispose);
+        Try(_playlist.Stop);
+        Try(WipeLineCalls);
+        Try(WipeTransmissions);
 
         static void Try(Action action)
         {

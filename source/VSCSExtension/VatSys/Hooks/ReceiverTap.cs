@@ -18,8 +18,8 @@ namespace VSCSExtension.VatSys.Hooks;
 /// receiver drops every packet (SoundcardSampleProvider.AddOpusSamples), so a station transmitting at the
 /// same time is never heard or seen. When you're transmitting and AFV has muted this receiver, the tap un-mutes
 /// it and outputs silence itself instead: you hear exactly what AFV would have given you (nothing), but the
-/// transmission is recorded and <see cref="BlockedWhileTransmitting"/> is published, with <see cref="BlockingStarted"/> and
-/// <see cref="BlockingEnded"/> while the station is heard over the transmission. When you stop transmitting the
+/// transmission is recorded, and <see cref="BlockingStarted"/> and <see cref="BlockingEnded"/> are published while the
+/// station is heard over yours. When you stop transmitting the
 /// silence ends, so the rest of their transmission plays as it normally would.
 /// </para>
 /// </summary>
@@ -31,13 +31,12 @@ internal sealed class ReceiverTap : ISampleProvider
     private volatile bool detached;
 
     private volatile bool silencing;   // we un-muted this receiver for your transmission: output nothing
-    private bool reported;             // audio thread only: a station blocking this transmission has been reported
     private readonly object blockingSync = new object();
     private bool blocking;             // a station is blocking your transmission on it right now, under blockingSync
 
     /// <param name="receiver">The receiver it stands in for.</param>
     /// <param name="sink">Where the transmissions it records go.</param>
-    /// <param name="bus">Where <see cref="BlockedWhileTransmitting"/> and the recorder's messages are published.</param>
+    /// <param name="bus">Where <see cref="BlockingStarted"/>, <see cref="BlockingEnded"/> and the recorder's messages are published.</param>
     /// <param name="time">The time.</param>
     /// <param name="logger">Where diagnostics go.</param>
     public ReceiverTap(ReceiverSampleProvider receiver, IRecordingSink sink, IMessageBus bus, TimeProvider time, ILogger logger)
@@ -54,9 +53,6 @@ internal sealed class ReceiverTap : ISampleProvider
     public WaveFormat WaveFormat => Receiver.WaveFormat;
 
     public bool IsRecording => recorder.IsRecording;
-
-    /// <summary>True while this receiver is held silent for your transmission (see the class remarks).</summary>
-    public bool IsSilencing => silencing;
 
     public int Read(float[] buffer, int offset, int count)
     {
@@ -82,14 +78,13 @@ internal sealed class ReceiverTap : ISampleProvider
             if (tx && Receiver.Mute)
             {
                 // AFV muted this receiver for your transmission. Silence it ourselves so its packets still arrive.
-                if (!silencing) reported = false;
                 silencing = true;
                 Receiver.Mute = false;
             }
             else if (!tx && silencing)
             {
                 silencing = false;
-                SetBlocking(false);
+                SetBlocking(null);
             }
         }
         catch (Exception ex)
@@ -118,33 +113,27 @@ internal sealed class ReceiverTap : ISampleProvider
                     others.Add(c);
                 }
                 recorder.OnCallsignsChanged(others, Receiver.Frequency);
-                SetBlocking(others.Count > 0);
-                if (others.Count > 0)
-                {
-                    recorder.MarkBlockedWhileTransmitting();
-                    if (!reported)
-                    {
-                        reported = true;
-                        bus.Publish(new BlockedWhileTransmitting(Receiver.Frequency, others[0]));
-                    }
-                }
+                SetBlocking(others.Count > 0 ? others[0] : null);
+                if (others.Count > 0) recorder.MarkBlockedWhileTransmitting();
                 return;
             }
-            SetBlocking(false);
+            SetBlocking(null);
             recorder.OnCallsignsChanged(callsigns ?? [], Receiver.Frequency);
         }
         catch (Exception ex) { logger.LogWarning("tap event failed: {Error}", ex.GetType().Name); }
     }
 
-    // Publishes the change, if it is one. From the audio thread, or the hook's when it detaches. Published under the
-    // lock, so a start and its end can't arrive the wrong way round.
-    private void SetBlocking(bool now)
+    // The station blocking your transmission, or null when none is. Publishes the change, if it is one. From the audio
+    // thread, or the hook's when it detaches. Published under the lock, so a start and its end can't arrive the wrong
+    // way round.
+    private void SetBlocking(string? callsign)
     {
         lock (blockingSync)
         {
+            bool now = callsign is not null;
             if (blocking == now) return;
             blocking = now;
-            if (now) bus.Publish(new BlockingStarted(Receiver.Frequency));
+            if (callsign is not null) bus.Publish(new BlockingStarted(Receiver.Frequency, callsign));
             else bus.Publish(new BlockingEnded(Receiver.Frequency));
         }
     }
@@ -160,7 +149,7 @@ internal sealed class ReceiverTap : ISampleProvider
     {
         if (!silencing) return;
         silencing = false;
-        SetBlocking(false);
+        SetBlocking(null);
         bool tx;
         try { tx = vatsys.Audio.Transmitting; }
         catch { tx = true; } // can't tell: err on the side of hearing nothing while you transmit

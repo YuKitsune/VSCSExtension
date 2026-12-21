@@ -33,12 +33,14 @@ sealed class VatSysHooks(
 {
     // The standalone Say Again plugin claims this when it loads, so that only one copy records and replays
     const string LoadedFromKey = "AFVReplay.LoadedFrom";
-    static readonly TimeSpan HookInterval = TimeSpan.FromMilliseconds(500);
-    static readonly TimeSpan LineInterval = TimeSpan.FromMilliseconds(250);
+    // How often the hooks check that vatSys hasn't replaced what they hooked, and tick their recorders
+    static readonly TimeSpan HookInterval = TimeSpan.FromMilliseconds(250);
 
     readonly ILogger logger = loggerFactory.CreateLogger<VatSysHooks>();
     readonly Stack<Action> _stopActions = new();
     AudioHook? _hook;
+    CoordHook? _coordHook;
+    MicHook? _micHook;
 
     /// <summary>Hooks vatSys. Call on vatSys's UI thread.</summary>
     public void Start()
@@ -59,6 +61,7 @@ sealed class VatSysHooks(
             StartFrequency();
             StartCoord();
             StartMicrophone();
+            StartHookTimer();
             StartMedia();
             StartHandoffAlert();
             StartKeybinds();
@@ -124,8 +127,7 @@ sealed class VatSysHooks(
 
     void StartFrequency()
     {
-        var hook = new AudioHook(playback.Finalizer, playback.Player, bus, time, loggerFactory.CreateLogger<AudioHook>());
-        hook.Start(HookInterval);
+        var hook = new AudioHook(playback.Transmissions, bus, time, loggerFactory.CreateLogger<AudioHook>());
         _hook = hook;
         playback.EnableReceivers(hook);
         _stopActions.Push(() =>
@@ -147,16 +149,19 @@ sealed class VatSysHooks(
         var missing = VatSysBridge.ValidateCoord();
         if (missing is not null)
         {
-            playback.DisableCoord(missing);
             errorWindow.ShowError(logger,
                 $"Line calls cannot be replayed with vatSys {VatSysBridge.VatSysVersion} ({missing}). Transmissions can still be replayed.");
             return;
         }
 
         playback.EnableCoord();
-        var hook = new CoordHook(playback.CoordRecorder!, playback.CoordPlayer, loggerFactory.CreateLogger<CoordHook>());
-        hook.Start(LineInterval);
-        _stopActions.Push(hook.Dispose);
+        var hook = new CoordHook(playback.CoordRecorder!, playback.LineCalls, loggerFactory.CreateLogger<CoordHook>());
+        _coordHook = hook;
+        _stopActions.Push(() =>
+        {
+            hook.Dispose();
+            _coordHook = null;
+        });
     }
 
     void StartMicrophone()
@@ -173,8 +178,32 @@ sealed class VatSysHooks(
         // Without line calls, your side of a line call has nowhere to go: a recorder that drops it
         var coord = playback.CoordRecorder ?? new CoordRecorder(DiscardingSink.Instance, bus, time);
         var hook = new MicHook(playback.OwnTx!, coord, effects, loggerFactory.CreateLogger<MicHook>());
-        hook.Start(LineInterval);
-        _stopActions.Push(hook.Dispose);
+        _micHook = hook;
+        _stopActions.Push(() =>
+        {
+            hook.Dispose();
+            _micHook = null;
+        });
+    }
+
+    // One timer for the three hooks. Stopped before they unhook: Undo runs the stop actions newest first.
+    void StartHookTimer()
+    {
+        var timer = new Timer(_ => TickHooks(), null, TimeSpan.Zero, HookInterval);
+        _stopActions.Push(timer.Dispose);
+    }
+
+    void TickHooks()
+    {
+        TickHook("frequency", () => _hook?.Tick());
+        TickHook("line", () => _coordHook?.Tick());
+        TickHook("microphone", () => _micHook?.Tick());
+    }
+
+    void TickHook(string hook, Action tick)
+    {
+        try { tick(); }
+        catch (Exception ex) { logger.LogWarning("{Hook} hook tick failed: {Error}", hook, ex.GetType().Name); }
     }
 
     // Pause Media and Duck Discord

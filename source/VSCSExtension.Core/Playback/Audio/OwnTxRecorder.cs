@@ -50,17 +50,6 @@ public sealed class OwnTxRecorder
 
     private DateTime Now() => time.GetUtcNow().UtcDateTime;
 
-    public bool IsRecording { get { lock (sync) return clip != null; } }
-
-    // Counts for the status line, so a missing transmission can be traced (no audio or callsigns kept).
-    private bool wasTransmitting;
-    /// <summary>PTT presses seen (while connected to AFV).</summary>
-    public int Presses { get; private set; }
-    /// <summary>Presses with no frequency set to transmit.</summary>
-    public int NoTransmitFrequency { get; private set; }
-    /// <summary>Transmissions handed on to be stored.</summary>
-    public int Recorded { get; private set; }
-
     /// <summary>16-bit little-endian mono 48 kHz mic audio.</summary>
     public void Feed(byte[] pcm16, int offset, int byteCount)
     {
@@ -78,7 +67,6 @@ public sealed class OwnTxRecorder
             }
             else if (clip == null && (ignoringPress || !Begin(now)))
             {
-                if (!ignoringPress) NoTransmitFrequency++;
                 // PTT held but this press transmits nothing (no frequency set to transmit): wait for release.
                 ignoringPress = true;
             }
@@ -110,8 +98,6 @@ public sealed class OwnTxRecorder
         lock (sync)
         {
             bool tx = microphone.SendingOnFrequency;
-            if (tx && !wasTransmitting) Presses++;
-            wasTransmitting = tx;
             if (clip != null && (!tx || now - lastAudioUtc > StreamTimeout)) r = Finish(now);
         }
         if (r != null) sink.Add(r);
@@ -180,7 +166,6 @@ public sealed class OwnTxRecorder
             Array.Clear(pcm, 0, pcm.Length);
             return null;
         }
-        Recorded++;
         return new RawRecording
         {
             Pcm = pcm,

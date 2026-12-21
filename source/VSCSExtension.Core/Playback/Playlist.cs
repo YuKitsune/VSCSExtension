@@ -10,26 +10,27 @@ namespace VSCSExtension.Core.Playback;
 /// <remarks>Thread-safe: the UIs' commands arrive on the web server's threads.</remarks>
 public sealed class Playlist
 {
-    readonly ClipStore store, coordStore;
-    readonly ReplayPlayer player, coordPlayer;
+    readonly RecordingLane transmissions, lineCalls;
     readonly ILogger logger;
     readonly object sync = new();
     bool continuous;
 
-    public Playlist(ClipStore store, ReplayPlayer player, ClipStore coordStore, ReplayPlayer coordPlayer, ILogger logger)
+    public Playlist(RecordingLane transmissions, RecordingLane lineCalls, ILogger logger)
     {
-        this.store = store;
-        this.player = player;
-        this.coordStore = coordStore;
-        this.coordPlayer = coordPlayer;
+        this.transmissions = transmissions;
+        this.lineCalls = lineCalls;
         this.logger = logger;
-        player.Finished += OnFinished;
-        coordPlayer.Finished += OnFinished;
+        transmissions.Player.Finished += OnFinished;
+        lineCalls.Player.Finished += OnFinished;
+
+        // Only one replay at a time, so it is always clear what you are hearing
+        transmissions.Player.PlaybackStarted += (_, _) => lineCalls.Player.Stop();
+        lineCalls.Player.PlaybackStarted += (_, _) => transmissions.Player.Stop();
     }
 
     /// <summary>Transmissions and line calls together, newest first.</summary>
     public List<Clip> Items() =>
-        store.Snapshot().Concat(coordStore.Snapshot()).OrderByDescending(c => c.EndUtc).ToList();
+        transmissions.Store.Snapshot().Concat(lineCalls.Store.Snapshot()).OrderByDescending(c => c.EndUtc).ToList();
 
     /// <summary>The recording playing (or paused) carries on into the next newer recording when it ends.</summary>
     public bool Continuous
@@ -40,9 +41,10 @@ public sealed class Playlist
         }
     }
 
-    ReplayPlayer? ActivePlayer() =>
-        player.IsPlaying ? player
-        : coordPlayer.IsPlaying ? coordPlayer
+    /// <summary>The player playing or paused, or null if neither is.</summary>
+    public ReplayPlayer? ActivePlayer() =>
+        transmissions.Player.IsPlaying ? transmissions.Player
+        : lineCalls.Player.IsPlaying ? lineCalls.Player
         : null;
 
     /// <summary>Plays <paramref name="clip"/> from the start, instead of any recording playing.</summary>
@@ -52,12 +54,12 @@ public sealed class Playlist
     }
 
     /// <summary>
-    /// Plays the newest transmission, or line call, with something to play that isn't the controller's own. Does
-    /// nothing if there is none.
+    /// Plays the newest recording in <paramref name="lane"/> with something to play that isn't the controller's own.
+    /// Does nothing if there is none.
     /// </summary>
-    public void PlayLatest(bool coord)
+    public void PlayLatest(RecordingLane lane)
     {
-        var latest = (coord ? coordStore : store).Snapshot().FirstOrDefault(c => !c.IsOwn && c.IsPlayable);
+        var latest = lane.Store.Snapshot().FirstOrDefault(c => !c.IsOwn && c.IsPlayable);
         if (latest is null) return;
         lock (sync) PlayNow(latest, false);
     }
@@ -71,8 +73,8 @@ public sealed class Playlist
     public void Stop()
     {
         lock (sync) continuous = false;
-        player.Stop();
-        coordPlayer.Stop();
+        transmissions.Player.Stop();
+        lineCalls.Player.Stop();
     }
 
     // Call under sync. Starting one player stops the other.
@@ -80,7 +82,7 @@ public sealed class Playlist
     {
         if (!clip.IsPlayable) return;
         continuous = continuously;
-        (clip.IsCoord ? coordPlayer : player).Play(clip);
+        (clip.IsCoord ? lineCalls : transmissions).Player.Play(clip);
     }
 
     // On the audio thread: decoding the next recording is too slow to do there

@@ -1,4 +1,3 @@
-using System.Threading;
 using System;
 using Microsoft.Extensions.Logging;
 using VSCSExtension.Core.Audio;
@@ -20,7 +19,6 @@ internal sealed class MicHook : IDisposable
     private readonly CoordRecorder coord;
     private readonly ILogger logger;
     private readonly object sync = new object();
-    private Timer? timer;
     private object? afvInput, coordInput, mumble;
     private Delegate? afvSub, coordSub;
     private readonly IEffectsState effects;
@@ -40,17 +38,6 @@ internal sealed class MicHook : IDisposable
         this.coord = coord;
         var missing = VatSysBridge.ValidateMicMixer();
         if (missing != null) { noiseFailed = true; logger.LogWarning("mains noise unavailable: {Missing}", missing); }
-    }
-
-    public bool AfvHooked { get { lock (sync) return afvSub != null; } }
-    public bool CoordHooked { get { lock (sync) return coordSub != null; } }
-    /// <summary>True while the mains background noise is in vatSys's AFV mic mix.</summary>
-    public bool MainsNoiseActive { get { lock (sync) return noiseMix != null; } }
-
-    public void Start(TimeSpan interval)
-    {
-        timer = new Timer(_ => { try { Tick(); } catch (Exception ex) { logger.LogWarning("mic tick failed: {Error}", ex.GetType().Name); } },
-                          null, TimeSpan.Zero, interval);
     }
 
     public void Tick()
@@ -131,7 +118,6 @@ internal sealed class MicHook : IDisposable
 
     public void Dispose()
     {
-        timer?.Dispose();
         Unhook();
     }
 }

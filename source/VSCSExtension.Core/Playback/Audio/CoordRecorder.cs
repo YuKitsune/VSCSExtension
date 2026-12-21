@@ -65,11 +65,6 @@ public sealed class CoordRecorder
         }
     }
 
-    public bool IsRecording(string user)
-    {
-        lock (sync) return streams.TryGetValue(user, out var s) && s.InClip;
-    }
-
     /// <summary>16-bit little-endian mono 48 kHz PCM, as vatSys's Mumble client decodes it.</summary>
     public void Feed(string user, byte[] pcm16, int byteCount, bool own = false) => Feed(user, pcm16, 0, byteCount, own);
 
@@ -156,7 +151,6 @@ public sealed class CoordRecorder
         private DateTime clipStartUtc;
 
         public DateTime LastPacketUtc;
-        public bool InClip => clip != null;
 
         public Stream(string user, bool own) { this.user = user; this.own = own; }
 

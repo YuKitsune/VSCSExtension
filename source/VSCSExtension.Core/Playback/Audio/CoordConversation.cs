@@ -39,11 +39,6 @@ public sealed class CoordConversation : IRecordingSink
     private readonly List<RawRecording> parts = new List<RawRecording>();
     private readonly List<string> speakers = new List<string>();
 
-    private int heardRemote, heardOwn, dropped, silent;
-
-    /// <summary>Line calls logged with nobody speaking.</summary>
-    public int SilentCalls { get { lock (sync) return silent; } }
-
     /// <param name="sink">Where each line call goes.</param>
     /// <param name="transmissions">The transmissions, to find frequency audio that bled into the line.</param>
     /// <param name="time">The time.</param>
@@ -56,21 +51,12 @@ public sealed class CoordConversation : IRecordingSink
 
     private DateTime Now() => time.GetUtcNow().UtcDateTime;
 
-    /// <summary>Utterances heard from other controllers / from you, and copies dropped as frequency bleed.</summary>
-    public (int remote, int own, int dropped) Counts
-    {
-        get { lock (sync) return (heardRemote, heardOwn, dropped); }
-    }
-
-    public bool InProgress { get { lock (sync) return parts.Count > 0; } }
-
     /// <summary>An utterance from <see cref="CoordRecorder"/>.</summary>
     public void Add(RawRecording utterance)
     {
         RawRecording? flushed = null;
         lock (sync)
         {
-            if (utterance.IsOwn) heardOwn++; else heardRemote++;
             if (parts.Count > 0)
             {
                 var start = parts.Min(p => p.StartUtc);
@@ -142,7 +128,6 @@ public sealed class CoordConversation : IRecordingSink
             if (CoordBleed.IsDuplicate(p, AudioLevel.Speech(p.Pcm, p.Length), freq))
             {
                 Array.Clear(p.Pcm, 0, p.Pcm.Length);
-                dropped++;
             }
             else kept.Add(p);
         }
@@ -205,7 +190,6 @@ public sealed class CoordConversation : IRecordingSink
     /// <summary>A line call nobody spoke on: who, which line, and when it was open. No audio.</summary>
     private RawRecording SilentCall(List<CoordLineInfo> withLines)
     {
-        silent++;
         var end = lastOpenUtc;
         var start = callOpenedUtc == default(DateTime) || callOpenedUtc > end ? end : callOpenedUtc;
         return new RawRecording

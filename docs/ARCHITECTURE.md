@@ -236,8 +236,9 @@ records).
 
 
 - **Playback** (`Core/Playback`): `PlaybackService` records, stores and replays transmissions and line calls (SAY AGAIN and
-  PLAY BACK).
-  It follows transmitting through `IRadioProvider`, and the lines through `CoordinationService`.
+  PLAY BACK). Each kind is a `RecordingLane`: its `ClipFinalizer`, `ClipStore` and `ReplayPlayer`. The `Playlist`
+  replays either, one at a time. It follows transmitting through `IRadioProvider`, and the lines through
+  `CoordinationService`.
 - **AFK** (`Core/Afk`): `AfkService` turns Request Break on and off through `IRequestBreak`, and turns AFK off when
   the controller turns Request Break off. It keeps the recent times away, which the UI marks in the PLAY BACK list.
 - **Alerts** (`Core/Alerts`): `AlertService` shows and sounds Blocked, and plays the handoff tones through
@@ -247,12 +248,13 @@ records).
   `IRecordingSink` (`ClipFinalizer` stores them; `CoordConversation` joins line speech into line calls first). The time
   comes from `TimeProvider`, so the tests can move it. What happened goes on `IMessageBus`, a small in-process bus
   (`Core/Messaging`): a recorder publishes `IncomingTransmissionStarted` and `LineSpeechStarted` (a replay stops, when the
-  settings say so), a receiver tap publishes `BlockedWhileTransmitting`, `BlockingStarted` and `BlockingEnded`
-  (`AlertService` shows who blocked the controller, and the frequencies flash red), and `AfkService` publishes
-  `AfkChanged` (new recordings are held while away, and the hub tells the UIs). A subscription lasts until it is disposed,
-  and the handlers run on the publisher's thread. The hub's own events to the UIs are still C# events. MediatR is used
-  only for messages to and from other vatSys plugins. Whether a transmission is being received, for the media
-  effects, comes from the receivers through `IFrequencyReceivers` on `PlaybackService`.
+  settings say so), a receiver tap publishes `BlockingStarted` and `BlockingEnded` (`AlertService` shows the first
+  station to block each transmission, and the frequencies flash red), and `AfkService` publishes `AfkChanged` (new
+  recordings are held while away, and the hub tells the UIs). A subscription lasts until it is disposed, and the
+  handlers run on the publisher's thread. The hub's own events to the UIs are still C# events. MediatR is used only for
+  messages to and from other vatSys plugins. Whether a transmission is being received, for the media effects, comes
+  from the receivers through `IFrequencyReceivers` on `PlaybackService`. `VatSysHooks` ticks the three hooks on one
+  timer, and `AudioEffects` ticks Pause Media and Duck Discord on another.
 - **Extension** (`VSCSExtension/VatSys/Hooks`): `VatSysHooks` hooks vatSys, feeds the features, and undoes every hook
   in `Stop`. `VatSysBridge` holds the reflection into vatSys, Audio for VATSIM and Mumble. `VatSysRequestBreak` reaches
   Request Break, and the radio provider gives who is being received on each frequency. The PLAY BACK

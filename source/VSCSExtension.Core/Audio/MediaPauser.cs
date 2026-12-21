@@ -30,7 +30,6 @@ public sealed class MediaPauser : IDisposable
     private readonly IEffectsState effects;
     private readonly TimeProvider time;
     private readonly object sync = new object();
-    private ITimer? timer;
     private DateTime lastBusyUtc;
 
     public MediaPauser(IMediaControl media, IEffectsState effects, TimeProvider time, ILogger logger)
@@ -45,8 +44,6 @@ public sealed class MediaPauser : IDisposable
 
     /// <summary>True while this has media paused.</summary>
     public bool Paused { get; private set; }
-
-    public void Start(TimeSpan interval) => timer = time.CreateTimer(_ => Tick(), null, TimeSpan.Zero, interval);
 
     public void Tick()
     {
@@ -97,8 +94,6 @@ public sealed class MediaPauser : IDisposable
     /// <summary>Stops, and puts back anything still paused.</summary>
     public void Dispose()
     {
-        timer?.Dispose();
-        timer = null;
         lock (sync)
         {
             if (Paused)

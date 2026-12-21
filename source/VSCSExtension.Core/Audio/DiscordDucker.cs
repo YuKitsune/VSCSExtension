@@ -65,7 +65,6 @@ public sealed class DiscordDucker : IDisposable
     private readonly IEffectsState effects;
     private readonly TimeProvider time;
     private readonly object sync = new object();
-    private ITimer? timer;
     private DateTime lastBusyUtc, lastDuckUtc, lastProbeUtc = DateTime.MinValue;
     private volatile DiscordState state = DiscordState.Off;
     private int duckedPercent = -1; // compared as a whole number: on 32-bit vatSys a float like 0.1 can differ from itself
@@ -86,8 +85,6 @@ public sealed class DiscordDucker : IDisposable
 
     /// <summary>What it can see of Discord right now (updated every couple of seconds while switched on).</summary>
     public DiscordState State => state;
-
-    public void Start(TimeSpan interval) => timer = time.CreateTimer(_ => Tick(), null, TimeSpan.Zero, interval);
 
     public void Tick()
     {
@@ -173,8 +170,6 @@ public sealed class DiscordDucker : IDisposable
     /// <summary>Stops, and puts Discord's volume back. Windows remembers app volumes, so this matters.</summary>
     public void Dispose()
     {
-        timer?.Dispose();
-        timer = null;
         bool restore;
         lock (sync)
         {

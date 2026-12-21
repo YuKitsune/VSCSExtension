@@ -1,7 +1,7 @@
-using System.Threading;
 using System;
 using Microsoft.Extensions.Logging;
 using NAudio.Wave.SampleProviders;
+using VSCSExtension.Core.Playback;
 using VSCSExtension.Core.Playback.Audio;
 
 namespace VSCSExtension.VatSys.Hooks;
@@ -18,24 +18,18 @@ internal sealed class CoordHook : IDisposable
     private readonly ReplayPlayer player;
     private readonly ILogger logger;
     private readonly object sync = new object();
-    private Timer? timer;
     private object? protocol;
     private Delegate? subscription;
     private MixingSampleProvider? mixer;
 
-    public CoordHook(CoordRecorder recorder, ReplayPlayer player, ILogger logger)
+    /// <param name="recorder">Hears the line audio.</param>
+    /// <param name="lineCalls">Its player is put in the lines' mixer.</param>
+    /// <param name="logger">Where diagnostics go.</param>
+    public CoordHook(CoordRecorder recorder, RecordingLane lineCalls, ILogger logger)
     {
         this.logger = logger;
         this.recorder = recorder;
-        this.player = player;
-    }
-
-    public bool IsHooked { get { lock (sync) return subscription != null; } }
-
-    public void Start(TimeSpan interval)
-    {
-        timer = new Timer(_ => { try { Tick(); } catch (Exception ex) { logger.LogWarning("coord tick failed: {Error}", ex.GetType().Name); } },
-                          null, TimeSpan.Zero, interval);
+        player = lineCalls.Player;
     }
 
     /// <summary>
@@ -93,7 +87,6 @@ internal sealed class CoordHook : IDisposable
 
     public void Dispose()
     {
-        timer?.Dispose();
         Unhook();
     }
 }

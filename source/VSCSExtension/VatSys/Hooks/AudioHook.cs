@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using NAudio.Wave.SampleProviders;
 using NAudio.Wave;
 using VSCSExtension.Core.Messaging;
+using VSCSExtension.Core.Playback;
 using VSCSExtension.Core.Playback.Audio;
 
 namespace VSCSExtension.VatSys.Hooks;
@@ -25,33 +26,22 @@ internal sealed class AudioHook : IFrequencyReceivers, IDisposable
     private readonly ILogger logger;
     private readonly Dictionary<ReceiverSampleProvider, ReceiverTap> taps = new Dictionary<ReceiverSampleProvider, ReceiverTap>();
     private readonly object tickLock = new object();
-    private Timer? timer;
     private SoundcardSampleProvider? current;
 
-    /// <param name="sink">Where the transmissions the receivers record go.</param>
-    /// <param name="player">The frequency replay player, put in the mix.</param>
+    /// <param name="transmissions">Where the transmissions the receivers record go, and the player put in the mix.</param>
     /// <param name="bus">Where the receivers publish what they hear.</param>
     /// <param name="time">The time.</param>
     /// <param name="logger">Where diagnostics go.</param>
-    public AudioHook(IRecordingSink sink, ReplayPlayer player, IMessageBus bus, TimeProvider time, ILogger logger)
+    public AudioHook(RecordingLane transmissions, IMessageBus bus, TimeProvider time, ILogger logger)
     {
-        this.sink = sink;
-        this.player = player;
+        sink = transmissions.Finalizer;
+        player = transmissions.Player;
         this.bus = bus;
         this.time = time;
         this.logger = logger;
     }
 
-    public bool IsHooked => current != null;
-
-    public int TapCount { get { lock (tickLock) return taps.Count; } }
-
     public bool Receiving { get { lock (tickLock) return taps.Values.Any(t => t.IsRecording); } }
-
-    public void Start(TimeSpan interval)
-    {
-        timer = new Timer(_ => Tick(), null, TimeSpan.Zero, interval);
-    }
 
     public void Tick()
     {
@@ -152,7 +142,6 @@ internal sealed class AudioHook : IFrequencyReceivers, IDisposable
 
     public void Dispose()
     {
-        timer?.Dispose();
         lock (tickLock) Unhook();
     }
 }

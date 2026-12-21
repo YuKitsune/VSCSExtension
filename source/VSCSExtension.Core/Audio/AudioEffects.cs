@@ -31,6 +31,7 @@ public sealed class AudioEffects : IEffectsState, IDisposable
     IMediaControl? _media;
     MediaPauser? _mediaPauser;
     DiscordDucker? _ducker;
+    ITimer? _timer;
     bool _disposed;
 
     /// <param name="store">Where the settings are kept.</param>
@@ -80,7 +81,7 @@ public sealed class AudioEffects : IEffectsState, IDisposable
         if (_mediaPauser is not null) return;
         _media = media;
         _mediaPauser = new MediaPauser(media, this, _time, _logger);
-        _mediaPauser.Start(Interval);
+        StartTimer();
     }
 
     /// <summary>Duck Discord: Discord's volume goes down while the radio is busy.</summary>
@@ -88,7 +89,22 @@ public sealed class AudioEffects : IEffectsState, IDisposable
     {
         if (_ducker is not null) return;
         _ducker = new DiscordDucker(discord, this, _time, _logger);
-        _ducker.Start(Interval);
+        StartTimer();
+    }
+
+    // One timer for both effects
+    void StartTimer() => _timer ??= _time.CreateTimer(_ => Tick(), null, TimeSpan.Zero, Interval);
+
+    void Tick()
+    {
+        Try("Pause Media", () => _mediaPauser?.Tick());
+        Try("Duck Discord", () => _ducker?.Tick());
+    }
+
+    void Try(string effect, Action tick)
+    {
+        try { tick(); }
+        catch (Exception ex) { _logger.LogWarning("{Effect} failed: {Error}", effect, ex.GetType().Name); }
     }
 
     public EffectsSettings GetSettings() => Settings.Clone();
@@ -142,6 +158,7 @@ public sealed class AudioEffects : IEffectsState, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _timer?.Dispose();
         try
         {
             _mediaPauser?.Dispose();
