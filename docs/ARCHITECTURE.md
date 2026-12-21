@@ -155,9 +155,6 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
 | `Alerts` | | The Alerts tab: Blocked (`ShowBlocked`, `BlockedTone`) and the handoff alert. |
 | `Effects` | | The Effects tab: pausing media and lowering Discord's volume while the radio is busy. |
 
-The first time, these three are filled from the Say Again plugin's `%LOCALAPPDATA%\AFVReplay\settings.xml`, if there is
-one. A file with the old `SayAgain` section has it moved into them (`LegacySayAgainSettings`).
-
 ## Constraints
 
 - **Chromium 94.** vatSys ships CefSharp 94, so the UI is built for `chrome94`, and uses Tailwind CSS 3 (Tailwind 4
