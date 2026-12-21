@@ -16,16 +16,16 @@ public sealed class PlaybackSettings
     /// <summary>vatSys-format InputMap JSON for the Replay Coord key, or empty. Set in vatSys's Keyboard window.</summary>
     public string CoordReplayBinding { get; set; } = "";
 
-    /// <summary>Frequency calls: 1-5 minutes.</summary>
+    /// <summary>How long transmissions are kept: 1-5 minutes.</summary>
     public int RetentionMinutes { get; set; } = 5;
 
-    /// <summary>Hotline/coldline calls: 1-10 minutes.</summary>
+    /// <summary>How long line calls are kept: 1-10 minutes.</summary>
     public int CoordRetentionMinutes { get; set; } = 10;
 
-    /// <summary>Stop a replay as soon as a new call comes in.</summary>
-    public bool StopOnNewCall { get; set; } = true;
+    /// <summary>Stop a replay as soon as a transmission is received, or someone speaks on a line.</summary>
+    public bool StopOnNewAudio { get; set; } = true;
 
-    /// <summary>Highlight the selected aircraft's calls in the PLAY BACK list.</summary>
+    /// <summary>Highlight the selected aircraft's transmissions in the PLAY BACK list.</summary>
     public bool HighlightSelectedPilot { get; set; } = true;
 
     /// <summary>Replay volume, 0-200 percent, on top of the vatSys output volume.</summary>

@@ -15,12 +15,12 @@ namespace VSCSExtension.VatSys.Hooks;
 /// unchanged and copies it to a <see cref="ClipRecorder"/>.
 /// <para>
 /// Blocked transmissions: while you transmit, AFV mutes the receivers you're transmitting on, and a muted
-/// receiver drops every packet (SoundcardSampleProvider.AddOpusSamples), so a station calling at the same
-/// time is never heard or seen. When you're transmitting and AFV has muted this receiver, the tap un-mutes
+/// receiver drops every packet (SoundcardSampleProvider.AddOpusSamples), so a station transmitting at the
+/// same time is never heard or seen. When you're transmitting and AFV has muted this receiver, the tap un-mutes
 /// it and outputs silence itself instead: you hear exactly what AFV would have given you (nothing), but the
-/// call is recorded and <see cref="BlockedWhileTransmitting"/> is published, with <see cref="BlockingStarted"/> and
+/// transmission is recorded and <see cref="BlockedWhileTransmitting"/> is published, with <see cref="BlockingStarted"/> and
 /// <see cref="BlockingEnded"/> while the station is heard over the transmission. When you stop transmitting the
-/// silence ends, so the rest of the call plays as it normally would.
+/// silence ends, so the rest of their transmission plays as it normally would.
 /// </para>
 /// </summary>
 internal sealed class ReceiverTap : ISampleProvider
@@ -36,7 +36,7 @@ internal sealed class ReceiverTap : ISampleProvider
     private bool blocking;             // a station is blocking your transmission on it right now, under blockingSync
 
     /// <param name="receiver">The receiver it stands in for.</param>
-    /// <param name="sink">Where the calls it records go.</param>
+    /// <param name="sink">Where the transmissions it records go.</param>
     /// <param name="bus">Where <see cref="BlockedWhileTransmitting"/> and the recorder's messages are published.</param>
     /// <param name="time">The time.</param>
     /// <param name="logger">Where diagnostics go.</param>
@@ -78,7 +78,7 @@ internal sealed class ReceiverTap : ISampleProvider
         {
             bool tx = vatsys.Audio.Transmitting;
             // Once silencing, keep it up until you stop transmitting: the receiver is un-muted, so stopping early would
-            // let through the call that blocks your transmission.
+            // let through the transmission that blocks yours.
             if (tx && Receiver.Mute)
             {
                 // AFV muted this receiver for your transmission. Silence it ourselves so its packets still arrive.

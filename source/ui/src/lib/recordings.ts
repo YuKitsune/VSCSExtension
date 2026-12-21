@@ -1,15 +1,15 @@
-import type {RecordedCall} from "./types.ts";
+import type {Recording} from "./types.ts";
 
 const megahertz = (hz: number) => (hz / 1_000_000).toFixed(3);
 
 /**
- * Who was on a frequency call, each with their frequencies together: "118.500 + 124.200  ELW" for the controller
+ * Who was on a transmission, each with their frequencies together: "118.500 + 124.200  ELW" for the controller
  * transmitting on two, "118.500  QFA1, VOZ2" for two stations on one, or just "118.500" when nobody is known.
  */
-export function frequencyText(call: RecordedCall): string {
+export function frequencyText(recording: Recording): string {
     // Each name (the position ID, else the callsign) with its frequencies, in order
     const byName = new Map<string, number[]>();
-    for (const p of call.participants) {
+    for (const p of recording.participants) {
         if (p.kind !== "frequency") continue;
         const name = p.positionId ?? p.callsign ?? "";
         const frequencies = byName.get(name) ?? [];
@@ -29,16 +29,16 @@ export function frequencyText(call: RecordedCall): string {
         .join("; ");
 }
 
-/** The frequencies a call was on: "118.500 + 124.200". */
-export function frequencies(call: RecordedCall): string {
-    const hz = call.participants.flatMap(p => (p.kind === "frequency" ? [p.frequencyHz] : []));
+/** The frequencies a recording was on: "118.500 + 124.200". */
+export function frequencies(recording: Recording): string {
+    const hz = recording.participants.flatMap(p => (p.kind === "frequency" ? [p.frequencyHz] : []));
     return [...new Set(hz)].map(megahertz).join(" + ");
 }
 
 /** The positions on a line call. */
-export const positions = (call: RecordedCall) =>
-    call.participants.flatMap(p => (p.kind === "call" ? [p.positionId] : []));
+export const positions = (recording: Recording) =>
+    recording.participants.flatMap(p => (p.kind === "call" ? [p.positionId] : []));
 
-/** The callsigns heard on a frequency call. */
-export const callsigns = (call: RecordedCall) =>
-    call.participants.flatMap(p => (p.kind === "frequency" && p.callsign !== null ? [p.callsign] : []));
+/** The callsigns heard on a transmission. */
+export const callsigns = (recording: Recording) =>
+    recording.participants.flatMap(p => (p.kind === "frequency" && p.callsign !== null ? [p.callsign] : []));

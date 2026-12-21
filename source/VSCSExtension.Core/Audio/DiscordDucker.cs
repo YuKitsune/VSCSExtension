@@ -44,7 +44,7 @@ public enum DiscordState
 /// <summary>
 /// "Duck Discord": while the radio is busy (the same as Pause Media), Discord's volume is lowered by the
 /// chosen percentage. It comes back once the radio has been quiet for the Resume Media delay (or 2 s
-/// when that is "never"), so it doesn't bounce between a call and its readback.
+/// when that is "never"), so it doesn't bounce between a transmission and its readback.
 /// </summary>
 public sealed class DiscordDucker : IDisposable
 {

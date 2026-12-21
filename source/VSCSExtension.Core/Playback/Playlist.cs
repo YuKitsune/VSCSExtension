@@ -4,8 +4,8 @@ using VSCSExtension.Core.Playback.Audio;
 namespace VSCSExtension.Core.Playback;
 
 /// <summary>
-/// Replays the recorded calls, frequency and line, one at a time. A call played continuously carries on into the next
-/// newer call when it ends.
+/// Replays the recordings, transmissions and line calls, one at a time. A recording played continuously carries on into
+/// the next newer recording when it ends.
 /// </summary>
 /// <remarks>Thread-safe: the UIs' commands arrive on the web server's threads.</remarks>
 public sealed class Playlist
@@ -27,11 +27,11 @@ public sealed class Playlist
         coordPlayer.Finished += OnFinished;
     }
 
-    /// <summary>Frequency and line calls together, newest first.</summary>
+    /// <summary>Transmissions and line calls together, newest first.</summary>
     public List<Clip> Items() =>
         store.Snapshot().Concat(coordStore.Snapshot()).OrderByDescending(c => c.EndUtc).ToList();
 
-    /// <summary>The call playing (or paused) carries on into the next newer call when it ends.</summary>
+    /// <summary>The recording playing (or paused) carries on into the next newer recording when it ends.</summary>
     public bool Continuous
     {
         get
@@ -45,14 +45,14 @@ public sealed class Playlist
         : coordPlayer.IsPlaying ? coordPlayer
         : null;
 
-    /// <summary>Plays <paramref name="clip"/> from the start, instead of any call playing.</summary>
+    /// <summary>Plays <paramref name="clip"/> from the start, instead of any recording playing.</summary>
     public void Play(Clip clip, bool continuously)
     {
         lock (sync) PlayNow(clip, continuously);
     }
 
     /// <summary>
-    /// Plays the newest frequency call, or line call, with something to play that isn't the controller's own. Does
+    /// Plays the newest transmission, or line call, with something to play that isn't the controller's own. Does
     /// nothing if there is none.
     /// </summary>
     public void PlayLatest(bool coord)
@@ -62,10 +62,10 @@ public sealed class Playlist
         lock (sync) PlayNow(latest, false);
     }
 
-    /// <summary>Holds the call playing where it is. Does nothing if nothing is playing.</summary>
+    /// <summary>Holds the recording playing where it is. Does nothing if nothing is playing.</summary>
     public void Pause() => ActivePlayer()?.Pause();
 
-    /// <summary>Carries on with the paused call. Does nothing if nothing is paused.</summary>
+    /// <summary>Carries on with the paused recording. Does nothing if nothing is paused.</summary>
     public void Resume() => ActivePlayer()?.Resume();
 
     public void Stop()
@@ -83,7 +83,7 @@ public sealed class Playlist
         (clip.IsCoord ? coordPlayer : player).Play(clip);
     }
 
-    // On the audio thread: decoding the next call is too slow to do there
+    // On the audio thread: decoding the next recording is too slow to do there
     void OnFinished(object? sender, Clip finished)
     {
         bool carryOn;

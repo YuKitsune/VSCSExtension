@@ -3,7 +3,7 @@ using NAudio.Wave;
 namespace VSCSExtension.Core.Playback.Audio;
 
 /// <summary>
-/// Plays a clip into one of vatSys's own mixers (Audio for VATSIM's for frequency calls, the lines' for coord), so it
+/// Plays a clip into one of vatSys's own mixers (Audio for VATSIM's for transmissions, the lines' for line calls), so it
 /// comes out of the same headset and extra outputs at the vatSys volume. Always returns a full block (silence when
 /// idle) so the mixer never drops it.
 /// </summary>
@@ -19,7 +19,7 @@ public sealed class ReplayPlayer : ISampleProvider
     /// <summary>0..2, applied on top of the vatSys output volume.</summary>
     public float Volume { get; set; } = 1f;
 
-    /// <summary>1..2, playback speed (pitch unchanged). Applies from the next call played.</summary>
+    /// <summary>1..2, playback speed (pitch unchanged). Applies from the next recording played.</summary>
     public float Speed { get; set; } = 1f;
 
     /// <summary>The clip now playing or paused, or null.</summary>

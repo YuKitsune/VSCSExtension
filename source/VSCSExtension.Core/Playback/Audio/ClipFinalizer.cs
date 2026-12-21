@@ -38,10 +38,13 @@ public sealed class ClipFinalizer : IDisposable, IRecordingSink
     /// <summary>Your own transmissions stored since this started (vatSys start). Not reset by wipes.</summary>
     public int Transmitted => Volatile.Read(ref transmitted);
 
-    /// <summary>Calls from others stored since this started; a better copy of the same call from another receiver isn't counted again.</summary>
+    /// <summary>
+    /// Transmissions received and stored since this started; a better copy of the same transmission from another receiver
+    /// isn't counted again.
+    /// </summary>
     public int Received => Volatile.Read(ref received);
 
-    /// <summary>Queues a recording to be stored as a call.</summary>
+    /// <summary>Queues a recording to be stored.</summary>
     public void Add(RawRecording rec)
     {
         if (queue.IsAddingCompleted) return;
@@ -78,7 +81,7 @@ public sealed class ClipFinalizer : IDisposable, IRecordingSink
         if (rms < SilenceRms && !rec.IsOwn) return;
 
         // Collapse duplicates of the same transmission picked up by another receiver.
-        // (Coord calls come from one stream per controller, so they never have duplicates.)
+        // (Line calls come from one stream per controller, so they never have duplicates.)
         bool replacing = false;
         if (rec.FrequencyHz != 0 && !rec.IsOwn)
         foreach (var existing in store.Snapshot())
@@ -108,7 +111,7 @@ public sealed class ClipFinalizer : IDisposable, IRecordingSink
         }
     }
 
-    // A frequency call keeps its frequency even when nobody's callsign was caught
+    // A transmission keeps its frequency even when nobody's callsign was caught
     private static IReadOnlyList<Participant> ParticipantsOf(RawRecording rec) =>
         rec.Participants
         ?? (rec.Callsigns.Count == 0

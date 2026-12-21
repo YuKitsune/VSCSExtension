@@ -456,7 +456,7 @@ public class RemoteHubTests
         var data = (await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}""")).GetProperty("data");
 
         data.GetProperty("playback").GetProperty("state").GetProperty("available").GetBoolean().ShouldBeTrue();
-        data.GetProperty("playback").GetProperty("calls").GetArrayLength().ShouldBe(0);
+        data.GetProperty("playback").GetProperty("recordings").GetArrayLength().ShouldBe(0);
         data.GetProperty("playback").GetProperty("settings").GetProperty("retentionMinutes").GetInt32().ShouldBe(5);
         data.GetProperty("afk").GetProperty("on").GetBoolean().ShouldBeFalse();
         data.GetProperty("afk").GetProperty("periods").GetArrayLength().ShouldBe(0);
@@ -519,18 +519,18 @@ public class RemoteHubTests
     }
 
     [Fact]
-    public async Task PlayingACallNoLongerKept_Fails()
+    public async Task PlayingARecordingNoLongerKept_Fails()
     {
         using var hub = CreateHub();
 
         var reply = await Send(hub, """{"type":"invoke","id":"1","cmd":"playback_play","args":{"id":42,"continuous":false}}""");
 
         reply.GetProperty("ok").GetBoolean().ShouldBeFalse();
-        reply.GetProperty("error").GetString().ShouldBe("That call is no longer kept");
+        reply.GetProperty("error").GetString().ShouldBe("That recording is no longer kept");
     }
 
     [Fact]
-    public async Task RecordedCalls_ListTheirParticipants_ByKind()
+    public async Task Recordings_ListTheirParticipants_ByKind()
     {
         using var hub = CreateHub();
         var start = new DateTime(2026, 12, 21, 4, 0, 0, DateTimeKind.Utc);
@@ -540,16 +540,16 @@ public class RemoteHubTests
         _playback.CoordStore.Add(new Clip(2, start.AddSeconds(5), start.AddSeconds(9), 0, "Hotline",
             [new CallParticipant("SAN")], false, [], 0, isSilent: true));
 
-        var calls = (await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}"""))
-            .GetProperty("data").GetProperty("playback").GetProperty("calls").EnumerateArray().ToList();
+        var recordings = (await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}"""))
+            .GetProperty("data").GetProperty("playback").GetProperty("recordings").EnumerateArray().ToList();
 
-        calls.Count.ShouldBe(2);
-        calls[0].GetProperty("participants").GetRawText()
+        recordings.Count.ShouldBe(2);
+        recordings[0].GetProperty("participants").GetRawText()
             .ShouldBe("""[{"kind":"call","positionId":"SAN"}]""");
-        calls[1].GetProperty("participants").GetRawText().ShouldBe(
+        recordings[1].GetProperty("participants").GetRawText().ShouldBe(
             """[{"kind":"frequency","callsign":"ML-ELW_CTR","positionId":"ELW","frequencyHz":118500000},"""
             + """{"kind":"frequency","callsign":"ML-ELW_CTR","positionId":"ELW","frequencyHz":124200000}]""");
-        calls[1].TryGetProperty("frequencyHz", out _).ShouldBeFalse();
+        recordings[1].TryGetProperty("frequencyHz", out _).ShouldBeFalse();
     }
 
     [Fact]
@@ -574,7 +574,7 @@ public class RemoteHubTests
 
         static async Task<JsonElement> Blocked(RemoteHub hub) =>
             (await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}"""))
-            .GetProperty("data").GetProperty("alerts").GetProperty("blocked").GetProperty("call");
+            .GetProperty("data").GetProperty("alerts").GetProperty("blocked").GetProperty("transmission");
     }
 
     [Theory]
@@ -614,7 +614,7 @@ public class RemoteHubTests
 
         during.ShouldBe(whileTransmitting ? 1 : 0);
         output.Played.Count.ShouldBe(atRelease ? 1 : 0);
-        alerts.GetBlocked().Call.ShouldBe(new BlockedCall("QFA1", "118.500"));
+        alerts.GetBlocked().Transmission.ShouldBe(new BlockedTransmission("QFA1", "118.500"));
     }
 
     [Fact]
@@ -650,7 +650,7 @@ public class RemoteHubTests
         _bus.Publish(new BlockedWhileTransmitting(118_500_000, "QFA1"));
 
         var blocked = alerts.GetBlocked();
-        blocked.Call.ShouldBeNull();
+        blocked.Transmission.ShouldBeNull();
         blocked.Frequencies.ShouldBeEmpty();
     }
 }

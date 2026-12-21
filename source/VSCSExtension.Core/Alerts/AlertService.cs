@@ -5,12 +5,12 @@ using VSCSExtension.Core.Radio;
 namespace VSCSExtension.Core.Alerts;
 
 /// <summary>A station that blocked the controller's transmission: who, and on which frequency.</summary>
-public sealed record BlockedCall(string Callsign, string Where);
+public sealed record BlockedTransmission(string Callsign, string Where);
 
 /// <summary>Blocked, as the UI shows it.</summary>
-/// <param name="Call">Who blocked the controller, while the SAY AGAIN key should show BLOCKED; otherwise null.</param>
+/// <param name="Transmission">Who blocked the controller, while the SAY AGAIN key should show BLOCKED; otherwise null.</param>
 /// <param name="Frequencies">The frequencies on which the controller is being blocked right now (they flash red).</param>
-public sealed record BlockedState(BlockedCall? Call, IReadOnlyList<uint> Frequencies);
+public sealed record BlockedState(BlockedTransmission? Transmission, IReadOnlyList<uint> Frequencies);
 
 /// <summary>The alerts' part of the state the UI loads when it connects.</summary>
 public sealed record AlertsSnapshot(BlockedState Blocked, AlertSettings Settings);
@@ -112,13 +112,13 @@ public sealed class AlertService : IDisposable
     {
         if (!Settings.ShowBlocked) return new BlockedState(null, []);
 
-        BlockedCall? call = null;
-        if (_blocked.Current(Now()) is { } current) call = new BlockedCall(current.Callsign, current.Where);
+        BlockedTransmission? transmission = null;
+        if (_blocked.Current(Now()) is { } current) transmission = new BlockedTransmission(current.Callsign, current.Where);
 
         uint[] frequencies;
         lock (_blockingSync) frequencies = _blockingOn.Keys.OrderBy(f => f).ToArray();
 
-        return new BlockedState(call, frequencies);
+        return new BlockedState(transmission, frequencies);
     }
 
     void CountBlocking(uint frequencyHz, int change)

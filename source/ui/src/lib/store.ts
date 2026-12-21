@@ -18,7 +18,7 @@ import type {
     PlaybackSettings,
     PlaybackState,
     RadioStation,
-    RecordedCall,
+    Recording,
     RemoteAccessInfo,
     SelectedPilot,
     SessionInfo,
@@ -69,7 +69,7 @@ type VscsState = {
     /** Recording and replay, for the SAY AGAIN key and PLAY BACK. Undefined until the state has loaded. */
     playback: PlaybackState | undefined;
     /** The PLAY BACK list, newest first. */
-    playbackCalls: RecordedCall[];
+    playbackRecordings: Recording[];
     /** AFK (away from keyboard) is on. */
     afk: AfkState;
     /** Who blocked the controller, and where (the SAY AGAIN key shows BLOCKED, and the frequencies flash red). */
@@ -80,7 +80,7 @@ type VscsState = {
     effectsSettings: EffectsSettings | undefined;
 };
 
-const NOT_BLOCKED: BlockedState = {call: null, frequencies: []};
+const NOT_BLOCKED: BlockedState = {transmission: null, frequencies: []};
 
 /** The colours of vatSys's own profile, until the extension sends the profile's (or if it has none). */
 export const DEFAULT_LINE_COLOURS: LineColours = {
@@ -112,7 +112,7 @@ export const useVscsStore = create<VscsState>()(() => ({
     audioDevices: undefined,
     remoteAccess: undefined,
     playback: undefined,
-    playbackCalls: [],
+    playbackRecordings: [],
     afk: {on: false, periods: []},
     blocked: NOT_BLOCKED,
     playbackSettings: undefined,
@@ -153,13 +153,13 @@ export const setTransmit = (station: RadioStation, value: boolean) =>
 export const removeStation = (station: RadioStation) => run(() => transport.invoke("radio_remove", {id: station.id}));
 
 // Recording and replay. Each command does one thing: the keys choose which, from what is playing (playback.playing).
-export const playCall = (id: number, continuous: boolean) =>
+export const playRecording = (id: number, continuous: boolean) =>
     run(() => transport.invoke("playback_play", {id, continuous}));
 export const playLatest = () => run(() => transport.invoke("playback_play_latest"));
 export const pausePlayback = () => run(() => transport.invoke("playback_pause"));
 export const resumePlayback = () => run(() => transport.invoke("playback_resume"));
 export const stopPlayback = () => run(() => transport.invoke("playback_stop"));
-export const deleteAllCalls = () => run(() => transport.invoke("playback_delete_all"));
+export const deleteAllRecordings = () => run(() => transport.invoke("playback_delete_all"));
 
 export const setAfk = (value: boolean) => run(() => transport.invoke("afk_set", {value}));
 
@@ -229,7 +229,7 @@ export function connectToExtension() {
                     ...snapshot,
                     lineColours: snapshot.lineColours ?? DEFAULT_LINE_COLOURS,
                     playback: playback.state,
-                    playbackCalls: playback.calls,
+                    playbackRecordings: playback.recordings,
                     playbackSettings: playback.settings,
                     blocked: alerts.blocked,
                     alertSettings: alerts.settings,
@@ -295,8 +295,8 @@ export function connectToExtension() {
                 case "playback:state":
                     useVscsStore.setState({playback: payload as PlaybackState});
                     break;
-                case "playback:calls":
-                    useVscsStore.setState({playbackCalls: payload as RecordedCall[]});
+                case "playback:recordings":
+                    useVscsStore.setState({playbackRecordings: payload as Recording[]});
                     break;
                 case "playback:settings":
                     useVscsStore.setState({playbackSettings: payload as PlaybackSettings});

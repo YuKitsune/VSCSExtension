@@ -28,7 +28,7 @@ internal sealed class AudioHook : IFrequencyReceivers, IDisposable
     private Timer? timer;
     private SoundcardSampleProvider? current;
 
-    /// <param name="sink">Where the calls the receivers record go.</param>
+    /// <param name="sink">Where the transmissions the receivers record go.</param>
     /// <param name="player">The frequency replay player, put in the mix.</param>
     /// <param name="bus">Where the receivers publish what they hear.</param>
     /// <param name="time">The time.</param>
@@ -141,7 +141,7 @@ internal sealed class AudioHook : IFrequencyReceivers, IDisposable
         current = null;
     }
 
-    /// <summary>Drops the calls the receivers are recording now. Safe from any thread.</summary>
+    /// <summary>Drops the transmissions the receivers are recording now. Safe from any thread.</summary>
     public void ResetTaps()
     {
         lock (tickLock)

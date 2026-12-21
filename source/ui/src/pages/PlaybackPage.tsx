@@ -4,22 +4,30 @@ import {createPortal} from "react-dom";
 import Button from "../components/Button.tsx";
 import CloseButton from "../components/CloseButton.tsx";
 import List from "../components/telephone/List.tsx";
-import {callsigns, frequencyText, positions} from "../lib/recorded-calls.ts";
-import {deleteAllCalls, pausePlayback, playCall, resumePlayback, stopPlayback, useVscsStore} from "../lib/store.ts";
-import type {AfkPeriod, RecordedCall} from "../lib/types.ts";
+import {callsigns, frequencyText, positions} from "../lib/recordings.ts";
+import {
+    deleteAllRecordings,
+    pausePlayback,
+    playRecording,
+    resumePlayback,
+    stopPlayback,
+    useVscsStore,
+} from "../lib/store.ts";
+import type {AfkPeriod, Recording} from "../lib/types.ts";
 
-/** A row of the list: a call, or an AFK marker ("Away from Keyboard 0402Z", "Back at Keyboard 0431Z"). */
-type PlaybackRow = {kind: "call"; call: RecordedCall; atUtc: null} | {kind: "away" | "back"; call: null; atUtc: string};
+/** A row of the list: a recording, or an AFK marker ("Away from Keyboard 0402Z", "Back at Keyboard 0431Z"). */
+type PlaybackRow =
+    {kind: "recording"; recording: Recording; atUtc: null} | {kind: "away" | "back"; recording: null; atUtc: string};
 
 // The PLAY BACK window, in a blue frame over the panels (App.tsx sizes it), as a VSCS's: the records kept on
 // the frequencies and lines, newest first, in the call list's table (List), each with its type (Rx, Tx, or Ph for a
-// telephone call), start time (UTC) and ID (the frequency, the telephone party, or CONF). A record is selected with a
+// line call), start time (UTC) and ID (the frequency, the telephone party, or CONF). A record is selected with a
 // press, and played with the keys along the bottom (Play, Play continuous, Stop), or with a double press; the play
 // keys wait for a record with audio to be selected. A bar above the keys shows how far the replay has got. DELETE ALL
 // asks first.
 function PlaybackPage() {
     const state = useVscsStore(state => state.playback);
-    const calls = useVscsStore(state => state.playbackCalls);
+    const recordings = useVscsStore(state => state.playbackRecordings);
     const afkPeriods = useVscsStore(state => state.afk.periods);
     const settings = useVscsStore(state => state.playbackSettings);
     const selectedPilot = useVscsStore(state => state.selectedPilot);
@@ -27,25 +35,25 @@ function PlaybackPage() {
     const [confirmingDelete, setConfirmingDelete] = useState(false);
 
     const playback = state?.playing ?? null;
-    const rows = useMemo(() => withAfkMarkers(calls, afkPeriods), [calls, afkPeriods]);
+    const rows = useMemo(() => withAfkMarkers(recordings, afkPeriods), [recordings, afkPeriods]);
     // A chosen record that is no longer kept is forgotten
-    const chosenId = rows.some(r => r.call?.id === chosen) ? chosen : undefined;
-    // The play keys act on the chosen record, and only on one with audio: not a line call where nobody spoke
-    const playable = rows.some(r => r.call !== null && r.call.id === chosenId && !r.call.silent);
+    const chosenId = rows.some(r => r.recording?.id === chosen) ? chosen : undefined;
+    // The play keys act on the chosen record, and only on one with audio: not a line recording where nobody spoke
+    const playable = rows.some(r => r.recording !== null && r.recording.id === chosenId && !r.recording.silent);
     const progress =
         playback !== null && playback.lengthSeconds > 0
             ? Math.min(1, Math.max(0, playback.positionSeconds / playback.lengthSeconds))
             : 0;
     // The chosen record is playing: the Play key pauses it
-    const pausable = playback !== null && playback.call.id === chosenId && !playback.paused;
+    const pausable = playback !== null && playback.recording.id === chosenId && !playback.paused;
 
     const pilot = settings?.highlightSelectedPilot ? selectedPilot : null;
-    const playingAt = playback === null ? -1 : rows.findIndex(r => r.call?.id === playback.call.id);
+    const playingAt = playback === null ? -1 : rows.findIndex(r => r.recording?.id === playback.recording.id);
 
     // The play keys pause or resume the record playing, and play any other from the start
     function playOrPause(id: number, continuous: boolean) {
-        if (playback?.call.id === id) return playback.paused ? resumePlayback() : pausePlayback();
-        return playCall(id, continuous);
+        if (playback?.recording.id === id) return playback.paused ? resumePlayback() : pausePlayback();
+        return playRecording(id, continuous);
     }
 
     return (
@@ -53,33 +61,34 @@ function PlaybackPage() {
             <div className="w-full grow min-h-0 bg-[#B5BBC6] flex flex-col">
                 <div className="w-full grow min-h-0 p-2 pb-0">
                     {state?.available === false ? (
-                        <Notice>Calls are not recorded: {state.disabledReason}</Notice>
+                        <Notice>Nothing is recorded: {state.disabledReason}</Notice>
                     ) : rows.length === 0 ? (
                         <Notice>
-                            No records. Calls on your frequencies and lines are kept here for{" "}
-                            {settings?.retentionMinutes ?? 5} minutes.
+                            No records. Transmissions on your frequencies are kept here for{" "}
+                            {settings?.retentionMinutes ?? 5} minutes, and line calls for{" "}
+                            {settings?.coordRetentionMinutes ?? 10}.
                         </Notice>
                     ) : (
                         <List
                             className="w-full h-full"
                             items={rows}
-                            selected={index => rows[index]?.call != null && rows[index].call?.id === chosenId}
+                            selected={index => rows[index]?.recording != null && rows[index].recording?.id === chosenId}
                             onSelect={index => {
-                                const call = rows[index].call;
-                                if (call !== null) setChosen(call.id);
+                                const recording = rows[index].recording;
+                                if (recording !== null) setChosen(recording.id);
                             }}
                             onActivate={index => {
-                                const call = rows[index].call;
-                                if (call !== null && !call.silent) void playOrPause(call.id, false);
+                                const recording = rows[index].recording;
+                                if (recording !== null && !recording.silent) void playOrPause(recording.id, false);
                             }}
                             background={row =>
-                                row.call === null
+                                row.recording === null
                                     ? "bg-gray-200 text-gray-600"
-                                    : row.call.id === playback?.call.id
+                                    : row.recording.id === playback?.recording.id
                                       ? "bg-[#5B95F9]"
-                                      : pilot != null && isFrom(row.call, pilot.callsign)
+                                      : pilot != null && isFrom(row.recording, pilot.callsign)
                                         ? "bg-[#ffdf9e]"
-                                        : row.call.silent
+                                        : row.recording.silent
                                           ? "bg-yellow-50 text-gray-500"
                                           : undefined
                             }
@@ -95,7 +104,7 @@ function PlaybackPage() {
                     </span>
                     <div
                         className="grow h-4 bg-yellow-50 border border-gray-500"
-                        title={playback === null ? "Nothing is playing" : id(playback.call)}
+                        title={playback === null ? "Nothing is playing" : id(playback.recording)}
                     >
                         <div
                             className="h-full bg-blue-700 transition-[width] duration-200 ease-linear"
@@ -130,7 +139,7 @@ function PlaybackPage() {
                     <Button
                         color="gray"
                         className="w-[4.5rem] text-sm leading-4"
-                        disabled={rows.every(r => r.call === null)}
+                        disabled={rows.every(r => r.recording === null)}
                         onClick={() => setConfirmingDelete(true)}
                     >
                         <p>
@@ -147,7 +156,7 @@ function PlaybackPage() {
                     onYes={() => {
                         setConfirmingDelete(false);
                         setChosen(undefined);
-                        void deleteAllCalls();
+                        void deleteAllRecordings();
                     }}
                     onNo={() => setConfirmingDelete(false)}
                 />
@@ -157,13 +166,13 @@ function PlaybackPage() {
 }
 
 /**
- * The calls (newest first) with a marker where each time away started and ended. The newest time away's markers are
- * always shown; older ones only between two calls, so the list doesn't start or end with them.
+ * The recordings (newest first) with a marker where each time away started and ended. The newest time away's markers are
+ * always shown; older ones only between two recordings, so the list doesn't start or end with them.
  */
-function withAfkMarkers(calls: RecordedCall[], periods: AfkPeriod[]): PlaybackRow[] {
+function withAfkMarkers(recordings: Recording[], periods: AfkPeriod[]): PlaybackRow[] {
     const latest = periods.length > 0 ? periods[periods.length - 1] : undefined;
     const time = (iso: string) => parseUtc(iso).getTime();
-    // Newest first, as the calls are; Back above Away at the same moment
+    // Newest first, as the recordings are; Back above Away at the same moment
     const markers = periods
         .flatMap(p => [
             {kind: "away" as const, atUtc: p.startUtc},
@@ -173,16 +182,19 @@ function withAfkMarkers(calls: RecordedCall[], periods: AfkPeriod[]): PlaybackRo
 
     const rows: PlaybackRow[] = [];
     let next = 0;
-    for (let i = 0; i <= calls.length; i++) {
-        // The markers newer than this call go above it
-        while (next < markers.length && (i === calls.length || time(markers[next].atUtc) > time(calls[i].endUtc))) {
+    for (let i = 0; i <= recordings.length; i++) {
+        // The markers newer than this recording go above it
+        while (
+            next < markers.length &&
+            (i === recordings.length || time(markers[next].atUtc) > time(recordings[i].endUtc))
+        ) {
             const marker = markers[next++];
             const ofLatest =
                 latest !== undefined && marker.atUtc === (marker.kind === "away" ? latest.startUtc : latest.endUtc);
-            if (ofLatest || (i > 0 && i < calls.length)) rows.push({...marker, call: null});
+            if (ofLatest || (i > 0 && i < recordings.length)) rows.push({...marker, recording: null});
         }
 
-        if (i < calls.length) rows.push({kind: "call", call: calls[i], atUtc: null});
+        if (i < recordings.length) rows.push({kind: "recording", recording: recordings[i], atUtc: null});
     }
 
     return rows;
@@ -190,7 +202,7 @@ function withAfkMarkers(calls: RecordedCall[], periods: AfkPeriod[]): PlaybackRo
 
 // A row's cells: a record's type, time and ID, or an AFK marker across the time and ID
 function cells(row: PlaybackRow): ReactNode[] {
-    if (row.call === null) {
+    if (row.recording === null) {
         return [
             <span />,
             <span className="tabular-nums">{clockTime(row.atUtc)}</span>,
@@ -198,13 +210,15 @@ function cells(row: PlaybackRow): ReactNode[] {
         ];
     }
 
-    const call = row.call;
+    const recording = row.recording;
     return [
-        <span>{type(call)}</span>,
-        <span className="tabular-nums">{clockTime(call.startUtc)}</span>,
-        <span className="truncate" title={call.silent ? "Nobody spoke on this call" : undefined}>
-            {id(call)}
-            {(call.blockedWhileTransmitting || call.blocked) && <span className="ml-3 text-red-700">BLOCKED</span>}
+        <span>{type(recording)}</span>,
+        <span className="tabular-nums">{clockTime(recording.startUtc)}</span>,
+        <span className="truncate" title={recording.silent ? "Nobody spoke on this call" : undefined}>
+            {id(recording)}
+            {(recording.blockedWhileTransmitting || recording.blocked) && (
+                <span className="ml-3 text-red-700">BLOCKED</span>
+            )}
         </span>,
     ];
 }
@@ -239,23 +253,24 @@ function Notice({children}: {children: ReactNode}) {
     );
 }
 
-/** Rx, Tx, or Ph for a telephone (line) call. */
-const type = (call: RecordedCall) => (call.direction === "rx" ? "Rx" : call.direction === "tx" ? "Tx" : "Ph");
+/** Rx, Tx, or Ph for a line call. */
+const type = (recording: Recording) =>
+    recording.direction === "rx" ? "Rx" : recording.direction === "tx" ? "Tx" : "Ph";
 
-/** The frequencies, with who was on them; the telephone party; or CONF for a call with more than one. */
-function id(call: RecordedCall) {
-    if (call.direction === "coord") {
-        const parties = positions(call);
+/** The frequencies, with who was on them; the telephone party; or CONF for a line call with more than one. */
+function id(recording: Recording) {
+    if (recording.direction === "coord") {
+        const parties = positions(recording);
         if (parties.length > 1) return "CONF";
-        return parties[0] ?? call.line ?? "?";
+        return parties[0] ?? recording.line ?? "?";
     }
 
-    return frequencyText(call);
+    return frequencyText(recording);
 }
 
-/** A frequency call from this pilot. */
-const isFrom = (call: RecordedCall, callsign: string) =>
-    call.direction === "rx" && callsigns(call).some(c => c.toUpperCase() === callsign.toUpperCase());
+/** A transmission from this pilot. */
+const isFrom = (recording: Recording, callsign: string) =>
+    recording.direction === "rx" && callsigns(recording).some(c => c.toUpperCase() === callsign.toUpperCase());
 
 /** The extension sends UTC times; one without a zone is read as UTC too, not local time. */
 function parseUtc(iso: string): Date {
@@ -264,7 +279,7 @@ function parseUtc(iso: string): Date {
 
 const pad = (n: number) => n.toString().padStart(2, "0");
 
-/** A length or a position in a call: "0:07". */
+/** A length or a position in a recording: "0:07". */
 const duration = (seconds: number) => {
     const whole = Math.max(0, Math.floor(seconds));
     return `${Math.floor(whole / 60)}:${pad(whole % 60)}`;

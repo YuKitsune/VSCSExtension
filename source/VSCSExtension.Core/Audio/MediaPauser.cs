@@ -20,7 +20,7 @@ public interface IMediaControl
 /// <summary>
 /// "Pause Media": while the radio is busy (receiving, transmitting or a hotline/coldline open),
 /// other apps' media is paused. It resumes once the radio has been quiet for the resume delay
-/// (1-5 s, so it doesn't flicker on and off between a call and its readback), or with no delay
+/// (1-5 s, so it doesn't flicker on and off between a transmission and its readback), or with no delay
 /// ("never") it stays paused for you to resume yourself.
 /// </summary>
 public sealed class MediaPauser : IDisposable

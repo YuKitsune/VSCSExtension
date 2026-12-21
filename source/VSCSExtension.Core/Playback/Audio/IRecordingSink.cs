@@ -1,8 +1,8 @@
 namespace VSCSExtension.Core.Playback.Audio;
 
 /// <summary>
-/// Where a recorder sends what it has recorded: a <see cref="ClipFinalizer"/>, which stores it as a call, or a
-/// <see cref="CoordConversation"/>, which joins a line call's utterances into one call.
+/// Where a recorder sends what it has recorded: a <see cref="ClipFinalizer"/>, which stores it, or a
+/// <see cref="CoordConversation"/>, which joins a line call's utterances into one recording.
 /// </summary>
 public interface IRecordingSink
 {

@@ -10,7 +10,7 @@ namespace VSCSExtension.Core.Playback.Audio;
 /// </summary>
 public sealed class ClipStore
 {
-    /// <summary>Hard upper bound on frequency-call retention, whatever the settings say.</summary>
+    /// <summary>Hard upper bound on how long transmissions are kept, whatever the settings say.</summary>
     public static readonly TimeSpan MaxRetention = TimeSpan.FromMinutes(5);
 
     /// <summary>Hard upper bound on coordination (hotline/coldline) retention.</summary>
@@ -26,8 +26,8 @@ public sealed class ClipStore
     private TimeSpan retention;
     private long nextId;
 
-    /// <param name="cap">The longest calls are kept, whatever the settings say.</param>
-    /// <param name="time">The time, which calls expire by.</param>
+    /// <param name="cap">The longest recordings are kept, whatever the settings say.</param>
+    /// <param name="time">The time, which recordings expire by.</param>
     public ClipStore(TimeSpan cap, TimeProvider time)
     {
         this.cap = cap;
@@ -55,8 +55,8 @@ public sealed class ClipStore
     private bool holdNew;
 
     /// <summary>
-    /// AFK: while on, calls added are held (never expire). Turned off, the held calls' keep time starts
-    /// from then, so they go the usual retention after AFK ends. Calls from before AFK expire as normal.
+    /// AFK: while on, recordings added are held (never expire). Turned off, the held recordings' keep time starts
+    /// from then, so they go the usual retention after AFK ends. Recordings from before AFK expire as normal.
     /// </summary>
     public bool HoldNew
     {
@@ -124,7 +124,7 @@ public sealed class ClipStore
 
     public int Count { get { lock (sync) return clips.Count; } }
 
-    /// <summary>Wipes the calls kept longer than the retention.</summary>
+    /// <summary>Wipes the recordings kept longer than the retention.</summary>
     public void Prune()
     {
         var nowUtc = Now();

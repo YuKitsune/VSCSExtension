@@ -388,7 +388,7 @@ internal static class VatSysBridge
         AppDomain.CurrentDomain.GetAssemblies().Any(a => string.Equals(a.GetName().Name, "HandoffAlertPlugin", StringComparison.OrdinalIgnoreCase));
 
     // Optional: vatSys's Request Break (Tools menu), for AFK. Clicking the menu item itself keeps vatSys's
-    // tick mark right. If any of this changes, AFK still holds calls but can't request a break.
+    // tick mark right. If any of this changes, AFK still holds recordings but can't request a break.
     private static readonly FieldInfo NetworkInstance = typeof(vatsys.Network).GetField("Instance", Stat)!;
     private static readonly PropertyInfo NetworkRequestBreak = typeof(vatsys.Network).GetProperty("RequestBreak", Inst)!;
     private static readonly FieldInfo MainFormRequestBreakItem = VatSysAssembly.GetType("vatsys.MainForm")?.GetField("requestBreakToolStripMenuItem", Inst)!;

@@ -10,7 +10,7 @@ namespace VSCSExtension.Core.Playback.Audio;
 ///  - a controller you have a line open with keys PTT: their transmission arrives on frequency
 ///    AND on the line (the same applies to you, keying PTT with a line open);
 ///  - vatSys mixes each controller's frequency audio into what they send on a line (at 1.4%),
-///    so frequency calls can turn up faintly inside a coord stream.
+///    so transmissions can turn up faintly inside a coord stream.
 /// The frequency clip is the real one; the coord copy is dropped (checked per utterance when a
 /// conversation is put together, by which time the frequency clip has landed).
 /// </summary>

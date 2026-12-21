@@ -5,7 +5,7 @@ using System.Linq;
 namespace VSCSExtension.Core.Playback.Audio;
 
 /// <summary>
-/// One received transmission, held only in memory as Opus frames.
+/// One recording (a transmission, or a line call), held only in memory as Opus frames.
 /// </summary>
 public sealed class Clip
 {
@@ -38,7 +38,7 @@ public sealed class Clip
     public string? Line { get; }
     public IReadOnlyList<Participant> Participants { get; }
 
-    /// <summary>The callsigns heard on a frequency call.</summary>
+    /// <summary>The callsigns heard on a transmission.</summary>
     public IEnumerable<string> FrequencyCallsigns =>
         Participants.OfType<FrequencyParticipant>().Select(p => p.Callsign).OfType<string>();
 
@@ -70,7 +70,7 @@ public sealed class Clip
     /// <summary>Something to play: not silent and not yet wiped.</summary>
     public bool IsPlayable => !IsSilent && !IsWiped;
 
-    /// <summary>A hotline/coldline call rather than a frequency transmission.</summary>
+    /// <summary>A line call (hotline or coldline) rather than a transmission.</summary>
     public bool IsCoord => FrequencyHz == 0;
 
     /// <summary>Decodes to float PCM for playback. Returns null once wiped.</summary>

@@ -70,7 +70,7 @@ public sealed class ClipRecorder
     private volatile bool resetRequested;
 
     /// <param name="sink">Where each transmission goes.</param>
-    /// <param name="bus">Where <see cref="FrequencyCallStarted"/> is published.</param>
+    /// <param name="bus">Where <see cref="IncomingTransmissionStarted"/> is published.</param>
     /// <param name="time">The time.</param>
     public ClipRecorder(IRecordingSink sink, IMessageBus bus, TimeProvider time)
     {
@@ -106,7 +106,7 @@ public sealed class ClipRecorder
         }
     }
 
-    /// <summary>The call being recorded (partly) blocked your own transmission. Audio thread.</summary>
+    /// <summary>The transmission being recorded (partly) blocked your own. Audio thread.</summary>
     public void MarkBlockedWhileTransmitting()
     {
         if (state != State.Idle) blockedWhileTransmitting = true;
@@ -138,7 +138,7 @@ public sealed class ClipRecorder
         }
         else if (length >= MaxClipSamples)
         {
-            // Stuck mic or a very long call: close this clip and keep going in a new one.
+            // Stuck mic or a very long transmission: close this clip and keep going in a new one.
             Finish(continueAfter: true);
         }
     }
@@ -157,7 +157,7 @@ public sealed class ClipRecorder
         maxSimultaneous = 0;
         blockedWhileTransmitting = false;
         CopyPreRollInto();
-        bus.Publish(new FrequencyCallStarted(frequencyHz));
+        bus.Publish(new IncomingTransmissionStarted(frequencyHz));
     }
 
     private void Finish(bool continueAfter)

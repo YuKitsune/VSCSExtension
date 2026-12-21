@@ -43,11 +43,11 @@ function PlayBackSettings() {
                     }
                 />
                 <Checkbox
-                    label="Stop a replay as soon as a new call comes in"
-                    checked={settings.stopOnNewCall}
-                    onChange={value => setPlayback({stopOnNewCall: value})} />
+                    label="Stop a replay when a transmission is received, or someone speaks on a line"
+                    checked={settings.stopOnNewAudio}
+                    onChange={value => setPlayback({stopOnNewAudio: value})} />
                 <Checkbox
-                    label="Highlight the calls of the pilot selected on the radar"
+                    label="Highlight the transmissions of the pilot selected on the radar"
                     checked={settings.highlightSelectedPilot}
                     onChange={value => setPlayback({highlightSelectedPilot: value})} />
             </Column>

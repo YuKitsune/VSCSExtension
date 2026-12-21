@@ -43,15 +43,15 @@ public class AudioEffectsTests : IDisposable
     }
 
     [Fact]
-    public void TheRadio_IsBusy_WhileAFrequencyCallIsReceived()
+    public void TheRadio_IsBusy_WhileATransmissionIsReceived()
     {
         var receivers = new FakeReceivers();
-        _playback.EnableFrequencyCalls(receivers);
+        _playback.EnableReceivers(receivers);
 
         var quiet = _effects.RadioBusy;
         receivers.Receiving = true;
         var receiving = _effects.RadioBusy;
-        _playback.DisableFrequencyCalls();
+        _playback.DisableReceivers();
 
         quiet.ShouldBeFalse();
         receiving.ShouldBeTrue();

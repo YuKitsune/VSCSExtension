@@ -121,21 +121,21 @@ camelCase strings.
 | `audio_meter_stop` | none. Stops this UI's meter |
 | `calls_clear` | none. Forgets the call history. The history (`CallHistory`, Core) is worked out from the lines' states as they change: ringing in is an incoming call, ringing out an outgoing one, and either is answered once it connects. A line that connects at once is outgoing if a UI called it in the last 10 seconds. It keeps the last 100 calls while the extension runs |
 | `audio_set_effects` | `{settings}`. Applies and saves the media effects (pause media, duck Discord), and returns them as applied (in range) |
-| `playback_play` | `{id, continuous}`. Plays the call from the start, instead of any call playing. Played continuously, it carries on into the newer calls. Fails if the call is no longer kept |
-| `playback_play_latest` | none. Plays the newest frequency call from someone else, if there is one |
-| `playback_pause`, `playback_resume` | none. Holds the call playing where it is, or carries on with it |
+| `playback_play` | `{id, continuous}`. Plays the recording from the start, instead of any recording playing. Played continuously, it carries on into the newer recordings. Fails if the recording is no longer kept |
+| `playback_play_latest` | none. Plays the newest transmission received, if there is one |
+| `playback_pause`, `playback_resume` | none. Holds the recording playing where it is, or carries on with it |
 | `playback_stop` | none. Stops the replay, and continuous play |
 
 The playback commands each do one thing, and the UI chooses which from `playback:state`'s `playing`. The SAY AGAIN key
-pauses or resumes the call playing, or else plays the latest. PLAY BACK's play keys pause or resume the chosen call if it
+pauses or resumes the recording playing, or else plays the latest. PLAY BACK's play keys pause or resume the chosen record if it
 is the one playing, or else play it. The END key stops a replay. The Replay Last and Replay Coord keybinds, read by the
 extension itself, act as the SAY AGAIN key does.
-| `playback_delete_all` | none. PLAY BACK's DELETE ALL: stops any replay and deletes every call kept |
+| `playback_delete_all` | none. PLAY BACK's DELETE ALL: stops any replay and deletes every recording kept |
 | `playback_set_settings` | `{settings}`. Applies and saves the replay and recording settings, and returns them as applied (in range). The keybinds in it are ignored: they are set in vatSys's Keyboard window |
 | `afk_set` | `{value}`. The AFK key: turns AFK, and vatSys's Request Break, on or off |
 | `alerts_set_settings` | `{settings}`. Applies and saves the Blocked and handoff alerts' settings (`blockedTone`: `off`, `during` or `after`), and returns them as applied |
 
-Events: `session`, `radar:selected_pilot`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`, `window:always_on_top`, `calls:history`, `audio:volumes` and `audio:devices` (after any UI changes them, and the devices after vatSys's `Audio.DevicesChanged`), `remote_access` (after it is turned on or off), `playback:state` (sent only when it changes, checked about every 200 ms), `playback:calls` (the calls kept, newest first), `playback:settings`, `afk`, `alerts:blocked` (who blocked the controller, and the frequencies on which they are being blocked; sent only when it changes), `alerts:settings` and `audio:effects`. Each carries the whole new value, so every UI's settings follow the others. `audio:input_level` (a number, 0 to 1) goes only to the UIs metering.
+Events: `session`, `radar:selected_pilot`, `coordination:lines`, `coordination:tabs` (after each `coordination:lines`), `radio:stations`, `radio:transmitting`, `radio:cross_coupled`, `window:fullscreen`, `window:always_on_top`, `calls:history`, `audio:volumes` and `audio:devices` (after any UI changes them, and the devices after vatSys's `Audio.DevicesChanged`), `remote_access` (after it is turned on or off), `playback:state` (sent only when it changes, checked about every 200 ms), `playback:recordings` (the recordings kept, newest first), `playback:settings`, `afk`, `alerts:blocked` (who blocked the controller, and the frequencies on which they are being blocked; sent only when it changes), `alerts:settings` and `audio:effects`. Each carries the whole new value, so every UI's settings follow the others. `audio:input_level` (a number, 0 to 1) goes only to the UIs metering.
 
 The `window_*` commands and event are for the UI in the vatSys window, which opens the page with `?desktop`. A UI in a browser zooms itself and uses the browser's full screen.
 
@@ -161,7 +161,7 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
 | `AlwaysOnTop` | false | Keep the VSCS window above other windows: the Display tab's Always on Top key. |
 | `AccessKey` | none | The secret other devices need, carried by the QR code. Made new each time access from other devices is turned on, and deleted when it is turned off. |
 | `OpenOnStart` | true | Open our VSCS, and hide vatSys's, when vatSys starts |
-| `Playback` | | The settings' Play Back tab: replay volume and speed, how long calls are kept, and the Replay keybinds (set in vatSys's Keyboard window). |
+| `Playback` | | The settings' Play Back tab: replay volume and speed, how long transmissions and line calls are kept, and the Replay keybinds (set in vatSys's Keyboard window). |
 | `Alerts` | | The Alerts tab: Blocked (`ShowBlocked`, `BlockedTone`) and the handoff alert. |
 | `Effects` | | The Effects tab: pausing media and lowering Discord's volume while the radio is busy, and the mains background noise on the controller's transmissions (on by default). |
 
@@ -227,10 +227,16 @@ Radio tab for now.
 
 Ported from [Say-Again](https://github.com/Verbjimtim/Say-Again) (MIT, © Verbjimtim; the licence is in
 `source/LICENSE-Say-Again.txt`). The extension keeps the last few minutes of the controller's frequencies and
-lines in memory, so a call can be heard again. Each part is a feature of its own in Core (no vatSys references), which
-reaches vatSys through the providers like the rest:
+lines in memory, so they can be heard again. Each part is a feature of its own in Core (no vatSys references), which
+reaches vatSys through the providers like the rest.
 
-- **Playback** (`Core/Playback`): `PlaybackService` records, stores and replays the calls (SAY AGAIN and PLAY BACK).
+Terms: a **transmission** is a radio transmission, received or the controller's own; a **call** is a ground-to-ground
+call on a hotline or coldline (a line call). A **recording** is either, as PLAY BACK lists them (the UI calls them
+records).
+
+
+- **Playback** (`Core/Playback`): `PlaybackService` records, stores and replays transmissions and line calls (SAY AGAIN and
+  PLAY BACK).
   It follows transmitting through `IRadioProvider`, and the lines through `CoordinationService`.
 - **AFK** (`Core/Afk`): `AfkService` turns Request Break on and off through `IRequestBreak`, and turns AFK off when
   the controller turns Request Break off. It keeps the recent times away, which the UI marks in the PLAY BACK list.
@@ -238,33 +244,33 @@ reaches vatSys through the providers like the rest:
   `IAlertOutput`.
 - **Audio effects** (`Core/Audio`): `AudioEffects` pauses media and lowers Discord's volume while the radio is busy.
 - **How they're wired**: the parts take what they need in their constructors, not callbacks. Recordings go to an
-  `IRecordingSink` (`ClipFinalizer` stores them; `CoordConversation` joins line speech into calls first). The time
+  `IRecordingSink` (`ClipFinalizer` stores them; `CoordConversation` joins line speech into line calls first). The time
   comes from `TimeProvider`, so the tests can move it. What happened goes on `IMessageBus`, a small in-process bus
-  (`Core/Messaging`): a recorder publishes `FrequencyCallStarted` and `LineSpeechStarted` (a replay stops, when the
+  (`Core/Messaging`): a recorder publishes `IncomingTransmissionStarted` and `LineSpeechStarted` (a replay stops, when the
   settings say so), a receiver tap publishes `BlockedWhileTransmitting`, `BlockingStarted` and `BlockingEnded`
   (`AlertService` shows who blocked the controller, and the frequencies flash red), and `AfkService` publishes
-  `AfkChanged` (new calls are held while away, and the hub tells the UIs). A subscription lasts until it is disposed,
+  `AfkChanged` (new recordings are held while away, and the hub tells the UIs). A subscription lasts until it is disposed,
   and the handlers run on the publisher's thread. The hub's own events to the UIs are still C# events. MediatR is used
-  only for messages to and from other vatSys plugins. Whether a frequency call is being received, for the media
+  only for messages to and from other vatSys plugins. Whether a transmission is being received, for the media
   effects, comes from the receivers through `IFrequencyReceivers` on `PlaybackService`.
 - **Extension** (`VSCSExtension/VatSys/Hooks`): `VatSysHooks` hooks vatSys, feeds the features, and undoes every hook
   in `Stop`. `VatSysBridge` holds the reflection into vatSys, Audio for VATSIM and Mumble. `VatSysRequestBreak` reaches
   Request Break, and the radio provider gives who is being received on each frequency. The PLAY BACK
-  page highlights the calls of the pilot selected on the radar (`ISelectedPilotProvider`), which the hub sends.
+  page highlights the transmissions of the pilot selected on the radar (`ISelectedPilotProvider`), which the hub sends.
 - **UI**: the SAY AGAIN, PLAY BACK and AFK keys (`FunctionKeys.tsx`), the PLAY BACK window (`PlaybackPage.tsx`: each
   record's type (Rx, Tx, or Ph for a line call), start time and ID (the frequencies and who was on them, the other
   party's position ID, or CONF), in the call list's table (`List.tsx`), and Play, Play continuous, Stop and DELETE
   ALL, which asks first), the red flash on a blocked frequency (`RadioPage.tsx`), and the settings' Play Back, Alerts
-  and Effects tabs (`settings/PlayBackSettings.tsx`, `AlertSettings.tsx`, `EffectsSettings.tsx`). A call lists its
+  and Effects tabs (`settings/PlayBackSettings.tsx`, `AlertSettings.tsx`, `EffectsSettings.tsx`). A recording lists its
   participants by kind: a callsign (and a controller's position ID) on a frequency, or a position ID on a line call.
   The controller's own transmission has one on each frequency it went out on, which the UI shows together
-  (`recorded-calls.ts`).
+  (`recordings.ts`).
 
 What it hooks, none of it public API:
 
 | What | How |
 |---|---|
-| Frequency calls | A tap on each Audio for VATSIM receiver, in the client's soundcard mixer. Who called comes from the receiver |
+| Transmissions received | A tap on each Audio for VATSIM receiver, in the client's soundcard mixer. Who transmitted comes from the receiver |
 | Blocked (a station transmitting at the same time as the controller) | The same receivers, while transmitting: Audio for VATSIM drops that audio unheard, so the tap keeps it |
 | Line calls | vatSys's Mumble client (both sides mixed) |
 | The controller's own transmissions, and the mains background noise | Audio for VATSIM's microphone mix |

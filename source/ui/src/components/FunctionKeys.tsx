@@ -1,8 +1,8 @@
 import {clsx} from "clsx";
 import mission from "../assets/mission.svg";
 import wrenchAndDriver from "../assets/wrench-and-driver.svg";
-import {callsigns, frequencies, positions} from "../lib/recorded-calls.ts";
-import type {RecordedCall} from "../lib/types.ts";
+import {callsigns, frequencies, positions} from "../lib/recordings.ts";
+import type {Recording} from "../lib/types.ts";
 import {closeMenu, openMenu, pausePlayback, playLatest, resumePlayback, setAfk, useVscsStore} from "../lib/store.ts";
 import Button from "./Button.tsx";
 
@@ -67,7 +67,7 @@ function AfkKey() {
     );
 }
 
-// Opens the list of recorded calls, as a menu over the main area. Blue while open.
+// Opens the list of recordings, as a menu over the main area. Blue while open.
 function PlayBackKey() {
     const menu = useVscsStore(state => state.menu);
     const usable = useVscsStore(state => state.playback !== undefined);
@@ -88,12 +88,12 @@ function PlayBackKey() {
     );
 }
 
-// Plays the newest call from someone else on a frequency; pressed again, pauses, then resumes. While replaying it shows
+// Plays the newest transmission received; pressed again, pauses, then resumes. While replaying it shows
 // who and where in the receiving colour, and BLOCKED in red when a station blocked the controller. The UI has no
 // right click, so PLAY BACK's Stop key stops a replay.
 function SayAgainKey() {
     const state = useVscsStore(state => state.playback);
-    const blocked = useVscsStore(state => state.blocked.call);
+    const blocked = useVscsStore(state => state.blocked.transmission);
     const usable = state?.available === true;
     const playback = state?.playing ?? null;
 
@@ -113,9 +113,9 @@ function SayAgainKey() {
         color = "cornflower";
         label = (
             <p className="text-sm leading-4 break-all">
-                {caller(playback.call)}
+                {speaker(playback.recording)}
                 <br />
-                {channel(playback.call)}
+                {channel(playback.recording)}
             </p>
         );
     }
@@ -134,14 +134,15 @@ function SayAgainKey() {
     );
 }
 
-/** Who called: "You", the pilot, or the controllers on a line call. */
-function caller(call: RecordedCall) {
-    if (call.direction === "tx") return "You";
-    if (call.direction === "coord") return positions(call).join(", ") || "?";
-    return callsigns(call)[0] ?? "?";
+/** Who it was: "You", the pilot, or the controllers on a line call. */
+function speaker(recording: Recording) {
+    if (recording.direction === "tx") return "You";
+    if (recording.direction === "coord") return positions(recording).join(", ") || "?";
+    return callsigns(recording)[0] ?? "?";
 }
 
 /** The frequencies in MHz ("118.500 + 124.200"), or the line: "Hotline", "Coldline" or "Coord". */
-const channel = (call: RecordedCall) => (call.direction === "coord" ? (call.line ?? "Coord") : frequencies(call));
+const channel = (recording: Recording) =>
+    recording.direction === "coord" ? (recording.line ?? "Coord") : frequencies(recording);
 
 export default FunctionKeys;

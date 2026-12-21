@@ -140,24 +140,24 @@ public sealed class RemoteHub : IDisposable
         public const string AudioSetEffects = "audio_set_effects";
 
         /// <summary>
-        /// Plays a call from the start, instead of any call playing. Args: <c>{id, continuous}</c>; played continuously,
-        /// it carries on into the next newer call. Fails if the call is no longer kept.
+        /// Plays a recording from the start, instead of any recording playing. Args: <c>{id, continuous}</c>; played
+        /// continuously, it carries on into the next newer recording. Fails if the recording is no longer kept.
         /// </summary>
         public const string PlaybackPlay = "playback_play";
 
-        /// <summary>Plays the newest frequency call from someone else, if there is one. No args.</summary>
+        /// <summary>Plays the newest transmission received, if there is one. No args.</summary>
         public const string PlaybackPlayLatest = "playback_play_latest";
 
-        /// <summary>Holds the call playing where it is. No args.</summary>
+        /// <summary>Holds the recording playing where it is. No args.</summary>
         public const string PlaybackPause = "playback_pause";
 
-        /// <summary>Carries on with the paused call. No args.</summary>
+        /// <summary>Carries on with the paused recording. No args.</summary>
         public const string PlaybackResume = "playback_resume";
 
         /// <summary>Stops the replay. No args.</summary>
         public const string PlaybackStop = "playback_stop";
 
-        /// <summary>PLAY BACK's DELETE ALL: stops any replay and deletes every call kept. No args.</summary>
+        /// <summary>PLAY BACK's DELETE ALL: stops any replay and deletes every recording kept. No args.</summary>
         public const string PlaybackDeleteAll = "playback_delete_all";
 
         /// <summary>
@@ -226,8 +226,8 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Payload: <see cref="Core.Playback.PlaybackState"/>. Sent only when it changes.</summary>
         public const string PlaybackState = "playback:state";
 
-        /// <summary>Payload: every <see cref="RecordedCall"/> kept, newest first.</summary>
-        public const string PlaybackCalls = "playback:calls";
+        /// <summary>Payload: every <see cref="Recording"/> kept, newest first.</summary>
+        public const string PlaybackRecordings = "playback:recordings";
 
         /// <summary>Payload: <see cref="Core.Playback.PlaybackSettings"/>.</summary>
         public const string PlaybackSettings = "playback:settings";
@@ -335,7 +335,7 @@ public sealed class RemoteHub : IDisposable
         }
 
         _playback.StateChanged += OnPlaybackStateChanged;
-        _playback.CallsChanged += OnPlaybackCallsChanged;
+        _playback.RecordingsChanged += OnPlaybackRecordingsChanged;
         _playback.SettingsChanged += OnPlaybackSettingsChanged;
         _subscriptions = [bus.Subscribe<AfkChanged>(_ => Emit(Events.Afk, _afk.GetState()))];
         _alerts.BlockedChanged += OnBlockedChanged;
@@ -684,7 +684,7 @@ public sealed class RemoteHub : IDisposable
     // Raised about five times a second: sent only when it differs from the last one sent
     void OnPlaybackStateChanged(object? sender, EventArgs e) => EmitIfChanged(Events.PlaybackState, _playback.GetState());
 
-    void OnPlaybackCallsChanged(object? sender, EventArgs e) => Emit(Events.PlaybackCalls, _playback.GetCalls());
+    void OnPlaybackRecordingsChanged(object? sender, EventArgs e) => Emit(Events.PlaybackRecordings, _playback.GetRecordings());
 
     void OnPlaybackSettingsChanged(object? sender, EventArgs e) => Emit(Events.PlaybackSettings, _playback.GetSettings());
 
@@ -770,7 +770,7 @@ public sealed class RemoteHub : IDisposable
         }
 
         _playback.StateChanged -= OnPlaybackStateChanged;
-        _playback.CallsChanged -= OnPlaybackCallsChanged;
+        _playback.RecordingsChanged -= OnPlaybackRecordingsChanged;
         _playback.SettingsChanged -= OnPlaybackSettingsChanged;
         foreach (var subscription in _subscriptions) subscription.Dispose();
         _alerts.BlockedChanged -= OnBlockedChanged;

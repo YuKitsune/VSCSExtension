@@ -6,7 +6,7 @@ namespace VSCSExtension.Core.Afk;
 /// <summary>
 /// The AFK key: away from the keyboard.
 /// <list type="bullet">
-/// <item>Turning it on or off publishes <see cref="AfkChanged"/>: PLAY BACK keeps the calls made while away until the
+/// <item>Turning it on or off publishes <see cref="AfkChanged"/>: PLAY BACK keeps what is recorded while away until the
 /// usual keep time after AFK is turned off.</item>
 /// <item>Turns on the controller's Request Break (<see cref="IRequestBreak"/>), as soon as they're connected as ATC if
 /// they aren't yet. Turning AFK off turns Request Break off.</item>
@@ -19,7 +19,7 @@ public sealed class AfkService : IDisposable
 {
     static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(200);
 
-    // Older times away can't have calls left next to them (line calls are kept 10 minutes at most)
+    // Older times away can't have recordings left next to them (line calls are kept 10 minutes at most)
     static readonly TimeSpan KeepPeriodsFor = TimeSpan.FromMinutes(11);
 
     readonly IRequestBreak _requestBreak;

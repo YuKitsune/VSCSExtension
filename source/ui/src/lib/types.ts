@@ -135,7 +135,7 @@ export type EventPayloads = {
     "audio:effects": EffectsSettings;
     remote_access: RemoteAccessInfo;
     "playback:state": PlaybackState;
-    "playback:calls": RecordedCall[];
+    "playback:recordings": Recording[];
     "playback:settings": PlaybackSettings;
     afk: AfkState;
     "alerts:blocked": BlockedState;
@@ -217,8 +217,8 @@ export type CallRecord = {
 // Recording and replay (VSCSExtension.Core/Playback/PlaybackState.cs and PlaybackSettings.cs). Times are UTC, as ISO
 // strings.
 
-/** Received on a frequency, the controller's own transmission, or a hotline or coldline call. */
-export type CallDirection = "rx" | "tx" | "coord";
+/** A transmission received on a frequency, the controller's own transmission, or a line call (hotline or coldline). */
+export type RecordingDirection = "rx" | "tx" | "coord";
 
 /** A station heard, or the controller, on a frequency. */
 export type FrequencyParticipant = {
@@ -235,10 +235,10 @@ export type CallParticipant = {kind: "call"; positionId: string};
 
 export type Participant = FrequencyParticipant | CallParticipant;
 
-/** One recorded call in the PLAY BACK list. The audio stays in the extension. */
-export type RecordedCall = {
+/** One recording in the PLAY BACK list: a transmission or a line call. The audio stays in the extension. */
+export type Recording = {
     id: number;
-    direction: CallDirection;
+    direction: RecordingDirection;
     /** For a line call: "Hotline" or "Coldline", if known. */
     line: string | null;
     startUtc: string;
@@ -246,13 +246,13 @@ export type RecordedCall = {
     /** 0 for a line call where nobody spoke. */
     durationSeconds: number;
     /**
-     * Who was on it. On a frequency, who called and on which frequency; the controller's own transmission has one for
-     * each frequency it went out on. On a line call, who the line was with.
+     * Who was on it. For a transmission, who transmitted and on which frequency; the controller's own transmission has
+     * one for each frequency it went out on. On a line call, who the line was with.
      */
     participants: Participant[];
     /** Other stations blocked each other: more than one transmitted at once. */
     blocked: boolean;
-    /** It came in while the controller was transmitting: they blocked each other. */
+    /** It was received while the controller was transmitting: they blocked each other. */
     blockedWhileTransmitting: boolean;
     /** A line call where nobody spoke: listed, with nothing to play. */
     silent: boolean;
@@ -267,10 +267,10 @@ export type AfkState = {
     periods: AfkPeriod[];
 };
 
-/** The call being replayed. */
+/** The recording being replayed. */
 export type NowPlaying = {
-    /** The call, as the PLAY BACK list has it. */
-    call: RecordedCall;
+    /** The recording, as the PLAY BACK list has it. */
+    recording: Recording;
     paused: boolean;
     continuous: boolean;
     positionSeconds: number;
@@ -278,7 +278,7 @@ export type NowPlaying = {
 };
 
 export type PlaybackState = {
-    /** Calls are recorded with this vatSys. If not, disabledReason says why. */
+    /** Recording works with this vatSys. If not, disabledReason says why. */
     available: boolean;
     disabledReason: string | null;
     playing: NowPlaying | null;
@@ -292,7 +292,7 @@ export type PlaybackSettings = {
     retentionMinutes: number;
     /** 1-10. */
     coordRetentionMinutes: number;
-    stopOnNewCall: boolean;
+    stopOnNewAudio: boolean;
     highlightSelectedPilot: boolean;
     /** 0-200. */
     volumePercent: number;
@@ -302,7 +302,7 @@ export type PlaybackSettings = {
 
 export type PlaybackSnapshot = {
     state: PlaybackState;
-    calls: RecordedCall[];
+    recordings: Recording[];
     settings: PlaybackSettings;
 };
 
@@ -311,7 +311,7 @@ export type PlaybackSnapshot = {
 /** Who blocked the controller, while the SAY AGAIN key shows BLOCKED; and the frequencies being blocked
  * the controller right now (in Hz), which flash red. */
 export type BlockedState = {
-    call: {callsign: string; where: string} | null;
+    transmission: {callsign: string; where: string} | null;
     frequencies: number[];
 };
 

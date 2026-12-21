@@ -52,7 +52,7 @@ sealed class VatSysHooks(
             {
                 playback.Disable($"vatSys {VatSysBridge.VatSysVersion} is not supported");
                 errorWindow.ShowError(logger,
-                    $"Calls are not recorded: vatSys {VatSysBridge.VatSysVersion} has changed inside ({missing}). Check for an update to the VSCS Extension.");
+                    $"Nothing is recorded: vatSys {VatSysBridge.VatSysVersion} has changed inside ({missing}). Check for an update to the VSCS Extension.");
                 return;
             }
 
@@ -66,7 +66,7 @@ sealed class VatSysHooks(
         catch (Exception ex)
         {
             playback.Disable("failed to start");
-            errorWindow.ShowError(logger, "Recording calls failed to start and is off.", ex);
+            errorWindow.ShowError(logger, "Recording failed to start and is off.", ex);
         }
     }
 
@@ -89,7 +89,7 @@ sealed class VatSysHooks(
     }
 
     /// <summary>
-    /// The standalone Say Again plugin records and replays the same calls, and has the same alerts and effects, so only
+    /// The standalone Say Again plugin records and replays the same transmissions, and has the same alerts and effects, so only
     /// one of them may run. Returns false if the plugin is running; otherwise claims them, so that the plugin turns
     /// itself off if it loads later.
     /// </summary>
@@ -106,7 +106,7 @@ sealed class VatSysHooks(
             playback.Disable("the Say Again plugin is installed");
             errorWindow.ShowError(logger,
                 "The Say Again plugin is installed as well as the VSCS Extension, which now includes everything it does. So " +
-                "that calls are not recorded and replayed twice, the VSCS does not record calls, and has no handoff alerts " +
+                "that nothing is recorded and replayed twice, the VSCS does not record, and has no handoff alerts " +
                 "or media effects. Remove the Say Again plugin from your Plugins folder to use the VSCS's.");
             return false;
         }
@@ -127,10 +127,10 @@ sealed class VatSysHooks(
         var hook = new AudioHook(playback.Finalizer, playback.Player, bus, time, loggerFactory.CreateLogger<AudioHook>());
         hook.Start(HookInterval);
         _hook = hook;
-        playback.EnableFrequencyCalls(hook);
+        playback.EnableReceivers(hook);
         _stopActions.Push(() =>
         {
-            playback.DisableFrequencyCalls();
+            playback.DisableReceivers();
             hook.Dispose();
             _hook = null;
         });
@@ -149,7 +149,7 @@ sealed class VatSysHooks(
         {
             playback.DisableCoord(missing);
             errorWindow.ShowError(logger,
-                $"Line calls cannot be replayed with vatSys {VatSysBridge.VatSysVersion} ({missing}). Frequency replay still works.");
+                $"Line calls cannot be replayed with vatSys {VatSysBridge.VatSysVersion} ({missing}). Transmissions can still be replayed.");
             return;
         }
 
@@ -165,7 +165,7 @@ sealed class VatSysHooks(
         if (missing is not null)
         {
             errorWindow.ShowError(logger,
-                $"Your own voice cannot be recorded with vatSys {VatSysBridge.VatSysVersion} ({missing}). Calls you receive still are.");
+                $"Your own voice cannot be recorded with vatSys {VatSysBridge.VatSysVersion} ({missing}). Transmissions you receive still are.");
             return;
         }
 
@@ -215,7 +215,7 @@ sealed class VatSysHooks(
         }
     }
 
-    // The Replay keybinds act as the SAY AGAIN key does: pause or resume the replay, else play the latest call
+    // The Replay keybinds act as the SAY AGAIN key does: pause or resume the replay, else play the latest transmission
     void PlayPauseLatest(Action playLatest)
     {
         var playing = playback.GetState().Playing;
