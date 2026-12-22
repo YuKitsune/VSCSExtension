@@ -440,9 +440,9 @@ internal static class VatSysBridge
         return map == null ? null : (string)InputMapSerialize.Invoke(map, null);
     }
 
-    // Optional: vatSys's one ATIS monitor (Audio.VSCSATISMonitor), for the ATIS monitor keys. vatSys only ever sets it up
+    // Optional: vatSys's one ATIS monitor (Audio.VSCSATISMonitor), for the ATIS monitor buttons. vatSys only ever sets it up
     // for the controller's first ATIS, so it is pointed at another as vatSys does in AFV.AddOrUpdateBot: a new monitor at
-    // the ATIS, with one transceiver 100 m above the ground. If any of this changes, there are no ATIS monitor keys.
+    // the ATIS, with one transceiver 100 m above the ground. If any of this changes, there are no ATIS monitor buttons.
     private const double AtisMonitorHeightAglM = 100; // As vatSys's monitor, and the ATIS's own voice
     private static readonly FieldInfo NetworkAtis = typeof(vatsys.Network).GetField("Atis", Inst | Stat)!;
     private static readonly Type AtisConnectionType = VatSysAssembly.GetType("vatsys.AtisConnection")!;
@@ -457,7 +457,7 @@ internal static class VatSysBridge
     private static readonly PropertyInfo FrequencyStationTransceivers = typeof(vatsys.VSCSFrequency).GetProperty("StationTransceivers", Inst)!;
     private static readonly MethodInfo AfvUpdateFrequencies = typeof(vatsys.AFV).GetMethod("UpdateFrequencies", Stat, null, Type.EmptyTypes, null)!;
 
-    /// <summary>Returns null when the ATIS monitor keys can work with this vatSys, otherwise what is missing.</summary>
+    /// <summary>Returns null when the ATIS monitor buttons can work with this vatSys, otherwise what is missing.</summary>
     public static string? ValidateAtisMonitor()
     {
         var missing = new List<string>();

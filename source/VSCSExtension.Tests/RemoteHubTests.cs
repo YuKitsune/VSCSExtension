@@ -5,6 +5,7 @@ using Microsoft.Extensions.Time.Testing;
 using Shouldly;
 using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Alerts;
+using VSCSExtension.Core.Atis;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Coordination.Messages;
@@ -29,9 +30,11 @@ public class RemoteHubTests
     readonly FakeSessionProvider _session = new();
     readonly FakeSelectedPilotProvider _selectedPilot = new();
     readonly FakeRequestBreak _requestBreak = new();
+    readonly FakeAtisProvider _atis = new();
     readonly MessageBus _bus = new(NullLogger<MessageBus>.Instance);
     readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 21, 4, 0, 0, TimeSpan.Zero));
     PlaybackService? _playback;
+    AtisMonitorService? _atisMonitor;
 
     public RemoteHubTests()
     {
@@ -59,8 +62,9 @@ public class RemoteHubTests
             NullLogger<AlertService>.Instance);
         var effects = new AudioEffects(new FakeSettingsProvider<EffectsSettings>(), _bus, _time,
             NullLogger<AudioEffects>.Instance);
+        var atis = _atisMonitor = new AtisMonitorService(_atis, _bus, _time, NullLogger<AtisMonitorService>.Instance);
         return new RemoteHub(coordination, calls, _radio, new PushToTalk(_radio), _session, _selectedPilot, audio,
-            new InputLevelMeter(audio, _bus), playback, afk, alerts, effects, _bus, window, remoteAccess, lineColours);
+            new InputLevelMeter(audio, _bus), playback, afk, alerts, effects, atis, _bus, window, remoteAccess, lineColours);
     }
 
     static async Task<JsonElement> Send(RemoteHub hub, string message)
@@ -525,6 +529,40 @@ public class RemoteHubTests
         data.GetProperty("afk").GetProperty("periods").GetArrayLength().ShouldBe(0);
         data.GetProperty("alerts").GetProperty("settings").GetProperty("blockedTone").GetString().ShouldBe("off");
         data.GetProperty("effects").GetProperty("duckPercent").GetInt32().ShouldBe(50);
+    }
+
+    [Fact]
+    public async Task AtisMonitors_AreInTheState_AreListenedTo_AndToldToEveryUi()
+    {
+        _atis.Stations.AddRange([
+            new AtisStation("YMML_ATIS", 118_550_000, -37.67, 144.84),
+            new AtisStation("YSSY_ATIS", 126_250_000, -33.95, 151.18),
+        ]);
+        using var hub = CreateHub();
+        var events = new List<JsonElement>();
+        hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement.Clone());
+        _atisMonitor!.Start();
+        _time.Advance(TimeSpan.FromMilliseconds(250));
+        _bus.Settle();
+
+        var state = (await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}""")).GetProperty("data");
+        await Send(hub, """{"type":"invoke","id":"2","cmd":"atis_listen","args":{"callsign":"YSSY_ATIS"}}""");
+        _bus.Settle();
+        var heard = _atis.Heard;
+        await Send(hub, """{"type":"invoke","id":"3","cmd":"atis_stop_listening"}""");
+        _bus.Settle();
+
+        var monitor = state.GetProperty("atisMonitors").EnumerateArray().First();
+        monitor.GetProperty("callsign").GetString().ShouldBe("YMML_ATIS");
+        monitor.GetProperty("aerodrome").GetString().ShouldBe("YMML");
+        monitor.GetProperty("heard").GetBoolean().ShouldBeFalse();
+        heard.ShouldBe(126_250_000u);
+        _atis.Heard.ShouldBeNull();
+        var told = events.Where(e => e.GetProperty("name").GetString() == "atis:monitors")
+            .Select(e => e.GetProperty("payload").EnumerateArray().Where(m => m.GetProperty("heard").GetBoolean())
+                .Select(m => m.GetProperty("callsign").GetString()).ToList())
+            .ToList();
+        told.ShouldBe([[], ["YSSY_ATIS"], []]);
     }
 
     [Fact]

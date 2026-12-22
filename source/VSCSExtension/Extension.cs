@@ -6,10 +6,10 @@ using VSCSExtension.Core;
 using VSCSExtension.Core.Activity;
 using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Alerts;
+using VSCSExtension.Core.Atis;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Capture;
 using VSCSExtension.Core.Coordination;
-using VSCSExtension.Core.Coordination.Atis;
 using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Playback;
 using VSCSExtension.Core.Radar;
@@ -82,6 +82,7 @@ public class Extension : IExtension
             .AddRadio()
             .AddAlerts()
             .AddAfk()
+            .AddAtisMonitor()
             .AddRemoteHub();
 
         // vatSys: the adapters the modules use, which follow vatSys and publish what it does. Started in this order.
@@ -89,9 +90,6 @@ public class Extension : IExtension
         services
             .AddModule<VatSysCoordinationProvider>()
             .AddSingleton<ICoordinationProvider>(sp => sp.GetRequiredService<VatSysCoordinationProvider>())
-            // A key for each voice ATIS on the air, which listens to it through vatSys's ATIS monitor
-            .AddAtisMonitor()
-            .AddSingleton<IAtisProvider, VatSysAtisProvider>()
             .AddModule<VatSysRadioProvider>()
             .AddSingleton<IRadioProvider>(sp => sp.GetRequiredService<VatSysRadioProvider>())
             .AddModule<VatSysSessionProvider>()
@@ -100,6 +98,7 @@ public class Extension : IExtension
             .AddSingleton<ISelectedPilotProvider>(sp => sp.GetRequiredService<VatSysSelectedPilotProvider>())
             .AddModule<VatSysAudioSettings>()
             .AddSingleton<IAudioSettings>(sp => sp.GetRequiredService<VatSysAudioSettings>())
+            .AddSingleton<IAtisProvider, VatSysAtisProvider>()
             .AddSingleton<IFrequencyText, VatSysFrequencyText>()
             .AddSingleton<ILineColourProvider, VatSysLineColourProvider>()
             .AddSingleton<IAlertOutput, VatSysAlertOutput>()

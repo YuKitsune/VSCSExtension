@@ -1,7 +1,6 @@
 // The protocol types. They match VSCSExtension.Core (RemoteHub and the records it sends), in camelCase.
 
-/** atisMonitor: listens to an ATIS, connected while it is heard. Not a call, and on no direct access tab. */
-export type LineType = "hotline" | "coldline" | "monitorIn" | "monitorOut" | "atisMonitor";
+export type LineType = "hotline" | "coldline" | "monitorIn" | "monitorOut";
 
 export type LineState = "idle" | "incoming" | "outgoing" | "connected";
 
@@ -60,6 +59,18 @@ export type SessionInfo = {
     positionId: string | null;
 };
 
+/**
+ * A voice ATIS the controller can listen to, with its ATIS monitor button. Listening to an ATIS is neither a call nor a
+ * transmission.
+ */
+export type AtisMonitor = {
+    callsign: string;
+    /** The button's label. */
+    aerodrome: string;
+    /** The ATIS monitor is listening to it. Only one ATIS is heard at a time. */
+    heard: boolean;
+};
+
 /** The pilot selected on the radar. PLAY BACK highlights their calls. */
 export type SelectedPilot = {callsign: string; name: string | null};
 
@@ -76,6 +87,7 @@ export type StateSnapshot = {
     afk: AfkState;
     alerts: AlertsSnapshot;
     effects: EffectsSettings;
+    atisMonitors: AtisMonitor[];
 };
 
 export type Command =
@@ -120,7 +132,9 @@ export type Command =
     | "playback_delete_all"
     | "playback_set_settings"
     | "afk_set"
-    | "alerts_set_settings";
+    | "alerts_set_settings"
+    | "atis_listen"
+    | "atis_stop_listening";
 
 export type EventPayloads = {
     session: SessionInfo;
@@ -145,14 +159,12 @@ export type EventPayloads = {
     afk: AfkState;
     "alerts:blocked": BlockedState;
     "alerts:settings": AlertSettings;
+    "atis:monitors": AtisMonitor[];
 };
 
 export type EventName = keyof EventPayloads;
 
 export const sameLine = (a: LineKey, b: LineKey) => a.provider === b.provider && a.id === b.id;
-
-/** An ATIS's key, which listens to it: not a call, so never in the call queue or the mini key. */
-export const isAtisMonitor = (line: CoordinationLine) => line.type === "atisMonitor";
 
 /** Whether other devices can open the UI, and the addresses (with the access key) they open it at. */
 export type RemoteAccessInfo = {

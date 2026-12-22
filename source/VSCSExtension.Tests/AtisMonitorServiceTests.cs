@@ -1,9 +1,8 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Shouldly;
-using VSCSExtension.Core.Coordination.Atis;
-using VSCSExtension.Core.Coordination;
-using VSCSExtension.Core.Coordination.Messages;
+using VSCSExtension.Core.Atis;
+using VSCSExtension.Core.Atis.Messages;
 
 namespace VSCSExtension.Tests;
 
@@ -17,15 +16,12 @@ public class AtisMonitorServiceTests : IDisposable
     readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 21, 4, 0, 0, TimeSpan.Zero));
     readonly ImmediateMessageBus _bus = new();
     readonly AtisMonitorService _service;
-    int _changes;
+    readonly List<AtisMonitorsChanged> _published = [];
 
     public AtisMonitorServiceTests()
     {
         _service = new AtisMonitorService(_atis, _bus, _time, NullLogger<AtisMonitorService>.Instance);
-        _bus.Subscribe<ProviderLinesChanged>(m =>
-        {
-            if (m.ProviderId == AtisMonitorService.ProviderId) _changes++;
-        });
+        _bus.Subscribe<AtisMonitorsChanged>(_published.Add);
     }
 
     public void Dispose() => _service.Dispose();
@@ -38,95 +34,89 @@ public class AtisMonitorServiceTests : IDisposable
 
     void Tick() => _time.Advance(TimeSpan.FromMilliseconds(250));
 
-    CoordinationLine LineFor(AtisStation station) =>
-        _service.GetLines().Single(l => l.Key.Id == station.Callsign);
+    AtisMonitor MonitorFor(AtisStation station) =>
+        _service.GetMonitors().Single(m => m.Callsign == station.Callsign);
 
     [Fact]
-    public void EachAtisOnTheAir_HasAKey_InTheProvidersOrder()
+    public void EachAtisOnTheAir_HasAButton_InTheProvidersOrder()
     {
         _atis.Stations.AddRange([Melbourne, Essendon, Sydney]);
 
         Start();
 
-        var lines = _service.GetLines();
-        lines.Select(l => l.Key).ShouldBe([
-            new LineKey("atis", "YMML_ATIS"),
-            new LineKey("atis", "YMEN_ATIS"),
-            new LineKey("atis", "YSSY_ATIS"),
-        ]);
-        lines.ShouldAllBe(l => l.Type == LineType.AtisMonitor && l.Facility == Facility.Atis && l.Available);
-        lines.ShouldAllBe(l => l.State == LineState.Idle);
+        var monitors = _service.GetMonitors();
+        monitors.Select(m => m.Callsign).ShouldBe(["YMML_ATIS", "YMEN_ATIS", "YSSY_ATIS"]);
+        monitors.ShouldAllBe(m => !m.Heard);
+        _published.ShouldHaveSingleItem().Monitors.ShouldBe(monitors);
     }
 
     [Fact]
-    public void AKey_ShowsOnlyTheAerodrome()
+    public void AButton_IsLabelledWithTheAerodrome()
     {
         _atis.Stations.Add(Melbourne);
 
         Start();
 
-        var line = LineFor(Melbourne);
-        line.Label.ShouldBe(["YMML"]);
-        line.Callsign.ShouldBe("YMML_ATIS");
+        MonitorFor(Melbourne).Aerodrome.ShouldBe("YMML");
     }
 
     [Fact]
-    public void NoAtisOnTheAir_NoKeys()
+    public void NoAtisOnTheAir_NoButtons()
     {
         Start();
 
-        _service.GetLines().ShouldBeEmpty();
+        _service.GetMonitors().ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task Pressing_ListensToTheAtis()
+    public async Task Listen_ListensToTheAtis()
     {
         _atis.Stations.AddRange([Melbourne, Sydney]);
         Start();
 
-        await _service.Call("YSSY_ATIS", CancellationToken.None);
+        await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
         _atis.Heard.ShouldBe(Sydney.Frequency);
         _atis.Log.ShouldBe(["listen YSSY_ATIS"]);
-        LineFor(Sydney).State.ShouldBe(LineState.Connected);
-        LineFor(Melbourne).State.ShouldBe(LineState.Idle);
+        MonitorFor(Sydney).Heard.ShouldBeTrue();
+        MonitorFor(Melbourne).Heard.ShouldBeFalse();
     }
 
     [Fact]
-    public async Task PressingAnother_MovesTheMonitor_SoOnlyOneIsHeard()
+    public async Task ListeningToAnother_MovesTheMonitor_SoOnlyOneIsHeard()
     {
         _atis.Stations.AddRange([Melbourne, Sydney]);
         Start();
-        await _service.Call("YSSY_ATIS", CancellationToken.None);
+        await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
-        await _service.Call("YMML_ATIS", CancellationToken.None);
+        await _service.Listen("YMML_ATIS", CancellationToken.None);
 
         _atis.Heard.ShouldBe(Melbourne.Frequency);
-        LineFor(Melbourne).State.ShouldBe(LineState.Connected);
-        LineFor(Sydney).State.ShouldBe(LineState.Idle);
+        MonitorFor(Melbourne).Heard.ShouldBeTrue();
+        MonitorFor(Sydney).Heard.ShouldBeFalse();
     }
 
     [Fact]
-    public async Task PressingTheOneHeard_StopsListening()
+    public async Task StopListening_StopsTheAtisHeard()
     {
         _atis.Stations.AddRange([Melbourne, Sydney]);
         Start();
-        await _service.Call("YSSY_ATIS", CancellationToken.None);
+        await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
-        await _service.HangUp("YSSY_ATIS", CancellationToken.None);
+        await _service.StopListening(CancellationToken.None);
 
         _atis.Heard.ShouldBeNull();
         _atis.Log.ShouldBe(["listen YSSY_ATIS", "stop"]);
-        _service.GetLines().ShouldAllBe(l => l.State == LineState.Idle);
+        _service.GetMonitors().ShouldAllBe(m => !m.Heard);
     }
 
     [Fact]
-    public async Task PressingAnAtisNoLongerOnTheAir_IsIgnored()
+    public async Task ListeningToAnAtisNoLongerOnTheAir_IsIgnored()
     {
         _atis.Stations.Add(Sydney);
         Start();
 
-        await _service.Call("YBBN_ATIS", CancellationToken.None);
+        await _service.Listen("YBBN_ATIS", CancellationToken.None);
 
         _atis.Log.ShouldBeEmpty();
         _atis.Heard.ShouldBeNull();
@@ -137,7 +127,7 @@ public class AtisMonitorServiceTests : IDisposable
     {
         _atis.Stations.AddRange([Melbourne, Sydney]);
         Start();
-        await _service.Call("YSSY_ATIS", CancellationToken.None);
+        await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
         // vatSys points the monitor back at the controller's first ATIS when it uploads a new letter
         _atis.Heard = Melbourne.Frequency;
@@ -145,7 +135,7 @@ public class AtisMonitorServiceTests : IDisposable
 
         _atis.Heard.ShouldBe(Sydney.Frequency);
         _atis.Log.ShouldBe(["listen YSSY_ATIS", "listen YSSY_ATIS"]);
-        LineFor(Sydney).State.ShouldBe(LineState.Connected);
+        MonitorFor(Sydney).Heard.ShouldBeTrue();
     }
 
     [Fact]
@@ -153,7 +143,7 @@ public class AtisMonitorServiceTests : IDisposable
     {
         _atis.Stations.AddRange([Melbourne, Sydney]);
         Start();
-        await _service.Call("YSSY_ATIS", CancellationToken.None);
+        await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
         // vatSys clears the monitor when the controller's first ATIS stops
         _atis.Heard = null;
@@ -163,19 +153,19 @@ public class AtisMonitorServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task WhenTheAtisChosenGoesOffTheAir_ListeningStops_AndItsKeyGoes()
+    public async Task WhenTheAtisChosenGoesOffTheAir_ListeningStops_AndItsButtonGoes()
     {
         _atis.Stations.AddRange([Melbourne, Sydney]);
         Start();
-        await _service.Call("YSSY_ATIS", CancellationToken.None);
+        await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
         _atis.Stations.Remove(Sydney);
         Tick();
 
         _atis.Heard.ShouldBeNull();
         _atis.Log.ShouldBe(["listen YSSY_ATIS", "stop"]);
-        _service.GetLines().Select(l => l.Key.Id).ShouldBe(["YMML_ATIS"]);
-        _service.GetLines().ShouldAllBe(l => l.State == LineState.Idle);
+        _service.GetMonitors().Select(m => m.Callsign).ShouldBe(["YMML_ATIS"]);
+        _service.GetMonitors().ShouldAllBe(m => !m.Heard);
 
         // And it does not come back on its own
         _atis.Stations.Add(Sydney);
@@ -203,7 +193,7 @@ public class AtisMonitorServiceTests : IDisposable
 
         Start();
 
-        LineFor(Melbourne).State.ShouldBe(LineState.Connected);
+        MonitorFor(Melbourne).Heard.ShouldBeTrue();
         _atis.Log.ShouldBeEmpty();
     }
 
@@ -214,47 +204,47 @@ public class AtisMonitorServiceTests : IDisposable
         _atis.Heard = Melbourne.Frequency;
         Start();
 
-        await _service.HangUp("YMML_ATIS", CancellationToken.None);
+        await _service.StopListening(CancellationToken.None);
 
         _atis.Heard.ShouldBeNull();
     }
 
     [Fact]
-    public async Task ProviderLinesChanged_IsPublishedOnlyWhenTheKeysChange()
+    public async Task AtisMonitorsChanged_IsPublishedOnlyWhenTheMonitorsChange()
     {
         _atis.Stations.Add(Sydney);
         Start();
-        _changes.ShouldBe(1);
+        _published.Count.ShouldBe(1);
 
         Tick();
         Tick();
-        _changes.ShouldBe(1);
+        _published.Count.ShouldBe(1);
 
-        await _service.Call("YSSY_ATIS", CancellationToken.None);
-        _changes.ShouldBe(2);
+        await _service.Listen("YSSY_ATIS", CancellationToken.None);
+        _published.Count.ShouldBe(2);
 
-        // Another ATIS on the air adds a key
+        // Another ATIS on the air adds a button
         _atis.Stations.Add(Melbourne);
         Tick();
-        _changes.ShouldBe(3);
+        _published.Count.ShouldBe(3);
     }
 
     [Fact]
-    public void WhenFollowingTheAtisesFails_TheKeysGo_AndItStopsTrying()
+    public void WhenFollowingTheAtisesFails_TheButtonsGo_AndItStopsTrying()
     {
         _atis.Stations.Add(Sydney);
         Start();
 
         _atis.Fail = true;
         Tick();
-        _service.GetLines().ShouldBeEmpty();
+        _service.GetMonitors().ShouldBeEmpty();
 
         _atis.Fail = false;
         var reads = _atis.Reads;
         Tick();
         Tick();
         _atis.Reads.ShouldBe(reads);
-        _service.GetLines().ShouldBeEmpty();
+        _service.GetMonitors().ShouldBeEmpty();
     }
 
     [Fact]
@@ -262,7 +252,7 @@ public class AtisMonitorServiceTests : IDisposable
     {
         _atis.Stations.Add(Sydney);
         Start();
-        await _service.Call("YSSY_ATIS", CancellationToken.None);
+        await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
         _service.Dispose();
 
@@ -281,48 +271,6 @@ public class AtisMonitorServiceTests : IDisposable
 
         _atis.Heard.ShouldBe(Melbourne.Frequency);
         _atis.Log.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task Answer_DoesNothing()
-    {
-        _atis.Stations.Add(Sydney);
-        Start();
-
-        await _service.Answer("YSSY_ATIS", CancellationToken.None);
-
-        _atis.Log.ShouldBeEmpty();
-    }
-
-    sealed class FakeAtisProvider : IAtisProvider
-    {
-        public List<AtisStation> Stations { get; } = [];
-        public uint? Heard { get; set; }
-        public List<string> Log { get; } = [];
-        public bool Fail { get; set; }
-        public int Reads { get; private set; }
-
-        public Task<AtisState> GetState(CancellationToken cancellationToken)
-        {
-            Reads++;
-            return Fail
-                ? Task.FromException<AtisState>(new InvalidOperationException("vatSys changed"))
-                : Task.FromResult(new AtisState(Stations.ToList(), Heard));
-        }
-
-        public Task Listen(AtisStation station, CancellationToken cancellationToken)
-        {
-            Log.Add($"listen {station.Callsign}");
-            Heard = station.Frequency;
-            return Task.CompletedTask;
-        }
-
-        public Task StopListening(CancellationToken cancellationToken)
-        {
-            Log.Add("stop");
-            Heard = null;
-            return Task.CompletedTask;
-        }
     }
 }
 

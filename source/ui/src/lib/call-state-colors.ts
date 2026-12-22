@@ -66,8 +66,7 @@ export type LineKeyColors = CallStateColors & {
 /**
  * The colours of a line's key. Hotlines and coldlines use the vatSys profile's colours (Colours.xml), as vatSys's own
  * VSCS does: the closed colour, the open colour when connected, and the open colour flashing while ringing (either
- * way). Monitor lines and ATISes, which the profile has no colours for, show call states as in the vacs client: grey, and
- * green while connected (an ATIS, while it is heard).
+ * way). Monitor lines, which the profile has no colours for, show call states as in the vacs client.
  */
 export function lineColors(line: CoordinationLine, blink: boolean, colours: LineColours): LineKeyColors {
     if (line.type === "hotline" || line.type === "coldline") {

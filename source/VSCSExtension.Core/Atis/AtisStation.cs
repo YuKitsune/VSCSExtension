@@ -1,4 +1,4 @@
-namespace VSCSExtension.Core.Coordination.Atis;
+namespace VSCSExtension.Core.Atis;
 
 /// <summary>
 /// A voice ATIS on the air, which the ATIS monitor can listen to.

@@ -2,7 +2,7 @@ import {clsx} from "clsx";
 import {useBlink} from "../lib/blink.ts";
 import {lineColors} from "../lib/call-state-colors.ts";
 import {answer, useVscsStore} from "../lib/store.ts";
-import {type CoordinationLine, isAtisMonitor} from "../lib/types.ts";
+import type {CoordinationLine} from "../lib/types.ts";
 import Button from "./Button.tsx";
 import ButtonLabel from "./ButtonLabel.tsx";
 
@@ -14,8 +14,7 @@ const ANSWER_KEY_SLOTS = 5;
  */
 function CallQueue() {
     const blink = useBlink();
-    // An ATIS being heard is not a call
-    const lines = useVscsStore(state => state.lines).filter(l => !isAtisMonitor(l));
+    const lines = useVscsStore(state => state.lines);
 
     const current = lines.find(l => l.state === "connected") ?? lines.find(l => l.state === "outgoing");
     const incoming = lines.filter(l => l.state === "incoming");

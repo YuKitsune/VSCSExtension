@@ -3,6 +3,7 @@ using Shouldly;
 using VSCSExtension.Core;
 using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Alerts;
+using VSCSExtension.Core.Atis;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Audio.Messages;
 using VSCSExtension.Core.Coordination;
@@ -390,5 +391,37 @@ static class MessageBusExtensions
                 settled.Wait(TimeSpan.FromSeconds(5)).ShouldBeTrue();
             }
         }
+    }
+}
+
+/// <summary>The ATISes on the air and the ATIS monitor, as the test sets them.</summary>
+sealed class FakeAtisProvider : IAtisProvider
+{
+    public List<AtisStation> Stations { get; } = [];
+    public uint? Heard { get; set; }
+    public List<string> Log { get; } = [];
+    public bool Fail { get; set; }
+    public int Reads { get; private set; }
+
+    public Task<AtisState> GetState(CancellationToken cancellationToken)
+    {
+        Reads++;
+        return Fail
+            ? Task.FromException<AtisState>(new InvalidOperationException("vatSys changed"))
+            : Task.FromResult(new AtisState(Stations.ToList(), Heard));
+    }
+
+    public Task Listen(AtisStation station, CancellationToken cancellationToken)
+    {
+        Log.Add($"listen {station.Callsign}");
+        Heard = station.Frequency;
+        return Task.CompletedTask;
+    }
+
+    public Task StopListening(CancellationToken cancellationToken)
+    {
+        Log.Add("stop");
+        Heard = null;
+        return Task.CompletedTask;
     }
 }

@@ -1,6 +1,7 @@
 import {create} from "zustand";
 import {afkEvents, afkUnlinked, type AfkFeatureState} from "./features/afk.ts";
 import {alertsEvents, alertsUnlinked, type AlertsState} from "./features/alerts.ts";
+import {atisEvents, atisUnlinked, type AtisState} from "./features/atis.ts";
 import {audioEvents, audioUnlinked, type AudioState} from "./features/audio.ts";
 import {
     coordinationEvents,
@@ -18,6 +19,7 @@ import type {Filter} from "./filters.ts";
 import {transport} from "./transport.ts";
 import type {
     AlertSettings,
+    AtisMonitor,
     Command,
     CoordinationLine,
     EffectsSettings,
@@ -42,6 +44,7 @@ type VscsState = SessionState &
     PlaybackFeatureState &
     AlertsState &
     AfkFeatureState &
+    AtisState &
     RemoteAccessState &
     WindowState & {
         /** The WebSocket to the extension is open and the state has loaded. */
@@ -66,6 +69,7 @@ const UNLINKED: Omit<VscsState, ViewState> = {
     ...playbackUnlinked,
     ...alertsUnlinked,
     ...afkUnlinked,
+    ...atisUnlinked,
     ...remoteAccessUnlinked,
     linked: false,
     menu: undefined,
@@ -81,6 +85,7 @@ const EVENTS: EventHandlers<VscsState> = {
     ...playbackEvents,
     ...alertsEvents,
     ...afkEvents,
+    ...atisEvents,
     ...remoteAccessEvents,
     ...windowEvents,
 };
@@ -138,6 +143,14 @@ export const setMini = (value: boolean) =>
     run(async () => useVscsStore.setState({mini: await transport.invoke<boolean>("window_set_mini", {value})}));
 
 export const setAfk = (value: boolean) => run(() => transport.invoke("afk_set", {value}));
+
+// The ATIS monitor. Each command does one thing: the button chooses which, from whether its ATIS is heard.
+export const listenToAtis = (callsign: string) => run(() => transport.invoke("atis_listen", {callsign}));
+export const stopListeningToAtis = () => run(() => transport.invoke("atis_stop_listening"));
+
+/** What pressing an ATIS monitor button does: listen to its ATIS, or stop listening if it is the one heard. */
+export const pressAtisMonitor = (monitor: AtisMonitor) =>
+    monitor.heard ? stopListeningToAtis() : listenToAtis(monitor.callsign);
 
 type FeatureSettings = {
     playbackSettings: PlaybackSettings;

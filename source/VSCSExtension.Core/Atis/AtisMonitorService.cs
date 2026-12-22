@@ -1,31 +1,29 @@
 using Microsoft.Extensions.Logging;
-using VSCSExtension.Core.Coordination.Messages;
+using VSCSExtension.Core.Atis.Messages;
 using VSCSExtension.Core.Messaging;
 
-namespace VSCSExtension.Core.Coordination.Atis;
+namespace VSCSExtension.Core.Atis;
 
 /// <summary>
-/// A key for each voice ATIS on the air, which listens to it: the controller's own and the others within visibility
-/// range. Only one ATIS is heard at a time, because there is one ATIS monitor. Pressing the key of the ATIS heard stops
-/// it. Publishes <see cref="ProviderLinesChanged"/>.
+/// The ATIS monitor: a button for each voice ATIS on the air, which listens to it, for the controller's own ATISes and
+/// the others within visibility range. Only one ATIS is heard at a time, because there is one ATIS monitor. Publishes
+/// <see cref="AtisMonitorsChanged"/>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The keys are lines of type <see cref="LineType.AtisMonitor"/>, connected while their ATIS is heard. Their ID is the
-/// ATIS's callsign.
+/// Listening to an ATIS is neither a call nor a transmission: it is a receive-only radio of its own, apart from the
+/// lines and the frequencies.
 /// </para>
 /// <para>
 /// Every 250 ms the monitor is made to listen to the ATIS chosen, whatever happened in between: in vatSys, each new
 /// version of the controller's first ATIS points the monitor back at that one. When the ATIS chosen goes off the air,
 /// the monitor stops listening. Until an ATIS is chosen here, the monitor is left as it is. If following the ATISes
-/// fails, the keys go and it stops trying until the extension restarts, so the same fault does not repeat every tick.
+/// fails, the buttons go and it stops trying until the extension restarts, so the same fault does not repeat every
+/// tick.
 /// </para>
 /// </remarks>
-public sealed class AtisMonitorService : ICoordinationProvider, IStartable, IDisposable
+public sealed class AtisMonitorService : IStartable, IDisposable
 {
-    /// <summary>The provider's ID, in the keys' <see cref="LineKey"/>.</summary>
-    public const string ProviderId = "atis";
-
     static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(250);
 
     readonly IAtisProvider _atis;
@@ -33,16 +31,16 @@ public sealed class AtisMonitorService : ICoordinationProvider, IStartable, IDis
     readonly TimeProvider _time;
     readonly ILogger _logger;
 
-    // One step (a tick or a key press) at a time: each reads the ATISes, then changes the monitor
+    // One step (a tick or a command) at a time: each reads the ATISes, then changes the monitor
     readonly SemaphoreSlim _step = new(1, 1);
 
     // The fields below, from any thread
     readonly object _gate = new();
     ITimer? _timer;
-    string? _chosen; // The callsign of the ATIS chosen with the keys, or null. Changed only during a step, or by Dispose.
+    string? _chosen; // The callsign of the ATIS chosen here, or null. Changed only during a step, or by Dispose.
     bool _failed;
     bool _disposed;
-    IReadOnlyList<CoordinationLine> _lines = [];
+    IReadOnlyList<AtisMonitor> _monitors = [];
 
     public AtisMonitorService(IAtisProvider atis, IMessageBus bus, TimeProvider time, ILogger<AtisMonitorService> logger)
     {
@@ -51,8 +49,6 @@ public sealed class AtisMonitorService : ICoordinationProvider, IStartable, IDis
         _time = time;
         _logger = logger;
     }
-
-    public string Id => ProviderId;
 
     /// <summary>Starts following the ATISes.</summary>
     public void Start()
@@ -64,41 +60,24 @@ public sealed class AtisMonitorService : ICoordinationProvider, IStartable, IDis
         }
     }
 
-    public IReadOnlyList<CoordinationLine> GetLines()
+    /// <summary>Every ATIS the controller can listen to now, and whether it is heard.</summary>
+    public IReadOnlyList<AtisMonitor> GetMonitors()
     {
         lock (_gate)
         {
-            return _lines;
+            return _monitors;
         }
     }
 
     /// <summary>Listens to the ATIS, instead of any other. An ATIS no longer on the air is ignored.</summary>
-    public Task Call(string lineId, CancellationToken cancellationToken) => Choose(lineId, cancellationToken);
-
-    /// <summary>An ATIS never calls: nothing to answer.</summary>
-    public Task Answer(string lineId, CancellationToken cancellationToken) => Task.CompletedTask;
-
-    /// <summary>Stops listening to the ATIS heard, whichever key it is pressed on.</summary>
-    public Task HangUp(string lineId, CancellationToken cancellationToken) => Choose(null, cancellationToken);
-
-    async Task Choose(string? callsign, CancellationToken cancellationToken)
+    public async Task Listen(string callsign, CancellationToken cancellationToken)
     {
         await _step.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!Running())
-            {
-                throw new InvalidOperationException("The ATIS monitor is not available");
-            }
-
+            ThrowIfNotRunning();
             var state = await _atis.GetState(cancellationToken).ConfigureAwait(false);
-            if (callsign is null)
-            {
-                SetChosen(null);
-                await _atis.StopListening(cancellationToken).ConfigureAwait(false);
-                state = state with { Heard = null };
-            }
-            else if (Find(state, callsign) is { } station)
+            if (Find(state, callsign) is { } station)
             {
                 SetChosen(station.Callsign);
                 await _atis.Listen(station, cancellationToken).ConfigureAwait(false);
@@ -113,9 +92,27 @@ public sealed class AtisMonitorService : ICoordinationProvider, IStartable, IDis
         }
     }
 
+    /// <summary>Stops listening to the ATIS heard.</summary>
+    public async Task StopListening(CancellationToken cancellationToken)
+    {
+        await _step.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfNotRunning();
+            var state = await _atis.GetState(cancellationToken).ConfigureAwait(false);
+            SetChosen(null);
+            await _atis.StopListening(cancellationToken).ConfigureAwait(false);
+            Publish(state with { Heard = null });
+        }
+        finally
+        {
+            _step.Release();
+        }
+    }
+
     async Task Tick()
     {
-        // A key press is changing the monitor: it publishes what it did
+        // A command is changing the monitor: it publishes what it did
         if (!await _step.WaitAsync(0).ConfigureAwait(false))
         {
             return;
@@ -172,6 +169,14 @@ public sealed class AtisMonitorService : ICoordinationProvider, IStartable, IDis
         }
     }
 
+    void ThrowIfNotRunning()
+    {
+        if (!Running())
+        {
+            throw new InvalidOperationException("The ATIS monitor is not available");
+        }
+    }
+
     string? Chosen()
     {
         lock (_gate)
@@ -188,7 +193,7 @@ public sealed class AtisMonitorService : ICoordinationProvider, IStartable, IDis
         }
     }
 
-    // Turns the keys off until the extension restarts, and says why once
+    // Turns the buttons off until the extension restarts, and says why once
     void Fail(Exception ex)
     {
         string? chosen;
@@ -200,7 +205,7 @@ public sealed class AtisMonitorService : ICoordinationProvider, IStartable, IDis
             _chosen = null;
         }
 
-        _logger.LogError(ex, "The ATIS monitor keys are off until vatSys restarts");
+        _logger.LogError(ex, "The ATIS monitor is off until vatSys restarts");
         if (chosen is not null)
         {
             _ = StopQuietly();
@@ -227,19 +232,21 @@ public sealed class AtisMonitorService : ICoordinationProvider, IStartable, IDis
     void Publish(AtisState state)
     {
         var heard = Heard(state, Chosen());
-        var lines = state.Stations.Select(s => ToLine(s, ReferenceEquals(s, heard))).ToList();
+        var monitors = state.Stations
+            .Select(s => new AtisMonitor(s.Callsign, s.Aerodrome, ReferenceEquals(s, heard)))
+            .ToList();
 
         lock (_gate)
         {
-            if (Same(lines, _lines))
+            if (monitors.SequenceEqual(_monitors))
             {
                 return;
             }
 
-            _lines = lines;
+            _monitors = monitors;
         }
 
-        _bus.Publish(new ProviderLinesChanged(ProviderId));
+        _bus.Publish(new AtisMonitorsChanged(monitors));
     }
 
     // The station heard: the one chosen, or else (when the monitor was turned on elsewhere, such as vatSys's own Monitor
@@ -257,35 +264,6 @@ public sealed class AtisMonitorService : ICoordinationProvider, IStartable, IDis
         }
 
         return state.Stations.FirstOrDefault(s => s.Frequency == frequency);
-    }
-
-    // The key shows only the aerodrome
-    static CoordinationLine ToLine(AtisStation station, bool heard) => new(
-        new LineKey(ProviderId, station.Callsign),
-        [station.Aerodrome],
-        station.Callsign,
-        LineType.AtisMonitor,
-        heard ? LineState.Connected : LineState.Idle,
-        Available: true,
-        Facility.Atis);
-
-    static bool Same(IReadOnlyList<CoordinationLine> a, IReadOnlyList<CoordinationLine> b)
-    {
-        if (a.Count != b.Count)
-        {
-            return false;
-        }
-
-        for (var i = 0; i < a.Count; i++)
-        {
-            // A record compares its label by reference, so compare the label's text
-            if (a[i] with { Label = b[i].Label } != b[i] || !a[i].Label.SequenceEqual(b[i].Label))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /// <summary>Stops following the ATISes, and stops listening to the ATIS chosen here.</summary>

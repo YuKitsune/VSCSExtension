@@ -1,4 +1,4 @@
-namespace VSCSExtension.Core.Coordination.Atis;
+namespace VSCSExtension.Core.Atis;
 
 /// <summary>
 /// Converts the frequencies that stations report on the VATSIM network into Audio for VATSIM's.

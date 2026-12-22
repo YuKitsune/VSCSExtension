@@ -23,13 +23,7 @@ public enum LineType
     /// <summary>
     /// The other end can listen to this controller.
     /// </summary>
-    MonitorOut,
-
-    /// <summary>
-    /// This controller can listen to an ATIS: connected while it is heard. Not a call: it is on no direct access tab, is
-    /// not in the call history, and the END key leaves it alone.
-    /// </summary>
-    AtisMonitor
+    MonitorOut
 }
 
 /// <summary>

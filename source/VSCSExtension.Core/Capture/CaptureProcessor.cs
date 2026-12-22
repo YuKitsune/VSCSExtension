@@ -96,7 +96,7 @@ public sealed class CaptureProcessor : ICaptureWriter
     }
 
     // An ATIS (its voice, an Audio for VATSIM bot, has the ATIS's callsign) is not a transmission: it is never recorded,
-    // and never blocks. The ATIS monitor keys can listen to an ATIS all the time, through a receiver of its own.
+    // and never blocks. The ATIS monitor buttons can listen to an ATIS all the time, through a receiver of its own.
     static IReadOnlyList<string> WithoutAtises(IReadOnlyList<string> callsigns) =>
         callsigns.Any(IsAtis) ? callsigns.Where(c => !IsAtis(c)).ToList() : callsigns;
 

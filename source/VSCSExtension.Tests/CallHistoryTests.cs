@@ -79,20 +79,4 @@ public class CallHistoryTests
         _history.GetCalls().ShouldBeEmpty();
         _published[^1].Calls.ShouldBeEmpty();
     }
-
-    [Fact]
-    public void ListeningToAnAtis_IsNotACall()
-    {
-        static CoordinationLine Atis(LineState state) =>
-            new(new LineKey("atis", "YSSY_ATIS"), ["YSSY"], "YSSY_ATIS", LineType.AtisMonitor, state, true, Facility.Atis);
-
-        _bus.Publish(new LineDialled(new LineKey("atis", "YSSY_ATIS")));
-        Lines([Atis(LineState.Idle)]);
-        Lines([Atis(LineState.Connected)]);
-        Lines([Atis(LineState.Idle)]);
-        Lines([]);
-
-        _history.GetCalls().ShouldBeEmpty();
-        _published.ShouldBeEmpty();
-    }
 }
