@@ -19,7 +19,7 @@ namespace VSCSExtension.Core.Coordination;
 /// </list>
 /// <para>Not thread-safe: <see cref="CoordinationService"/> calls it under its lock.</para>
 /// </remarks>
-sealed class CallScreen
+sealed class CallScreener
 {
     /// <summary>An outgoing call that ends by itself sooner than this was rejected, and shows as busy.</summary>
     public static readonly TimeSpan RejectedCallLength = TimeSpan.FromMilliseconds(250);

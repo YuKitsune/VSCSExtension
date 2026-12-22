@@ -12,8 +12,8 @@ namespace VSCSExtension.Core.Coordination;
 /// <see cref="LineDialled"/>, <see cref="LineCallStarted"/> and <see cref="LineCallEnded"/>.
 /// </summary>
 /// <remarks>
-/// The calls are screened (<see cref="CallScreen"/>) before the lines are published: a call to reject never shows, and
-/// is hung up through its provider. A line whose call the other end rejected shows as busy for a while.
+/// The calls are screened (<see cref="CallScreener"/>) before the lines are published: a call to reject never shows,
+/// and is hung up through its provider. A line whose call the other end rejected shows as busy for a while.
 /// </remarks>
 public sealed class CoordinationService : IDisposable
 {
@@ -25,7 +25,7 @@ public sealed class CoordinationService : IDisposable
     readonly IDisposable _subscription;
 
     readonly object _gate = new();
-    readonly CallScreen _screen = new();
+    readonly CallScreener _screener = new();
     readonly ITimer _busyEnds;
     bool _lineCall; // LineCallStarted was published, and LineCallEnded not yet
 
@@ -58,7 +58,7 @@ public sealed class CoordinationService : IDisposable
         }
 
         // The calls there already are not screened
-        _screen.Update(GetProviderLines(), _time.GetUtcNow());
+        _screener.Update(GetProviderLines(), _time.GetUtcNow());
         _busyEnds = _time.CreateTimer(_ => Refresh(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
         _subscription = bus.Subscribe<ProviderLinesChanged>(m =>
@@ -77,7 +77,7 @@ public sealed class CoordinationService : IDisposable
         var lines = GetProviderLines();
         lock (_gate)
         {
-            return _screen.Show(lines);
+            return _screener.Show(lines);
         }
     }
 
@@ -129,7 +129,7 @@ public sealed class CoordinationService : IDisposable
         var provider = GetProvider(key);
         lock (_gate)
         {
-            _screen.HungUp(key);
+            _screener.HungUp(key);
         }
 
         return provider.HangUp(key.Id, cancellationToken);
@@ -164,13 +164,13 @@ public sealed class CoordinationService : IDisposable
             // Read under _gate too, so that two refreshes cannot take in the lines out of order
             var lines = GetProviderLines();
             var now = _time.GetUtcNow();
-            reject = _screen.Update(lines, now);
-            var shown = _screen.Show(lines);
+            reject = _screener.Update(lines, now);
+            var shown = _screener.Show(lines);
             FollowLineCall(shown);
             // Under _gate, so the lines are published in the order they changed
             _bus.Publish(new LinesChanged(shown, GetTabs(shown)));
 
-            var busyEnd = _screen.NextBusyEnd;
+            var busyEnd = _screener.NextBusyEnd;
             _busyEnds.Change(
                 busyEnd is { } end ? Max(end - now, TimeSpan.Zero) : Timeout.InfiniteTimeSpan,
                 Timeout.InfiniteTimeSpan);
