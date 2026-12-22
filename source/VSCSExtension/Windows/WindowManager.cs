@@ -9,13 +9,13 @@ using VatSysExtensions.Core;
 namespace VSCSExtension.Windows;
 
 /// <summary>
-/// The windows: ours (the VSCS and its frequency chat) and vatSys's own VSCS, which ours hides, and their two toggles in
-/// vatSys's Windows menu. Use on vatSys's UI thread.
+/// The windows: ours (the VSCS and its Radio Messages) and vatSys's own VSCS, which ours hides, and their two
+/// toggles in vatSys's Windows menu. Use on vatSys's UI thread.
 /// </summary>
 sealed class WindowManager(
     ExtensionSettings settings,
     VscsWindowController windowController,
-    FrequencyChat chat,
+    RadioMessageService chat,
     IMessageBus bus,
     IErrorWindow errorWindow)
 {
@@ -25,7 +25,7 @@ sealed class WindowManager(
     readonly BuiltInVscsWindow _builtInVscs = new();
     string _url = "";
     VscsBrowserWindow? _window;
-    FrequencyChatWindow? _chatWindow;
+    RadioMessagesWindow? _chatWindow;
     ToolStripMenuItem? _extensionMenuItem;
     ToolStripMenuItem? _builtInMenuItem;
 
@@ -64,7 +64,7 @@ sealed class WindowManager(
         }
     }
 
-    // Two toggles in vatSys's Windows menu: our VSCS (with its frequency chat), and vatSys's own, which is only hidden,
+    // Two toggles in vatSys's Windows menu: our VSCS (with its Radio Messages), and vatSys's own, which is only hidden,
     // never replaced. Ticked while showing.
     void AddMenuItems()
     {
@@ -233,7 +233,7 @@ sealed class WindowManager(
         _window.Activate();
     }
 
-    // The frequency chat, which vatSys's VSCS window had, opens with ours: below it, the first time. Like the VSCS, it
+    // Radio Messages, which vatSys's VSCS window had, opens with ours: below it, the first time. Like the VSCS, it
     // cannot be closed.
     void ShowChatWindow(Form? owner)
     {
@@ -252,7 +252,7 @@ sealed class WindowManager(
             return;
         }
 
-        _chatWindow = new FrequencyChatWindow(chat, bus);
+        _chatWindow = new RadioMessagesWindow(chat, bus);
         _chatWindow.FormClosed += (_, _) => _chatWindow = null;
         if (_window is not null)
         {

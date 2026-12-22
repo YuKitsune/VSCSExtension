@@ -56,8 +56,8 @@ public sealed class ArchitectureTests
     static readonly string[] VatSysOutsideItsAdapters =
     [
         // The windows are vatSys forms, and show vatSys's controls
-        "VSCSExtension.Windows.FrequencyChatWindow -> vatSys",
-        "VSCSExtension.Windows.FrequencyChatWindow -> VATSYSControls",
+        "VSCSExtension.Windows.RadioMessagesWindow -> vatSys",
+        "VSCSExtension.Windows.RadioMessagesWindow -> VATSYSControls",
         "VSCSExtension.Windows.VscsBrowserWindow -> vatSys",
         "VSCSExtension.Windows.WindowManager -> vatSys",
         // vatSys's Files folder, for the log and the settings

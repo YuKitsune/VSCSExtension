@@ -12,19 +12,19 @@ using ScrollBar = VATSYSControls.ScrollBar;
 namespace VSCSExtension.Windows;
 
 /// <summary>
-/// The text chat on the frequencies, which vatSys's own VSCS window had (and which the extension hides). Laid out and
-/// behaving as vatSys's private and controller chat windows: the history, always scrolled to the newest message, and a
-/// field to send. Left of the field is the callsign of the selected aircraft, which a message is addressed to. The
-/// title shows the frequencies the controller receives on.
+/// Radio Messages: the text chat with the pilots on the controller's frequencies, which vatSys's own VSCS window had
+/// (and which the extension hides). Laid out and behaving as vatSys's private and controller chat windows: the
+/// history, always scrolled to the newest message, and a field to send. Left of the field is the callsign of the
+/// selected aircraft, which a message is addressed to. The title shows the frequencies the controller receives on.
 /// </summary>
 /// <remarks>
-/// vatSys sends and receives the messages. What the window shows, and sending, are <see cref="FrequencyChat"/>'s; the
-/// window shows the messages, and tells it which aircraft is selected.
+/// vatSys sends and receives the messages. What the window shows, and sending, are
+/// <see cref="RadioMessageService"/>'s; the window shows the messages, and tells it which aircraft is selected.
 /// The window cannot be closed, as the VSCS cannot. Use on vatSys's UI thread.
 /// </remarks>
-sealed class FrequencyChatWindow : BaseForm
+sealed class RadioMessagesWindow : BaseForm
 {
-    readonly FrequencyChat _chat;
+    readonly RadioMessageService _chat;
     readonly IDisposable _changed;
     readonly InsetPanel _historyPanel;
     readonly ChatHistoryBox _history;
@@ -37,12 +37,12 @@ sealed class FrequencyChatWindow : BaseForm
     // The track whose selection changed last: on the radar, or on the ground (ASMGCS)
     bool _groundSelectedLast;
 
-    public FrequencyChatWindow(FrequencyChat chat, IMessageBus bus)
+    public RadioMessagesWindow(RadioMessageService chat, IMessageBus bus)
     {
         _chat = chat;
         var font = MMI.eurofont_winsml;
 
-        Text = FrequencyChat.Title;
+        Text = RadioMessageService.Title;
         StartPosition = FormStartPosition.Manual;
         ClientSize = new Size(414, 137);
         MinimumSize = new Size(331, 125);
@@ -170,7 +170,7 @@ sealed class FrequencyChatWindow : BaseForm
         ShowState(_chat.State);
         ConfigureScrollBar();
 
-        _changed = bus.Subscribe<FrequencyChatChanged>(m => RunOnWindowThread(() => ShowState(m.State)));
+        _changed = bus.Subscribe<RadioMessagesChanged>(m => RunOnWindowThread(() => ShowState(m.State)));
         Network.NewRadioMessage += OnNewRadioMessage;
         MMI.SelectedTrackChanged += OnSelectedTrackChanged;
         MMI.SelectedGroundTrackChanged += OnSelectedGroundTrackChanged;
@@ -319,7 +319,7 @@ sealed class FrequencyChatWindow : BaseForm
     // The title, whether the controller may send (as vatSys's VSCS: only a controller may; observers see the
     // messages), and who to. The callsign is as wide as it needs, and the message field takes the rest; without one,
     // the field takes it all.
-    void ShowState(FrequencyChatState state)
+    void ShowState(RadioMessagesState state)
     {
         if (Text != state.Title)
         {

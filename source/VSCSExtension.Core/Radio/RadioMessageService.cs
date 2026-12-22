@@ -14,23 +14,24 @@ public interface IFrequencyText
     void Send(IReadOnlyList<uint> frequenciesHz, string message);
 }
 
-/// <summary>The frequency chat as its window shows it.</summary>
+/// <summary>Radio Messages as its window shows it.</summary>
 /// <param name="Title">The window's title, with the frequencies the controller receives on.</param>
 /// <param name="CanSend">The controller may send: only a controller may, not an observer.</param>
 /// <param name="Addressee">The callsign a message is addressed to, or null.</param>
-public sealed record FrequencyChatState(string Title, bool CanSend, string? Addressee);
+public sealed record RadioMessagesState(string Title, bool CanSend, string? Addressee);
 
 /// <summary>
-/// The text chat on the frequencies: what its window shows (the title, whether the controller may send, and who a
-/// message is addressed to), and sending. The window shows the messages, and tells this which aircraft is selected.
+/// Radio Messages, the text chat with the pilots on the controller's frequencies: what its window shows (the title,
+/// whether the controller may send, and who a message is addressed to), and sending. The window shows the messages,
+/// and tells this which aircraft is selected.
 /// </summary>
 /// <remarks>
 /// It follows <see cref="SessionChanged"/> and <see cref="RadioStationsChanged"/>, and publishes
-/// <see cref="FrequencyChatChanged"/> when they change what the window shows. Thread-safe.
+/// <see cref="RadioMessagesChanged"/> when they change what the window shows. Thread-safe.
 /// </remarks>
-public sealed class FrequencyChat : IDisposable
+public sealed class RadioMessageService : IDisposable
 {
-    public const string Title = "Frequency Chat";
+    public const string Title = "Radio Messages";
 
     readonly IFrequencyText _text;
     readonly IMessageBus _bus;
@@ -41,7 +42,7 @@ public sealed class FrequencyChat : IDisposable
     string? _selected;
     bool _dismissed;
 
-    public FrequencyChat(IFrequencyText text, IMessageBus bus)
+    public RadioMessageService(IFrequencyText text, IMessageBus bus)
     {
         _text = text;
         _bus = bus;
@@ -57,23 +58,25 @@ public sealed class FrequencyChat : IDisposable
         ];
     }
 
-    public FrequencyChatState State
+    public RadioMessagesState State
     {
         get
         {
             lock (_sync)
             {
-                // The frequencies with RX on, in the order of the VSCS: "Frequency Chat - 118.500 / 124.200"
+                // The frequencies with RX on, in the order of the VSCS: "Radio Messages - 118.500 / 124.200"
                 var frequencies = _stations.Where(s => s.Receive).Select(s => FrequencyFormat.Megahertz(s.Frequency))
                     .Distinct().ToList();
                 var title = frequencies.Count > 0 ? $"{Title} - {string.Join(" / ", frequencies)}" : Title;
                 var addressee = _dismissed || !_session.Connected ? null : _selected;
-                return new FrequencyChatState(title, _session.CanTransmit, addressee);
+                return new RadioMessagesState(title, _session.CanTransmit, addressee);
             }
         }
     }
 
-    /// <summary>The aircraft selected now (its callsign), or none. A new selection brings back a dismissed one.</summary>
+    /// <summary>
+    /// The aircraft selected now (its callsign), or none. A new selection brings back a dismissed one.
+    /// </summary>
     public void Select(string? callsign)
     {
         lock (_sync)
@@ -98,7 +101,7 @@ public sealed class FrequencyChat : IDisposable
     {
         var text = typed.Trim();
         IReadOnlyList<uint> frequencies;
-        FrequencyChatState state;
+        RadioMessagesState state;
         lock (_sync)
         {
             state = State;
@@ -116,14 +119,14 @@ public sealed class FrequencyChat : IDisposable
     // On the bus loop
     void Change(Action change)
     {
-        FrequencyChatState state;
+        RadioMessagesState state;
         lock (_sync)
         {
             change();
             state = State;
         }
 
-        _bus.Publish(new FrequencyChatChanged(state));
+        _bus.Publish(new RadioMessagesChanged(state));
     }
 
     public void Dispose()

@@ -5,8 +5,8 @@ using VSCSExtension.Core.Session.Messages;
 
 namespace VSCSExtension.Tests;
 
-/// <summary>The frequency chat: its title, who may send, who a message is addressed to, and sending.</summary>
-public sealed class FrequencyChatTests : IDisposable
+/// <summary>Radio Messages: its title, who may send, who a message is addressed to, and sending.</summary>
+public sealed class RadioMessageServiceTests : IDisposable
 {
     sealed class FakeFrequencyText : IFrequencyText
     {
@@ -17,11 +17,11 @@ public sealed class FrequencyChatTests : IDisposable
 
     readonly ImmediateMessageBus _bus = new();
     readonly FakeFrequencyText _text = new();
-    readonly FrequencyChat _chat;
+    readonly RadioMessageService _chat;
 
-    public FrequencyChatTests()
+    public RadioMessageServiceTests()
     {
-        _chat = new FrequencyChat(_text, _bus);
+        _chat = new RadioMessageService(_text, _bus);
     }
 
     public void Dispose() => _chat.Dispose();
@@ -44,8 +44,8 @@ public sealed class FrequencyChatTests : IDisposable
             Station("c", 118_500_000, receive: true, transmit: true),
             Station("d", 132_200_000, receive: false, transmit: false));
 
-        before.ShouldBe("Frequency Chat");
-        _chat.State.Title.ShouldBe("Frequency Chat - 124.200 / 118.500");
+        before.ShouldBe("Radio Messages");
+        _chat.State.Title.ShouldBe("Radio Messages - 124.200 / 118.500");
     }
 
     [Fact]
@@ -125,13 +125,13 @@ public sealed class FrequencyChatTests : IDisposable
     [Fact]
     public void TheWindowHears_WhenTheSessionOrStationsChangeWhatItShows()
     {
-        var published = new List<FrequencyChatState>();
-        using var subscription = _bus.Subscribe<FrequencyChatChanged>(m => published.Add(m.State));
+        var published = new List<RadioMessagesState>();
+        using var subscription = _bus.Subscribe<RadioMessagesChanged>(m => published.Add(m.State));
 
         Controller();
         Stations(Station("a", 118_500_000, receive: true, transmit: true));
 
         published.Select(s => s.CanSend).ShouldBe([true, true]);
-        published[^1].Title.ShouldBe("Frequency Chat - 118.500");
+        published[^1].Title.ShouldBe("Radio Messages - 118.500");
     }
 }
