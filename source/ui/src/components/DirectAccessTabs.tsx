@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {chooseTab, useVscsStore} from "../lib/store.ts";
-import {useActiveTab} from "../pages/PhonePage.tsx";
+import {useActiveTab} from "../lib/keys.ts";
 import Button from "./Button.tsx";
 import TabButton from "./TabButton.tsx";
 

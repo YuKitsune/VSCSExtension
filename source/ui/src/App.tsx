@@ -22,7 +22,7 @@ import {
 import {useWakeLock} from "./lib/wake-lock.ts";
 import {useBrowserZoom} from "./lib/zoom.ts";
 import MiniPage from "./pages/MiniPage.tsx";
-import PhonePage from "./pages/PhonePage.tsx";
+import KeyPage from "./pages/KeyPage.tsx";
 import PlaybackPage from "./pages/PlaybackPage.tsx";
 import RadioPage, {useRadioPanelWidth} from "./pages/RadioPage.tsx";
 import SettingsPage from "./pages/SettingsPage.tsx";
@@ -63,7 +63,7 @@ function Vscs() {
                         <RadioPage split />
                     </MainPageContainer>
                     <MainPageContainer>
-                        <PhonePage />
+                        <KeyPage />
                     </MainPageContainer>
                     <FilterTabs />
                     {/* Right Button Row */}

@@ -5,8 +5,8 @@ using VSCSExtension.Core.Messaging;
 namespace VSCSExtension.Core.Atis;
 
 /// <summary>
-/// The ATIS monitor: a button for each voice ATIS on the air, which listens to it, for the controller's own ATISes and
-/// the others within visibility range. Only one ATIS is received at a time, because there is one ATIS monitor. Publishes
+/// The ATIS monitor: the voice ATISes on the air (the controller's own, then the others within visibility range), and
+/// listening to any one of them. Only one ATIS is received at a time, because there is one ATIS monitor. Publishes
 /// <see cref="AtisMonitorsChanged"/>.
 /// </summary>
 /// <remarks>
@@ -18,7 +18,7 @@ namespace VSCSExtension.Core.Atis;
 /// Every 250 ms the monitor is made to listen to the ATIS chosen, whatever happened in between: in vatSys, each new
 /// version of the controller's first ATIS points the monitor back at that one. When the ATIS chosen goes off the air,
 /// the monitor stops listening. Until an ATIS is chosen here, the monitor is left as it is. If following the ATISes
-/// fails, the buttons go and it stops trying until the extension restarts, so the same fault does not repeat every
+/// fails, the ATISes go and it stops trying until the extension restarts, so the same fault does not repeat every
 /// tick.
 /// </para>
 /// </remarks>
@@ -193,7 +193,7 @@ public sealed class AtisMonitorService : IStartable, IDisposable
         }
     }
 
-    // Turns the buttons off until the extension restarts, and says why once
+    // Turns the ATIS monitor off until the extension restarts, and says why once
     void Fail(Exception ex)
     {
         string? chosen;

@@ -38,7 +38,7 @@ public class AtisMonitorServiceTests : IDisposable
         _service.GetMonitors().Single(m => m.Callsign == station.Callsign);
 
     [Fact]
-    public void EachAtisOnTheAir_HasAButton_InTheProvidersOrder()
+    public void EachAtisOnTheAir_IsListed_InTheProvidersOrder()
     {
         _atis.Stations.AddRange([Melbourne, Essendon, Sydney]);
 
@@ -51,7 +51,7 @@ public class AtisMonitorServiceTests : IDisposable
     }
 
     [Fact]
-    public void AButton_IsLabelledWithTheAerodrome()
+    public void AnAtis_HasItsAerodrome()
     {
         _atis.Stations.Add(Melbourne);
 
@@ -61,7 +61,7 @@ public class AtisMonitorServiceTests : IDisposable
     }
 
     [Fact]
-    public void NoAtisOnTheAir_NoButtons()
+    public void NoAtisOnTheAir_NoneListed()
     {
         Start();
 
@@ -153,7 +153,7 @@ public class AtisMonitorServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task WhenTheAtisChosenGoesOffTheAir_ListeningStops_AndItsButtonGoes()
+    public async Task WhenTheAtisChosenGoesOffTheAir_ListeningStops_AndItGoesFromTheList()
     {
         _atis.Stations.AddRange([Melbourne, Sydney]);
         Start();
@@ -223,14 +223,14 @@ public class AtisMonitorServiceTests : IDisposable
         await _service.Listen("YSSY_ATIS", CancellationToken.None);
         _published.Count.ShouldBe(2);
 
-        // Another ATIS on the air adds a button
+        // Another ATIS on the air adds it to the list
         _atis.Stations.Add(Melbourne);
         Tick();
         _published.Count.ShouldBe(3);
     }
 
     [Fact]
-    public void WhenFollowingTheAtisesFails_TheButtonsGo_AndItStopsTrying()
+    public void WhenFollowingTheAtisesFails_TheAtisesGo_AndItStopsTrying()
     {
         _atis.Stations.Add(Sydney);
         Start();

@@ -1,10 +1,10 @@
 namespace VSCSExtension.Core.Atis.Messages;
 
 /// <summary>
-/// A voice ATIS the controller can listen to, with an ATIS monitor button.
+/// A voice ATIS the controller can listen to through the ATIS monitor.
 /// </summary>
 /// <param name="Callsign">Its callsign, as YMML_ATIS. Unique among the monitors.</param>
-/// <param name="Aerodrome">Its aerodrome, as YMML: the button's label.</param>
+/// <param name="Aerodrome">Its aerodrome, as YMML.</param>
 /// <param name="Receive">The ATIS monitor receives it, so the controller hears it. One ATIS at most.</param>
 public sealed record AtisMonitor(string Callsign, string Aerodrome, bool Receive);
 

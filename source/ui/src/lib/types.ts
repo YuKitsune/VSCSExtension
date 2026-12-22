@@ -60,7 +60,7 @@ export type SessionInfo = {
 };
 
 /**
- * A voice ATIS the controller can listen to, with its ATIS monitor button. Listening to an ATIS is neither a call nor a
+ * A voice ATIS the controller can listen to through the ATIS monitor. Listening to an ATIS is neither a call nor a
  * transmission.
  */
 export type AtisMonitor = {

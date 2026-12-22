@@ -21,7 +21,7 @@ namespace VSCSExtension.VatSys;
 /// <para>
 /// vatSys only ever sets the monitor up for the controller's first ATIS, and has no API to point it elsewhere, so this
 /// does it by reflection (<see cref="VatSysBridge.NewAtisMonitor"/>), as the ATIS plugin's own monitor keys do. If this
-/// vatSys does not have what is needed, it says so once, and there are no ATIS monitor buttons.
+/// vatSys does not have what is needed, it says so once, and there are no ATIS monitor keys.
 /// </para>
 /// </remarks>
 sealed class VatSysAtisProvider : IAtisProvider
@@ -43,7 +43,7 @@ sealed class VatSysAtisProvider : IAtisProvider
         else
         {
             errorWindow.ShowError(logger,
-                $"The ATIS monitor buttons cannot work with vatSys {VatSysBridge.VatSysVersion} ({missing}).");
+                $"The ATIS monitor keys cannot work with vatSys {VatSysBridge.VatSysVersion} ({missing}).");
         }
     }
 

@@ -5,7 +5,8 @@ import Button from "../components/Button.tsx";
 import {useBlockedFlash} from "../lib/blink.ts";
 import {setMini, setReceive, setTransmit, useVscsStore} from "../lib/store.ts";
 import {type CoordinationLine, type LineKey, type RadioStation, sameLine} from "../lib/types.ts";
-import {LineKey as LineButton} from "./PhonePage.tsx";
+import Key from "../components/Key.tsx";
+import {bindLine, useBindingContext} from "../lib/keys.ts";
 
 /**
  * Mini mode: the vatSys window shrunk to one key, the size of a direct access key, and a key to maximise it again. While a call is on a line
@@ -18,11 +19,12 @@ function MiniPage() {
     const lines = useVscsStore(state => state.lines);
     const linked = useVscsStore(state => state.linked);
     const line = useCallLine(lines);
+    const context = useBindingContext();
 
     return (
         <div className="h-full flex flex-row gap-1.5 p-1.5">
             <div className="w-[5.5rem] h-[5.5rem] shrink-0">
-                {line !== undefined ? <LineButton line={line} /> : <MiniFrequency />}
+                {line !== undefined ? <Key binding={bindLine(line, context)} /> : <MiniFrequency />}
             </div>
             <Button
                 color="cyan"
