@@ -1,4 +1,4 @@
-namespace VSCSExtension.Core.Alerts;
+namespace VSCSExtension.Core.Alerts.Messages;
 
 /// <summary>
 /// A receiver on the frequency started hearing a station over the controller's transmission: they block each other.

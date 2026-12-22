@@ -1,3 +1,4 @@
+using VSCSExtension.Core.Afk.Messages;
 using Microsoft.Extensions.Logging;
 using VSCSExtension.Core.Messaging;
 

@@ -1,3 +1,4 @@
+using VSCSExtension.Core.Afk.Messages;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using VSCSExtension.Core.Afk;

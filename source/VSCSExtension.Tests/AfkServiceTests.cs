@@ -1,3 +1,4 @@
+using VSCSExtension.Core.Afk.Messages;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Shouldly;

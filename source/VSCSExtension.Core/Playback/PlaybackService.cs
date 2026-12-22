@@ -1,3 +1,5 @@
+using VSCSExtension.Core.Playback.Messages;
+using VSCSExtension.Core.Afk.Messages;
 using Microsoft.Extensions.Logging;
 using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Coordination;

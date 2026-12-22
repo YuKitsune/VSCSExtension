@@ -7,6 +7,3 @@ public readonly record struct AfkPeriod(DateTime StartUtc, DateTime? EndUtc);
 /// <param name="On">AFK is on.</param>
 /// <param name="Periods">The recent times away, oldest first. PLAY BACK marks them in its list.</param>
 public sealed record AfkState(bool On, IReadOnlyList<AfkPeriod> Periods);
-
-/// <summary>AFK was turned on or off.</summary>
-public sealed record AfkChanged(bool On);

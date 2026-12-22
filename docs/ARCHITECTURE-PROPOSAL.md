@@ -458,14 +458,15 @@ What changes:
 5. Messages are immutable records. State messages carry the whole value.
 6. Only `RemoteHub` and the composition root may depend on every module.
 
-Rules 2–6 become architecture tests with **NetArchTest**. They start with a list of the known violations, which
-shrinks as the refactor goes and is empty at the end.
+Rules 1, 2 and 5 (with 6 as rule 2's exception) are architecture tests (`ArchitectureTests`), which read Core with **Mono.Cecil**. Rules 3 and 4 are
+about the extension, which the tests can't load. A rule Core breaks lists where, and the list shrinks as the refactor
+goes and is empty at the end. Messages live in each module's `Messages` namespace.
 
 ## Libraries
 
 | Library | Use | Recommendation |
 |---|---|---|
-| **NetArchTest.Rules** | The rules above, as tests | Add (tests only) |
+| **Mono.Cecil** | The rules above, as tests. (NetArchTest can't express "another module's `Messages` only", and misses compiler-made types) | Add (tests only) |
 | **System.Buffers** `ArrayPool<T>` | The taps' buffers, so the audio threads allocate nothing | Use (in the BCL, and in System.Memory for net472) |
 | **System.Threading.Channels** | The capture channel, and the bus | Keep |
 | **A C# → TypeScript generator** (TypeGen, or Tapper) | The UI's message types | Optional, later, as a build step |
@@ -479,7 +480,8 @@ shrinks as the refactor goes and is empty at the end.
 
 Each step builds and ships on its own, and the behaviour stays the same.
 
-1. **The bus:** add the immediate test bus, and NetArchTest with today's violations listed.
+1. **The bus:** add the immediate test bus, move the messages into `Messages` namespaces, and add the architecture
+   tests with today's violations listed.
 2. **Audio activity and the media effects** (your first concern, and the smallest proof of the pattern). Publish
    the started/ended facts from where they happen today, add `AudioActivity`, move the effects onto it, and delete
    `RadioBusy` and the effects' four dependencies. Move the mains noise to the edge.

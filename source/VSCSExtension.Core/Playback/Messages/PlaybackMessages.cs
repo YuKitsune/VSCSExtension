@@ -1,4 +1,4 @@
-namespace VSCSExtension.Core.Playback;
+namespace VSCSExtension.Core.Playback.Messages;
 
 /// <summary>A new transmission has started on a frequency the controller listens to. Published on the audio thread.</summary>
 public sealed record IncomingTransmissionStarted(uint FrequencyHz);
