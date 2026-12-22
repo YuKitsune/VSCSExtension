@@ -3,16 +3,16 @@ using VSCSExtension.Core.Coordination.Messages;
 namespace VSCSExtension.Core.Coordination;
 
 /// <summary>
-/// Screens the landline calls (hotlines and coldlines) as the lines change, before the lines are published:
+/// Screens the calls as the lines change, before the lines are published, and keeps the call queue:
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
-/// <item>Only one landline call is connected at a time. A hotline that opens by itself while the controller is on a
-/// landline call is rejected. One that opens while none is connected stays open, as vatSys does.</item>
-/// <item>A coldline that rings in joins the call queue, after the calls already in it. It is rejected if the queue is
-/// full (<see cref="CallQueueSlots"/>).</item>
-/// <item>A rejected call is shown as idle from the change it arrives in, and is hung up, so the controller never sees
-/// it. The caller's line closes at once.</item>
+/// <item>Only one landline call (hotline or coldline) is connected at a time. A hotline that opens by itself while the
+/// controller is on a landline call is rejected: it is shown as idle from the change it arrives in, and is hung up, so
+/// the controller never sees it, and the caller's line closes at once. One that opens while none is connected stays
+/// open, as vatSys does.</item>
+/// <item>A call that rings in joins the call queue, after the calls already in it
+/// (<see cref="CoordinationLine.QueuePosition"/>). The queue has no limit.</item>
 /// <item>An outgoing call that ends by itself (not hung up from here) within <see cref="RejectedCallLength"/> of
 /// starting was rejected by the other end. Its line is <see cref="CoordinationLine.Busy"/> for
 /// <see cref="BusyShownFor"/>, or until it is used again.</item>
@@ -21,9 +21,6 @@ namespace VSCSExtension.Core.Coordination;
 /// </remarks>
 sealed class CallScreen
 {
-    /// <summary>The answer keys in the UI's call queue: the calls that can ring in at once.</summary>
-    public const int CallQueueSlots = 5;
-
     /// <summary>An outgoing call that ends by itself sooner than this was rejected, and shows as busy.</summary>
     public static readonly TimeSpan RejectedCallLength = TimeSpan.FromMilliseconds(250);
 
@@ -40,6 +37,8 @@ sealed class CallScreen
     readonly HashSet<LineKey> _rejected = [];
     // The busy lines, and when each stops being busy
     readonly Dictionary<LineKey, DateTimeOffset> _busyUntil = [];
+    // The calls ringing in, first in line first
+    readonly List<LineKey> _queue = [];
     bool _takenIn;
 
     /// <summary>When the next busy line stops being busy, if any is busy.</summary>
@@ -50,16 +49,15 @@ sealed class CallScreen
 
     /// <summary>
     /// Takes in the lines as their providers have them now, and returns the calls to reject. Calls already there the
-    /// first time are not screened.
+    /// first time are not rejected, and join the queue in the order of the lines.
     /// </summary>
     public IReadOnlyList<LineKey> Update(IReadOnlyList<CoordinationLine> lines, DateTimeOffset now)
     {
         var first = !_takenIn;
         _takenIn = true;
         var seen = new HashSet<LineKey>();
-        // Calls that have just arrived: hotlines that opened (or ring) by themselves, and coldlines that ring
-        var hotlines = new List<LineKey>();
-        var coldlines = new List<LineKey>();
+        // Hotlines that have just opened (or rung) by themselves
+        var arrived = new List<LineKey>();
         foreach (var line in lines)
         {
             seen.Add(line.Key);
@@ -95,11 +93,7 @@ sealed class CallScreen
                 && before is LineState.Idle or LineState.Incoming
                 && !_calling.ContainsKey(line.Key))
             {
-                hotlines.Add(line.Key);
-            }
-            else if (line is { Type: LineType.Coldline, State: LineState.Incoming } && before == LineState.Idle)
-            {
-                coldlines.Add(line.Key);
+                arrived.Add(line.Key);
             }
         }
 
@@ -116,52 +110,44 @@ sealed class CallScreen
         }
 
         var reject = new List<LineKey>();
-        if (first)
+        if (!first)
         {
-            return reject;
-        }
-
-        bool Arrived(CoordinationLine l) => hotlines.Contains(l.Key) || coldlines.Contains(l.Key);
-
-        var connected = lines.Any(l => IsLandline(l) && l.State == LineState.Connected && !Arrived(l) && !_rejected.Contains(l.Key));
-        foreach (var key in hotlines)
-        {
-            if (connected)
+            var connected = lines.Any(l =>
+                l.Type is LineType.Hotline or LineType.Coldline
+                && l.State == LineState.Connected
+                && !arrived.Contains(l.Key)
+                && !_rejected.Contains(l.Key));
+            foreach (var key in arrived)
             {
-                reject.Add(key);
-            }
+                if (connected)
+                {
+                    reject.Add(key);
+                    _rejected.Add(key);
+                    _hungUp.Add(key);
+                }
 
-            connected = true;
-        }
-
-        var queued = lines.Count(l => l.State == LineState.Incoming && !Arrived(l) && !_rejected.Contains(l.Key));
-        foreach (var key in coldlines)
-        {
-            if (queued < CallQueueSlots)
-            {
-                queued++;
-            }
-            else
-            {
-                reject.Add(key);
+                connected = true;
             }
         }
 
-        foreach (var key in reject)
-        {
-            _rejected.Add(key);
-            _hungUp.Add(key);
-        }
+        // The queue: the calls that stopped ringing leave it, and those that started join its end
+        var ringing = lines
+            .Where(l => l.State == LineState.Incoming && !_rejected.Contains(l.Key))
+            .Select(l => l.Key)
+            .ToList();
+        _queue.RemoveAll(k => !ringing.Contains(k));
+        _queue.AddRange(ringing.Where(k => !_queue.Contains(k)));
 
         return reject;
     }
 
     /// <summary>
-    /// The lines as the controller sees them: the rejected calls idle, and the busy lines busy.
+    /// The lines as the controller sees them: the rejected calls idle, the busy lines busy, and the calls ringing in
+    /// with their places in the queue.
     /// </summary>
     public IReadOnlyList<CoordinationLine> Show(IReadOnlyList<CoordinationLine> lines)
     {
-        if (_rejected.Count == 0 && _busyUntil.Count == 0)
+        if (_rejected.Count == 0 && _busyUntil.Count == 0 && _queue.Count == 0)
         {
             return lines;
         }
@@ -170,11 +156,10 @@ sealed class CallScreen
             .Select(l =>
                 _rejected.Contains(l.Key) ? l with { State = LineState.Idle } :
                 l.State == LineState.Idle && _busyUntil.ContainsKey(l.Key) ? l with { Busy = true } :
+                l.State == LineState.Incoming && _queue.IndexOf(l.Key) is >= 0 and var place ? l with { QueuePosition = place } :
                 l)
             .ToList();
     }
-
-    static bool IsLandline(CoordinationLine line) => line.Type is LineType.Hotline or LineType.Coldline;
 
     void Forget(LineKey key)
     {

@@ -6,8 +6,8 @@ using VSCSExtension.Core.Coordination.Messages;
 namespace VSCSExtension.Tests;
 
 /// <summary>
-/// The calls CoordinationService rejects before the controller sees them, and the lines it shows as busy because the
-/// other end rejected the call.
+/// The calls CoordinationService rejects before the controller sees them, the call queue it keeps, and the lines it
+/// shows as busy because the other end rejected the call.
 /// </summary>
 public class CallScreeningTests : IDisposable
 {
@@ -42,6 +42,8 @@ public class CallScreeningTests : IDisposable
 
     bool Busy(string id) => _published[^1].Lines.Single(l => l.Key.Id == id).Busy;
 
+    int? Place(string id) => _published[^1].Lines.Single(l => l.Key.Id == id).QueuePosition;
+
     [Fact]
     public void AColdline_RingingWhileOnALineCall_JoinsTheQueue()
     {
@@ -54,34 +56,60 @@ public class CallScreeningTests : IDisposable
     }
 
     [Fact]
-    public void AColdline_RingingWithTheQueueFull_IsRejected_AndNeverShows()
+    public void TheQueue_HasNoLimit()
     {
-        foreach (var id in new[] { "C1", "C2", "C3", "C4", "C5" })
+        foreach (var id in new[] { "C1", "C2", "C3", "C4", "C5", "C6" })
         {
             _vatSys.SetState(id, LineState.Incoming);
         }
 
-        _vatSys.SetState("C6", LineState.Incoming);
-
-        Shown("C6").ShouldBe(LineState.Idle);
-        _published.ShouldAllBe(m => m.Lines.Single(l => l.Key.Id == "C6").State == LineState.Idle);
-        _vatSys.Calls.ShouldBe(["hangup C6"]);
-        _service.GetLines().Single(l => l.Key.Id == "C6").State.ShouldBe(LineState.Idle);
+        Shown("C6").ShouldBe(LineState.Incoming);
+        Place("C6").ShouldBe(5);
+        _vatSys.Calls.ShouldBeEmpty();
     }
 
     [Fact]
-    public void AColdline_RingingOnceTheQueueHasRoom_JoinsTheQueue()
+    public void TheQueue_IsInTheOrderTheCallsRangIn_NotTheOrderOfTheLines()
     {
-        foreach (var id in new[] { "C1", "C2", "C3", "C4", "C5" })
-        {
-            _vatSys.SetState(id, LineState.Incoming);
-        }
+        _vatSys.SetState("C3", LineState.Incoming);
+        _vatSys.SetState("C1", LineState.Incoming);
+        _vatSys.SetState("C2", LineState.Incoming);
+
+        Place("C3").ShouldBe(0);
+        Place("C1").ShouldBe(1);
+        Place("C2").ShouldBe(2);
+        _service.GetLines().Single(l => l.Key.Id == "C3").QueuePosition.ShouldBe(0);
+    }
+
+    [Fact]
+    public void AnsweringACall_MovesTheCallsAfterItUp_AndTakesItOutOfTheQueue()
+    {
+        _vatSys.SetState("C3", LineState.Incoming);
+        _vatSys.SetState("C1", LineState.Incoming);
+        _vatSys.SetState("C2", LineState.Incoming);
+
+        _vatSys.SetState("C1", LineState.Connected);
+
+        Place("C1").ShouldBeNull();
+        Place("C3").ShouldBe(0);
+        Place("C2").ShouldBe(1);
+
+        _vatSys.SetState("C4", LineState.Incoming);
+
+        Place("C4").ShouldBe(2);
+    }
+
+    [Fact]
+    public void ACallThatRingsInAgain_GoesToTheEndOfTheQueue()
+    {
+        _vatSys.SetState("C1", LineState.Incoming);
+        _vatSys.SetState("C2", LineState.Incoming);
 
         _vatSys.SetState("C1", LineState.Idle);
-        _vatSys.SetState("C6", LineState.Incoming);
+        _vatSys.SetState("C1", LineState.Incoming);
 
-        Shown("C6").ShouldBe(LineState.Incoming);
-        _vatSys.Calls.ShouldBeEmpty();
+        Place("C2").ShouldBe(0);
+        Place("C1").ShouldBe(1);
     }
 
     [Fact]
