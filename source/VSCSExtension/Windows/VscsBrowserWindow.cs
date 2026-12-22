@@ -258,13 +258,11 @@ sealed class VscsBrowserWindow : BaseForm
             WindowState = FormWindowState.Normal;
             MinimumSize = Size.Empty;
             Resizeable = false;
+            // Mini mode cannot be resized: its size always comes from the zoom, so only its place is kept
+            ClientSize = Scale(DefaultMiniSize, _settings.Zoom);
             if (_miniBounds is { } miniBounds)
             {
-                Bounds = new Rectangle(miniBounds.Location, Scale(miniBounds.Size, _settings.Zoom));
-            }
-            else
-            {
-                ClientSize = Scale(DefaultMiniSize, _settings.Zoom);
+                Location = miniBounds.Location;
             }
         }
         else
