@@ -2,10 +2,10 @@ using Microsoft.Extensions.Logging;
 using NAudio.Utils;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
+using VSCSExtension.Core.Alerts.Messages;
+using VSCSExtension.Core.Messaging;
 
 namespace VSCSExtension.Core.Alerts;
-
-public enum AlertTone { Incoming, Accepted, Refused, Blocked, Quack }
 
 /// <summary>Where the alert tones are heard. The extension plays them through vatSys's alert output.</summary>
 public interface IAlertOutput
@@ -21,30 +21,63 @@ public interface IAlertOutput
 /// Plays the handoff tones (Matt's: rising for a handoff to you, falling for your handoff accepted, flat
 /// for refused), the Blocked tone and the quack through an <see cref="IAlertOutput"/>. Generated in memory:
 /// nothing is read from or written to disk. Calls queue in order on a background task, never blocking vatSys.
+/// Publishes <see cref="AlertToneStarted"/> when a tone starts while none is playing, and <see cref="AlertToneEnded"/> when
+/// the last one queued ends.
 /// </summary>
-public sealed class AlertPlayer(IAlertOutput output, TimeProvider time, ILogger logger)
+public sealed class AlertPlayer(IAlertOutput output, IMessageBus bus, TimeProvider time, ILogger logger) : IDisposable
 {
     private readonly object sync = new object();
     private Task queue = Task.CompletedTask;
     private DateTime playingUntilUtc;
+    private bool playing; // under sync: AlertToneStarted was published, and AlertToneEnded not yet
+    private ITimer? ended;
 
     /// <summary>0..1, applied on top of vatSys's alert volume.</summary>
     public float Volume { get; set; } = 1f;
-
-    /// <summary>True while a tone is playing (for Pause Media).</summary>
-    public bool IsPlaying { get { lock (sync) return Now() < playingUntilUtc; } }
 
     private DateTime Now() => time.GetUtcNow().UtcDateTime;
 
     public void Play(AlertTone tone)
     {
-        // Busy from now until the tone ends (or, if tones queue up, until the last one does).
+        // Playing from now until the tone ends (or, if tones queue up, until the last one does).
         lock (sync)
         {
             var now = Now();
             playingUntilUtc = (playingUntilUtc > now ? playingUntilUtc : now) + LengthOf(tone);
             queue = queue.ContinueWith(_ => PlayNow(tone), TaskScheduler.Default);
+
+            if (!playing)
+            {
+                playing = true;
+                bus.Publish(new AlertToneStarted());
+            }
+
+            ended ??= time.CreateTimer(_ => EndIfDone(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            ended.Change(playingUntilUtc - now, Timeout.InfiniteTimeSpan);
         }
+    }
+
+    // When the last tone queued should have ended
+    private void EndIfDone()
+    {
+        lock (sync)
+        {
+            if (!playing) return;
+            var now = Now();
+            if (now < playingUntilUtc)
+            {
+                ended?.Change(playingUntilUtc - now, Timeout.InfiniteTimeSpan);
+                return;
+            }
+
+            playing = false;
+            bus.Publish(new AlertToneEnded());
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (sync) ended?.Dispose();
     }
 
     /// <summary>How long each handoff tone lasts.</summary>

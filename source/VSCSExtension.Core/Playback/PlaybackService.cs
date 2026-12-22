@@ -38,9 +38,10 @@ public sealed class PlaybackService : IDisposable
     readonly IDisposable[] _subscriptions;
     PlaybackSettings _settings;
     ITimer? _timer;
-    IFrequencyReceivers? _receivers;
     CoordConversation? _conversation; // joins a line call's utterances into one recording; null with CoordRecorder
     int _recordingsChanged;
+    readonly object _replaySync = new();
+    bool _replaying; // under _replaySync: ReplayStarted was published, and ReplayEnded not yet
     bool _disposed;
 
     /// <param name="store">Where the settings are kept.</param>
@@ -115,14 +116,28 @@ public sealed class PlaybackService : IDisposable
     /// <summary>Why nothing is recorded, or null if recording works.</summary>
     public string? DisabledReason { get; private set; }
 
-    /// <summary>A replay is playing (not paused).</summary>
-    public bool Replaying => Replayer.Status() is { Paused: false };
+    /// <summary>
+    /// The replay or the recordings changed: publishes <see cref="ReplayStarted"/> or <see cref="ReplayEnded"/> if a replay
+    /// started or stopped playing, and raises <see cref="StateChanged"/>.
+    /// </summary>
+    void OnStateChanged()
+    {
+        FollowReplay();
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
 
-    /// <summary>A transmission is being received now, as the receivers hear it. False until <see cref="EnableReceivers"/>.</summary>
-    public bool Receiving => _receivers?.Receiving ?? false;
-
-    /// <summary>Line audio is coming or going now, as the line recorder hears it.</summary>
-    public bool LineAudio => CoordRecorder?.LineOpen ?? false;
+    // A replay can end by itself, on the audio thread, so this is also checked every tick
+    void FollowReplay()
+    {
+        lock (_replaySync)
+        {
+            var replaying = Replayer.Status() is { Paused: false };
+            if (replaying == _replaying) return;
+            _replaying = replaying;
+            if (replaying) _bus.Publish(new ReplayStarted());
+            else _bus.Publish(new ReplayEnded());
+        }
+    }
 
     /// <summary>Raised about five times a second, and on each key press. Can be raised on any thread.</summary>
     public event EventHandler? StateChanged;
@@ -140,7 +155,7 @@ public sealed class PlaybackService : IDisposable
     public void Disable(string reason)
     {
         DisabledReason = reason;
-        StateChanged?.Invoke(this, EventArgs.Empty);
+        OnStateChanged();
     }
 
     /// <summary>
@@ -154,11 +169,6 @@ public sealed class PlaybackService : IDisposable
         CoordRecorder = new CoordRecorder(_conversation, _bus, _time);
     }
 
-    /// <summary>Follows the receivers that transmissions are recorded from, for <see cref="Receiving"/>.</summary>
-    public void EnableReceivers(IFrequencyReceivers receivers) => _receivers = receivers;
-
-    /// <summary>The receivers are no longer hooked: nothing is being received.</summary>
-    public void DisableReceivers() => _receivers = null;
 
     /// <summary>Records the controller's own frequency transmissions, from <paramref name="microphone"/>.</summary>
     public void EnableOwnTransmissions(IMicrophone microphone)
@@ -217,7 +227,7 @@ public sealed class PlaybackService : IDisposable
         var clip = Recordings.Snapshot().FirstOrDefault(c => c.Id == recordingId)
                    ?? throw new InvalidOperationException("That recording is no longer kept");
         Replayer.Play(clip, continuously);
-        StateChanged?.Invoke(this, EventArgs.Empty);
+        OnStateChanged();
     }
 
     /// <summary>Plays the newest transmission received, if there is one.</summary>
@@ -225,7 +235,7 @@ public sealed class PlaybackService : IDisposable
     {
         if (DisabledReason is not null) return;
         Replayer.PlayLatest(lineCall: false);
-        StateChanged?.Invoke(this, EventArgs.Empty);
+        OnStateChanged();
     }
 
     /// <summary>Plays the newest line call from someone else, if there is one.</summary>
@@ -233,28 +243,28 @@ public sealed class PlaybackService : IDisposable
     {
         if (DisabledReason is not null) return;
         Replayer.PlayLatest(lineCall: true);
-        StateChanged?.Invoke(this, EventArgs.Empty);
+        OnStateChanged();
     }
 
     /// <summary>Holds the recording playing where it is. Does nothing if nothing is playing.</summary>
     public void Pause()
     {
         Replayer.Pause();
-        StateChanged?.Invoke(this, EventArgs.Empty);
+        OnStateChanged();
     }
 
     /// <summary>Carries on with the paused recording. Does nothing if nothing is paused.</summary>
     public void Resume()
     {
         Replayer.Resume();
-        StateChanged?.Invoke(this, EventArgs.Empty);
+        OnStateChanged();
     }
 
     /// <summary>Stops any replay, frequency or line, and continuous play.</summary>
     public void Stop()
     {
         Replayer.Stop();
-        StateChanged?.Invoke(this, EventArgs.Empty);
+        OnStateChanged();
     }
 
     /// <summary>PLAY BACK's DELETE ALL: stops any replay and deletes every recording kept.</summary>
@@ -262,19 +272,23 @@ public sealed class PlaybackService : IDisposable
     {
         Replayer.Stop();
         Recordings.Clear();
-        StateChanged?.Invoke(this, EventArgs.Empty);
+        OnStateChanged();
     }
 
     // ------------------------------------------------------------------ what happens in vatSys
 
     void OnIncomingTransmissionStarted(IncomingTransmissionStarted message)
     {
-        if (Settings.StopOnNewAudio) Replayer.StopTransmission();
+        if (!Settings.StopOnNewAudio) return;
+        Replayer.StopTransmission();
+        FollowReplay();
     }
 
     void OnLineSpeechStarted(LineSpeechStarted message)
     {
-        if (Settings.StopOnNewAudio) Replayer.StopLineCall();
+        if (!Settings.StopOnNewAudio) return;
+        Replayer.StopLineCall();
+        FollowReplay();
     }
 
     /// <summary>
@@ -288,7 +302,9 @@ public sealed class PlaybackService : IDisposable
     // Never talk over yourself
     void OnTransmittingChanged(object? sender, EventArgs e)
     {
-        if (_radio.Transmitting) Replayer.Stop();
+        if (!_radio.Transmitting) return;
+        Replayer.Stop();
+        FollowReplay();
     }
 
     /// <summary>Transmissions the SAY AGAIN key and the PLAY BACK page can no longer play.</summary>
@@ -298,6 +314,7 @@ public sealed class PlaybackService : IDisposable
         Replayer.StopTransmission();
         Finalizer.DiscardPendingTransmissions();
         Recordings.ClearTransmissions();
+        FollowReplay();
     }
 
     void WipeAll()
@@ -308,6 +325,7 @@ public sealed class PlaybackService : IDisposable
         Replayer.Stop();
         Finalizer.DiscardPending();
         Recordings.Clear();
+        FollowReplay();
     }
 
     // The hotlines and coldlines with a call on them, for who a line call was with
@@ -377,7 +395,7 @@ public sealed class PlaybackService : IDisposable
             _conversation?.Tick(ActiveLines(), CoordRecorder?.LineOpen ?? false);
 
             if (Interlocked.Exchange(ref _recordingsChanged, 0) == 1) RecordingsChanged?.Invoke(this, EventArgs.Empty);
-            StateChanged?.Invoke(this, EventArgs.Empty);
+            OnStateChanged();
         }
         catch (Exception ex)
         {

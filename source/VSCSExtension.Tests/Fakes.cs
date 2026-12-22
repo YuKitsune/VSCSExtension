@@ -1,3 +1,4 @@
+using VSCSExtension.Core.Alerts.Messages;
 using Shouldly;
 using VSCSExtension.Core;
 using VSCSExtension.Core.Afk;

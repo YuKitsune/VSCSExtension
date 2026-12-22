@@ -64,6 +64,8 @@ internal sealed class MicHook : IDisposable
             mumble = m;
         }
         ownTx.Tick();
+        // Ends your side of a line call when it stops. Usually the line hook's recorder, which it ticks too: no harm.
+        coord.Tick();
     }
 
     /// <summary>Keeps the mains noise in the current AFV mic mix while it is on, and out of it while off. Call under sync.</summary>

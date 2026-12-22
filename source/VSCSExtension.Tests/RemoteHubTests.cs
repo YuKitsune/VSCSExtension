@@ -33,13 +33,13 @@ public class RemoteHubTests
         IRemoteAccess? remoteAccess = null,
         ILineColourProvider? lineColours = null)
     {
-        var coordination = new CoordinationService([_vatSys]);
+        var coordination = new CoordinationService([_vatSys], _bus);
         var afk = new AfkService(_requestBreak, _bus, _time, NullLogger<AfkService>.Instance);
         var playback = _playback = new PlaybackService(new FakeSettingsProvider<PlaybackSettings>(), _radio, coordination, _session,
             _bus, _time, NullLogger<PlaybackService>.Instance);
         var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(), new FakeAlertOutput(), _radio, _bus, _time,
             NullLogger<AlertService>.Instance);
-        var effects = new AudioEffects(new FakeSettingsProvider<EffectsSettings>(), _radio, coordination, playback, alerts, _time,
+        var effects = new AudioEffects(new FakeSettingsProvider<EffectsSettings>(), _bus, _time,
             NullLogger<AudioEffects>.Instance);
         return new RemoteHub(coordination, _radio, _session, _selectedPilot, audio ?? new FakeAudioSettings(), playback, afk,
             alerts, effects, _bus, _time, window, remoteAccess, lineColours);

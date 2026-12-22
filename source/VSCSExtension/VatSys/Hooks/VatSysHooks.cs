@@ -129,10 +129,8 @@ sealed class VatSysHooks(
     {
         var hook = new AudioHook(playback.Finalizer, playback.Replayer.TransmissionOutput, bus, time, loggerFactory.CreateLogger<AudioHook>());
         _hook = hook;
-        playback.EnableReceivers(hook);
         _stopActions.Push(() =>
         {
-            playback.DisableReceivers();
             hook.Dispose();
             _hook = null;
         });

@@ -2,15 +2,18 @@ using System.Reflection;
 using Microsoft.Extensions.Logging;
 using vatsys;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Radio;
+using VSCSExtension.Core.Radio.Messages;
 using VSCSExtension.VatSys.Hooks;
 
 namespace VSCSExtension.VatSys;
 
 /// <summary>
-/// vatSys's VSCS frequencies, through vatSys's public plugin API.
+/// vatSys's VSCS frequencies, through vatSys's public plugin API. Publishes <see cref="OwnTransmissionStarted"/> and
+/// <see cref="OwnTransmissionEnded"/>.
 /// </summary>
-sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioProvider, IDisposable
+sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> logger) : IRadioProvider, IDisposable
 {
     readonly object _gate = new();
 
@@ -313,7 +316,14 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
     {
         lock (_gate)
         {
-            _transmitting = Audio.Transmitting;
+            var transmitting = Audio.Transmitting;
+            if (transmitting != _transmitting)
+            {
+                if (transmitting) bus.Publish(new OwnTransmissionStarted());
+                else bus.Publish(new OwnTransmissionEnded());
+            }
+
+            _transmitting = transmitting;
         }
 
         TransmittingChanged?.Invoke(this, EventArgs.Empty);

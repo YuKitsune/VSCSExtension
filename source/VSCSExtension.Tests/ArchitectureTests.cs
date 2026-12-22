@@ -28,11 +28,6 @@ public sealed class ArchitectureTests
     // Rule 2's violations today, as "type -> the module it reaches into"
     static readonly string[] ModulesReachingIntoOtherModules =
     [
-        // Step 2: the effects follow AudioActivityChanged instead
-        "VSCSExtension.Core.Audio.AudioEffects -> VSCSExtension.Core.Alerts",
-        "VSCSExtension.Core.Audio.AudioEffects -> VSCSExtension.Core.Coordination",
-        "VSCSExtension.Core.Audio.AudioEffects -> VSCSExtension.Core.Playback",
-        "VSCSExtension.Core.Audio.AudioEffects -> VSCSExtension.Core.Radio",
         // Step 4: the capture pipeline
         "VSCSExtension.Core.Playback.Audio.OwnTxRecorder -> VSCSExtension.Core.Radio",
         "VSCSExtension.Core.Playback.Audio.OwnTxRecorder -> VSCSExtension.Core.Session",
@@ -83,7 +78,7 @@ public sealed class ArchitectureTests
     {
         var violations = CoreAssembly.GetTypes()
             .Where(t => t.Namespace?.EndsWith(".Messages", StringComparison.Ordinal) == true)
-            .Where(t => !t.Name.StartsWith('<'))
+            .Where(t => !t.Name.StartsWith('<') && !t.IsEnum) // An enum is a value a message carries
             .Where(t => !IsSealedImmutableRecord(t))
             .Select(t => t.FullName!)
             .Order();

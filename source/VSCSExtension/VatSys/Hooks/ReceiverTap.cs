@@ -53,8 +53,6 @@ internal sealed class ReceiverTap : ISampleProvider
 
     public WaveFormat WaveFormat => Receiver.WaveFormat;
 
-    public bool IsRecording => recorder.IsRecording;
-
     public int Read(float[] buffer, int offset, int count)
     {
         if (!detached) FollowTransmit();
@@ -163,7 +161,7 @@ internal sealed class ReceiverTap : ISampleProvider
     {
         detached = true;
         Receiver.ReceivingCallsignsChanged -= Receiver_ReceivingCallsignsChanged;
-        recorder.RequestReset();
+        recorder.Abandon();
         // The bare receiver goes back in the mix: it must not be left un-muted mid-transmission.
         try { GiveMuteBack(); } catch (Exception ex) { logger.LogWarning("tap re-mute failed: {Error}", ex.GetType().Name); }
     }

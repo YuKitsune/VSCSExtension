@@ -43,7 +43,7 @@ public sealed class AlertService : IDisposable
     /// <param name="store">Where the settings are kept.</param>
     /// <param name="output">Where the tones play.</param>
     /// <param name="radio">The controller's radio: Blocked ends when push to talk is let go.</param>
-    /// <param name="bus">Where <see cref="BlockedWhileTransmitting"/> comes from.</param>
+    /// <param name="bus">Where the blocking comes from, tones are asked for, and the tones playing are published.</param>
     /// <param name="time">The time, which Blocked ends by.</param>
     /// <param name="logger">Where diagnostics go.</param>
     public AlertService(
@@ -60,12 +60,13 @@ public sealed class AlertService : IDisposable
         _store = store;
         _radio = radio;
         _logger = logger;
-        Tones = new AlertPlayer(output, time, logger);
+        Tones = new AlertPlayer(output, bus, time, logger);
         _radio.TransmittingChanged += OnTransmittingChanged;
         _subscriptions =
         [
             bus.Subscribe<BlockingStarted>(OnBlockingStarted),
             bus.Subscribe<BlockingEnded>(m => CountBlocking(m.FrequencyHz, -1)),
+            bus.Subscribe<PlayAlertTone>(m => Tones.Play(m.Tone)),
         ];
     }
 
@@ -179,5 +180,6 @@ public sealed class AlertService : IDisposable
         foreach (var subscription in _subscriptions) subscription.Dispose();
         _radio.TransmittingChanged -= OnTransmittingChanged;
         _timer?.Dispose();
+        Tones.Dispose();
     }
 }

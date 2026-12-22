@@ -13,7 +13,7 @@ public class DirectAccessLayoutTests
         _vatSys.AddLine("hot", type: LineType.Hotline);
         _vatSys.AddLine("cold", type: LineType.Coldline);
         _vatSys.AddLine("mon", type: LineType.MonitorIn);
-        using var service = new CoordinationService([_vatSys]);
+        using var service = new CoordinationService([_vatSys], new ImmediateMessageBus());
 
         var tabs = service.GetTabs();
 
@@ -25,7 +25,7 @@ public class DirectAccessLayoutTests
     public void VatSysPages_LeaveOutAPageWithoutLines()
     {
         _vatSys.AddLine("cold");
-        using var service = new CoordinationService([_vatSys]);
+        using var service = new CoordinationService([_vatSys], new ImmediateMessageBus());
 
         service.GetTabs().Select(t => t.Label).ShouldBe(["COORD"]);
     }

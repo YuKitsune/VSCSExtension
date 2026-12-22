@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System;
 using GeoVR.Client;
@@ -16,7 +15,7 @@ namespace VSCSExtension.VatSys.Hooks;
 /// AFV adds and removes receivers as frequencies change and rebuilds everything on reconnect,
 /// so this re-checks twice a second.
 /// </summary>
-internal sealed class AudioHook : IFrequencyReceivers, IDisposable
+internal sealed class AudioHook : IDisposable
 {
     private readonly IRecordingSink sink;
     private readonly ISampleProvider player;
@@ -40,8 +39,6 @@ internal sealed class AudioHook : IFrequencyReceivers, IDisposable
         this.time = time;
         this.logger = logger;
     }
-
-    public bool Receiving { get { lock (tickLock) return taps.Values.Any(t => t.IsRecording); } }
 
     public void Tick()
     {

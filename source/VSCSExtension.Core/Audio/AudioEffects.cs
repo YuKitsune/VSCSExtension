@@ -1,8 +1,7 @@
 using Microsoft.Extensions.Logging;
-using VSCSExtension.Core.Alerts;
-using VSCSExtension.Core.Coordination;
-using VSCSExtension.Core.Playback;
-using VSCSExtension.Core.Radio;
+using VSCSExtension.Core.Activity.Messages;
+using VSCSExtension.Core.Alerts.Messages;
+using VSCSExtension.Core.Messaging;
 
 namespace VSCSExtension.Core.Audio;
 
@@ -10,24 +9,23 @@ namespace VSCSExtension.Core.Audio;
 /// Pause Media and Duck Discord: other apps' media pauses, and Discord goes quieter, while the radio is busy.
 /// </summary>
 /// <remarks>
-/// The radio is busy while a frequency receives or the controller transmits, a line is open, a replay plays (not
-/// paused), or a tone plays. The extension gives it Windows' media controls (<see cref="EnableMediaPause"/>) and
-/// Discord's volume (<see cref="EnableDiscordDuck"/>). Thread-safe.
+/// The radio is busy while there is any <see cref="AudioActivity"/>: a frequency receiving, the controller transmitting, a
+/// line open, a replay playing (not paused), or a tone playing. The extension gives it Windows' media controls
+/// (<see cref="EnableMediaPause"/>) and Discord's volume (<see cref="EnableDiscordDuck"/>). Thread-safe.
 /// </remarks>
 public sealed class AudioEffects : IEffectsState, IDisposable
 {
     static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(100);
 
-    readonly IRadioProvider _radio;
-    readonly CoordinationService _coordination;
-    readonly PlaybackService _playback;
-    readonly AlertService _alerts;
+    readonly IMessageBus _bus;
     readonly ISettingsProvider<EffectsSettings> _store;
     readonly TimeProvider _time;
     readonly ILogger _logger;
     readonly Random _quackDice = new();
-    readonly object _settingsSync = new();
+    readonly object _sync = new();
+    readonly IDisposable _subscription;
     EffectsSettings _settings;
+    bool _busy;
     IMediaControl? _media;
     MediaPauser? _mediaPauser;
     DiscordDucker? _ducker;
@@ -35,18 +33,12 @@ public sealed class AudioEffects : IEffectsState, IDisposable
     bool _disposed;
 
     /// <param name="store">Where the settings are kept.</param>
-    /// <param name="radio">Transmitting makes the radio busy.</param>
-    /// <param name="coordination">An open line makes the radio busy.</param>
-    /// <param name="playback">A replay makes the radio busy.</param>
-    /// <param name="alerts">A tone makes the radio busy.</param>
+    /// <param name="bus">Where the audio activity comes from, and the quack is asked for.</param>
     /// <param name="time">The time, which media resumes by.</param>
     /// <param name="logger">Where diagnostics go.</param>
     public AudioEffects(
         ISettingsProvider<EffectsSettings> store,
-        IRadioProvider radio,
-        CoordinationService coordination,
-        PlaybackService playback,
-        AlertService alerts,
+        IMessageBus bus,
         TimeProvider time,
         ILogger<AudioEffects> logger)
     {
@@ -55,17 +47,15 @@ public sealed class AudioEffects : IEffectsState, IDisposable
         _settings = store.Load().Clone();
         _settings.Normalise();
         _store = store;
-        _radio = radio;
-        _coordination = coordination;
-        _playback = playback;
-        _alerts = alerts;
+        _bus = bus;
+        _subscription = bus.Subscribe<AudioActivityChanged>(OnAudioActivityChanged);
     }
 
     public EffectsSettings Settings
     {
         get
         {
-            lock (_settingsSync) return _settings;
+            lock (_sync) return _settings;
         }
     }
 
@@ -92,8 +82,15 @@ public sealed class AudioEffects : IEffectsState, IDisposable
         StartTimer();
     }
 
-    // One timer for both effects
+    // One timer for both effects: the resume delay, and Discord's checks
     void StartTimer() => _timer ??= _time.CreateTimer(_ => Tick(), null, TimeSpan.Zero, Interval);
+
+    void OnAudioActivityChanged(AudioActivityChanged message)
+    {
+        lock (_sync) _busy = message.Activity != AudioActivity.None;
+        // At once, rather than at the next tick
+        Tick();
+    }
 
     void Tick()
     {
@@ -113,7 +110,7 @@ public sealed class AudioEffects : IEffectsState, IDisposable
     {
         EffectsSettings applied;
         bool quack;
-        lock (_settingsSync)
+        lock (_sync)
         {
             applied = settings.Clone();
             applied.Normalise();
@@ -123,30 +120,17 @@ public sealed class AudioEffects : IEffectsState, IDisposable
         }
         _store.Save(applied);
 
-        if (quack) _alerts.Tones.Play(AlertTone.Quack);
+        if (quack) _bus.Publish(new PlayAlertTone(AlertTone.Quack));
         SettingsChanged?.Invoke(this, EventArgs.Empty);
         return applied.Clone();
     }
 
+    /// <summary>There is <see cref="AudioActivity"/>, as last published.</summary>
     public bool RadioBusy
     {
         get
         {
-            try
-            {
-                return _playback.Replaying
-                       || _alerts.Tones.IsPlaying
-                       || _playback.Receiving
-                       || _radio.Transmitting
-                       || _playback.LineAudio
-                       || _coordination.GetLines()
-                           .Any(l => l.Type is LineType.Hotline or LineType.Coldline && l.State == LineState.Connected);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning("busy check failed: {Error}", ex.GetType().Name);
-                return false;
-            }
+            lock (_sync) return _busy;
         }
     }
 
@@ -158,6 +142,7 @@ public sealed class AudioEffects : IEffectsState, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _subscription.Dispose();
         _timer?.Dispose();
         try
         {

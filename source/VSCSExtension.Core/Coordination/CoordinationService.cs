@@ -1,19 +1,31 @@
+using VSCSExtension.Core.Coordination.Messages;
+using VSCSExtension.Core.Messaging;
+
 namespace VSCSExtension.Core.Coordination;
 
 /// <summary>
 /// Puts the lines of all the <see cref="ICoordinationProvider"/>s together, and sends each command to the provider
 /// that owns the line. The UI only talks to this service, so providers can be added or replaced without changing it.
+/// Publishes <see cref="LineCallStarted"/> and <see cref="LineCallEnded"/>.
 /// </summary>
 public sealed class CoordinationService : IDisposable
 {
     readonly Dictionary<string, ICoordinationProvider> _providers;
     readonly IDirectAccessLayout _layout;
+    readonly IMessageBus _bus;
+    readonly object _lineCallSync = new();
+    bool _lineCall; // under _lineCallSync: LineCallStarted was published, and LineCallEnded not yet
 
     /// <param name="providers">The providers of the lines.</param>
+    /// <param name="bus">Where line calls starting and ending are published.</param>
     /// <param name="layout">Arranges the lines into direct access tabs. By default, a tab of each page of vatSys's own
     /// VSCS.</param>
-    public CoordinationService(IEnumerable<ICoordinationProvider> providers, IDirectAccessLayout? layout = null)
+    public CoordinationService(
+        IEnumerable<ICoordinationProvider> providers,
+        IMessageBus bus,
+        IDirectAccessLayout? layout = null)
     {
+        _bus = bus;
         _layout = layout ?? new VatSysPagesLayout();
         _providers = new Dictionary<string, ICoordinationProvider>(StringComparer.Ordinal);
         foreach (var provider in providers)
@@ -100,7 +112,21 @@ public sealed class CoordinationService : IDisposable
 
     void OnProviderLinesChanged(object? sender, EventArgs e)
     {
+        FollowLineCall();
         LinesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    // A line call is on while a hotline or coldline is connected
+    void FollowLineCall()
+    {
+        lock (_lineCallSync)
+        {
+            var lineCall = GetLines().Any(l => l.Type is LineType.Hotline or LineType.Coldline && l.State == LineState.Connected);
+            if (lineCall == _lineCall) return;
+            _lineCall = lineCall;
+            if (lineCall) _bus.Publish(new LineCallStarted());
+            else _bus.Publish(new LineCallEnded());
+        }
     }
 
     public void Dispose()

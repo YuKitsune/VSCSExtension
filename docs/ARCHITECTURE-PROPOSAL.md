@@ -117,7 +117,7 @@ Only `RemoteHub` and the composition root know every module.
 | **Session** | | (adapter publishes) | `SessionChanged`, `SelectedPilotChanged`, `NetworkDisconnected`, `AfvDisconnected` |
 | **Radio** | Which UIs hold PTT (`RemoteHub` tells it when one disconnects) | | `RadioStationsChanged`, `OwnTransmissionStarted/Ended` (from the adapter) |
 | **Coordination** | Providers' routing, the layout, the call history | `ProviderLinesChanged(provider, lines)` | `LinesChanged` (every provider's), `TabsChanged`, `CallHistoryChanged` |
-| **Capture** | The pipeline (below) | `NetworkDisconnected`, `AfvDisconnected`, `LinesChanged`, `RadioStationsChanged`, `SessionChanged`, `CaptureUnavailable` (forwarded in-band) | `RecordingCaptured`, `CaptureWiped`, `IncomingTransmissionStarted/Ended`, `LineSpeechStarted/Ended`, `BlockingStarted/Ended` |
+| **Capture** | The pipeline (below) | `NetworkDisconnected`, `AfvDisconnected`, `LinesChanged`, `RadioStationsChanged`, `SessionChanged`, `CaptureUnavailable` (forwarded in-band) | `RecordingCaptured`, `CaptureWiped`, `IncomingTransmissionStarted/Ended`, `LineSpeechStarted`, `LineAudioStarted/Ended`, `BlockingStarted/Ended` |
 | **Playback** | The recordings kept, the replayer, its settings | `RecordingCaptured`, `CaptureWiped`, `AfkChanged`, `OwnTransmissionStarted`, `IncomingTransmissionStarted`, `LineSpeechStarted`, `ReplayKeyPressed`, `ReplayKeybindsChanged` | `RecordingsChanged`, `ReplayStateChanged`, `ReplayStarted/Ended`, `PlaybackSettingsChanged` |
 | **Audio activity** | What is going on now | The started/ended facts, `LinesChanged` | `AudioActivityChanged` |
 | **Media effects** | Pause Media, Duck Discord, their timers, the effects settings | `AudioActivityChanged` | `EffectsSettingsChanged` |
@@ -373,34 +373,34 @@ Tests write the ticks themselves.
 
 ## Audio activity, and the media effects
 
-`AudioActivity` is a small module that folds facts into one state:
+`AudioActivityTracker` (in `Core/Activity`) folds facts into one state:
 
 ```csharp
-[Flags] enum AudioActivity { None = 0, Receiving = 1, Transmitting = 2, LineCall = 4, LineSpeech = 8, Replay = 16, Tone = 32 }
+[Flags] enum AudioActivity { None = 0, Receiving = 1, Transmitting = 2, LineCall = 4, LineAudio = 8, Replay = 16, Tone = 32 }
 sealed record AudioActivityChanged(AudioActivity Activity);
 ```
 
-| Flag | On at | Off at |
-|---|---|---|
-| `Receiving` | `IncomingTransmissionStarted` (per frequency) | `IncomingTransmissionEnded` on the last one |
-| `Transmitting` | `OwnTransmissionStarted` | `OwnTransmissionEnded` |
-| `LineCall` | `LinesChanged` with a hotline or coldline connected | none connected |
-| `LineSpeech` | `LineSpeechStarted` | `LineSpeechEnded` on the last one |
-| `Replay` | `ReplayStarted` | `ReplayEnded` |
-| `Tone` | `AlertToneStarted` | `AlertToneEnded` |
+| Flag | On at | Off at | Published by |
+|---|---|---|---|
+| `Receiving` | `IncomingTransmissionStarted` (per frequency) | `IncomingTransmissionEnded` on the last one | `ClipRecorder` (the capture pipeline later) |
+| `Transmitting` | `OwnTransmissionStarted` | `OwnTransmissionEnded` | The vatSys radio adapter |
+| `LineCall` | `LineCallStarted`: a hotline or coldline connected | `LineCallEnded`: none connected | `CoordinationService` |
+| `LineAudio` | `LineAudioStarted`: line audio arriving | `LineAudioEnded`: none for a moment | `CoordRecorder` (the capture pipeline later) |
+| `Replay` | `ReplayStarted` | `ReplayEnded` (stopped, ended or paused) | `PlaybackService` |
+| `Tone` | `AlertToneStarted` | `AlertToneEnded`, once the last tone queued ends | `AlertPlayer` |
 
-`IncomingTransmissionStarted` / `IncomingTransmissionEnded` are the names I suggest for "a transmission is being
-received". They keep the project's terms (a transmission is radio, a call is a line), and they come from AFV's
-speaker markers, so they start and end at once, not after the recording's pre-roll and hangover.
+`IncomingTransmissionStarted` / `IncomingTransmissionEnded` are the names for "a transmission is being received". They
+keep the project's terms (a transmission is radio, a call is a line). For now they end after the recording's hangover,
+as the busy check did; once the capture pipeline has AFV's speaker markers, they can end at once.
 
 **Media effects** subscribes to `AudioActivityChanged`. Busy means anything but `None`. Pause Media and Duck Discord
-keep their resume delay with a `TimeProvider` timer, instead of polling five sources every tick. They no longer depend
-on Playback, Alerts, Coordination or Radio, and `IEffectsState.RadioBusy` goes. The quack plays by publishing
+react at once, and keep their 100 ms tick for the resume delay and Discord's checks, but no longer poll five sources.
+They no longer depend on Playback, Alerts, Coordination or Radio. The quack plays by publishing
 `PlayAlertTone(Quack)`, which Alerts handles.
 
-The mains background noise is an effect on the transmitted audio, not recording, so it leaves `MicHook`. An edge
-`MainsNoiseInjector` follows `EffectsSettingsChanged` and attaches the noise to the AFV mic mix through its own
-`Attachment`.
+The mains background noise is an effect on the transmitted audio, not recording, so it leaves `MicHook` with the
+attachments (step 5). An edge `MainsNoiseInjector` follows `EffectsSettingsChanged` and attaches the noise to the AFV
+mic mix through its own `Attachment`.
 
 ## The UI protocol: `RemoteHub`
 
@@ -484,14 +484,15 @@ Each step builds and ships on its own, and the behaviour stays the same.
    tests with today's violations listed.
 2. **Audio activity and the media effects** (your first concern, and the smallest proof of the pattern). Publish
    the started/ended facts from where they happen today, add `AudioActivity`, move the effects onto it, and delete
-   `RadioBusy` and the effects' four dependencies. Move the mains noise to the edge.
+   the effects' four dependencies and the polled getters behind them.
 3. **Characterisation tests** for `ClipRecorder`, `OwnTxRecorder`, `CoordRecorder`, `CoordConversation` and the
    finalizer's dedupe, run on synthetic audio. They pin today's behaviour before the port.
 4. **The capture pipeline, one source at a time.** Add the channel, the pipeline thread and the encoder, then move
    own voice (`GatedSegmenter`), then the receivers (`MarkedSegmenter`, `TransmissionAssembler`), then the lines
    (`VoiceSegmenter`, `LineCallAssembler`). After each, the old recorder for that source is deleted. Then add the
    in-band wipe, and delete `ClipFinalizer`'s counters.
-5. **Attachments:** rewrite the hooks as attachments and taps, and split up `VatSysHooks`.
+5. **Attachments:** rewrite the hooks as attachments and taps, split up `VatSysHooks`, and move the mains noise to the
+   edge.
 6. **Playback** becomes a module (store, replayer, handlers). The keybinds and handoffs move to messages, and
    `PlaybackService`'s exposed internals go.
 7. **Providers publish state, and `RemoteHub` forwards bus messages.** Its C# event subscriptions go, and the call

@@ -69,7 +69,7 @@ public sealed class ClipRecorder
     private volatile bool resetRequested;
 
     /// <param name="sink">Where each transmission goes.</param>
-    /// <param name="bus">Where <see cref="IncomingTransmissionStarted"/> is published.</param>
+    /// <param name="bus">Where <see cref="IncomingTransmissionStarted"/> and <see cref="IncomingTransmissionEnded"/> are published.</param>
     /// <param name="time">The time.</param>
     public ClipRecorder(IRecordingSink sink, IMessageBus bus, TimeProvider time)
     {
@@ -145,6 +145,16 @@ public sealed class ClipRecorder
     /// <summary>Thread-safe: drops anything in progress on the next audio block.</summary>
     public void RequestReset() => resetRequested = true;
 
+    /// <summary>
+    /// The receiver has gone, so no more audio comes: drops anything in progress, and ends the transmission being received
+    /// now. Thread-safe.
+    /// </summary>
+    public void Abandon()
+    {
+        resetRequested = true;
+        if (state != State.Idle) bus.Publish(new IncomingTransmissionEnded(frequency));
+    }
+
     private void Start(uint frequencyHz)
     {
         frequency = frequencyHz;
@@ -191,10 +201,15 @@ public sealed class ClipRecorder
             maxSimultaneous = 1;
             blockedWhileTransmitting = carryBlocked;
         }
+        else
+        {
+            bus.Publish(new IncomingTransmissionEnded(frequency));
+        }
     }
 
     private void DiscardAll()
     {
+        if (state != State.Idle) bus.Publish(new IncomingTransmissionEnded(frequency));
         buffer.Clear();
         rxSamples = 0;
         callsigns.Clear();

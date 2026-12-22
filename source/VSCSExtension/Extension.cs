@@ -4,6 +4,7 @@ using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using VSCSExtension.Core;
+using VSCSExtension.Core.Activity;
 using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
@@ -114,6 +115,7 @@ public class Extension : IExtension
             .AddSingleton<AfkService>()
             .AddSingleton<PlaybackService>()
             .AddSingleton<AlertService>()
+            .AddSingleton<AudioActivityTracker>()
             .AddSingleton<AudioEffects>()
             .AddSingleton<VatSysHooks>();
     }
@@ -138,6 +140,10 @@ public class Extension : IExtension
             new JsonMessageSerializer());
         _stopActions.Push(handlers.Dispose);
         messenger.Start();
+
+        // Before anything starts, so they hear every start and end
+        serviceProvider.GetRequiredService<AudioActivityTracker>();
+        serviceProvider.GetRequiredService<AudioEffects>();
 
         // Follow vatSys's frequencies, lines, and connection.
         // The services started here undo it all when the extension host disposes them after StopAsync.

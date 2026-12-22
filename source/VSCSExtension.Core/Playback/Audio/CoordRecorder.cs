@@ -38,9 +38,10 @@ public sealed class CoordRecorder
     private readonly IRecordingSink sink;
     private readonly IMessageBus bus;
     private readonly TimeProvider time;
+    private bool open; // under sync: LineAudioStarted was published, and LineAudioEnded not yet
 
     /// <param name="sink">Where each utterance goes.</param>
-    /// <param name="bus">Where <see cref="LineSpeechStarted"/> is published.</param>
+    /// <param name="bus">Where <see cref="LineSpeechStarted"/>, <see cref="LineAudioStarted"/> and <see cref="LineAudioEnded"/> are published.</param>
     /// <param name="time">The time.</param>
     public CoordRecorder(IRecordingSink sink, IMessageBus bus, TimeProvider time)
     {
@@ -81,6 +82,11 @@ public sealed class CoordRecorder
             {
                 s = new Stream(user, own);
                 streams[user] = s;
+                if (!open)
+                {
+                    open = true;
+                    bus.Publish(new LineAudioStarted());
+                }
             }
             s.LastPacketUtc = now;
             int samples = byteCount / 2;
@@ -112,8 +118,20 @@ public sealed class CoordRecorder
                 s.Wipe();
                 streams.Remove(key);
             }
+
+            EndIfClosed();
         }
         if (done != null) foreach (var r in done) sink.Add(r);
+    }
+
+    // Every stream has stopped: publishes LineAudioEnded. Call under sync.
+    private void EndIfClosed()
+    {
+        if (open && streams.Count == 0)
+        {
+            open = false;
+            bus.Publish(new LineAudioEnded());
+        }
     }
 
     /// <summary>Drops everything in progress (privacy wipe).</summary>
@@ -123,6 +141,7 @@ public sealed class CoordRecorder
         {
             foreach (var s in streams.Values) s.Wipe();
             streams.Clear();
+            EndIfClosed();
         }
     }
 
