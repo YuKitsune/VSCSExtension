@@ -118,10 +118,10 @@ Only `RemoteHub` and the composition root know every module.
 | **Radio** | Which UIs hold PTT (`RemoteHub` tells it when one disconnects) | | `RadioStationsChanged`, `OwnTransmissionStarted/Ended` (from the adapter) |
 | **Coordination** | Providers' routing, the layout, the call history | `ProviderLinesChanged(provider, lines)` | `LinesChanged` (every provider's), `TabsChanged`, `CallHistoryChanged` |
 | **Capture** | The pipeline (below) | `NetworkDisconnected`, `AfvDisconnected`, `LinesChanged`, `RadioStationsChanged`, `SessionChanged`, `CaptureUnavailable` (forwarded in-band) | `RecordingCaptured`, `CaptureWiped`, `IncomingTransmissionStarted/Ended`, `LineSpeechStarted`, `LineAudioStarted/Ended`, `BlockingStarted/Ended` |
-| **Playback** | The recordings kept, the replayer, its settings | `RecordingCaptured`, `CaptureWiped`, `AfkChanged`, `OwnTransmissionStarted`, `IncomingTransmissionStarted`, `LineSpeechStarted`, `ReplayKeyPressed`, `ReplayKeybindsChanged` | `RecordingsChanged`, `ReplayStateChanged`, `ReplayStarted/Ended`, `PlaybackSettingsChanged` |
+| **Playback** | The recordings kept, the replayer, its settings | `RecordingCaptured`, `CaptureWiped`, `CaptureUnavailable`, `AfkChanged`, `OwnTransmissionStarted`, `IncomingTransmissionStarted`, `LineSpeechStarted`, `ReplayKeyPressed`, `ReplayKeybindsChanged` | `RecordingsChanged`, `ReplayStateChanged`, `ReplayStarted/Ended`, `PlaybackSettingsChanged` |
 | **Audio activity** | What is going on now | The started/ended facts, `LinesChanged` | `AudioActivityChanged` |
 | **Media effects** | Pause Media, Duck Discord, their timers, the effects settings | `AudioActivityChanged` | `EffectsSettingsChanged` |
-| **Alerts** | Blocked, the tones, their settings | `BlockingStarted/Ended`, `OwnTransmissionEnded`, `HandoffOccurred` | `BlockedChanged`, `AlertToneStarted/Ended`, `AlertSettingsChanged` |
+| **Alerts** | Blocked, the tones, their settings | `BlockingStarted/Ended`, `OwnTransmissionEnded`, `HandoffsSeen`, `HandoffRefused`, `AfvDisconnected`, `NetworkDisconnected` | `BlockedChanged`, `AlertToneStarted/Ended`, `AlertSettingsChanged` |
 | **AFK** | AFK and its periods | (Request Break, through `IRequestBreak`) | `AfkChanged` |
 | **Audio settings** | The input meter's clients (`RemoteHub` tells it when one disconnects) | | `AudioVolumesChanged`, `AudioDevicesChanged`, `AudioKeysChanged`, `InputLevelMeasured` |
 | **Window, remote access** | | | `WindowChanged`, `RemoteAccessChanged` |
@@ -452,14 +452,17 @@ What changes:
 - **vatSys adapters** turn vatSys events into bus messages on vatSys's UI thread, and implement the command
   interfaces (`ICoordinationProvider.Call`…). The providers' C# events go: a coordination provider publishes
   `ProviderLinesChanged` instead.
-- **`VatSysHooks` goes.** In its place (the first three done in step 5):
+- **`VatSysHooks` goes.** In its place (done in steps 5 and 6):
   - `AudioAttachments` ticks the attachments, and `WindowsMediaEffects` gives the effects Windows's media and Discord.
   - The session adapter publishes `AfvDisconnected` and `NetworkDisconnected`. Alerts forgets Blocked on them itself.
   - A `SayAgainPluginGuard` publishes `CaptureUnavailable(reason)`.
-  - `HandoffMonitor` publishes `HandoffOccurred(kind)`, and Alerts decides on the tone.
+  - `HandoffMonitor` publishes what vatSys shows (`HandoffsSeen`, four times a second, and `HandoffRefused`). Alerts
+    runs the handoff rules (`HandoffTracker`) and decides on the tones: a handoff waiting repeats by Alerts' settings,
+    so the monitor can't decide when one has "occurred".
   - The keybind poller publishes `ReplayKeyPressed(Transmission | LineCall)`, and Playback applies the SAY AGAIN
     rule. The UI's keys still send the one-thing commands, as the UI chooses today.
-  - The Keyboard window's injector publishes `ReplayKeybindsChanged`.
+  - The Keyboard window's injector publishes `ReplayKeybindsChanged`. It keeps its own copy of the bindings, as it
+    reads a binding back as soon as it sets it, before Playback has heard.
 - **`FrequencyChatWindow`** gets its frequencies and session from state messages, and sends through an
   `IFrequencyText` adapter, so its logic (addressing, enabling) can move to Core and be tested.
 - **The `RemoteAccess` ↔ `WebServer` cycle goes:** `WebServer` follows `RemoteAccessChanged`.

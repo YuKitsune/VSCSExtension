@@ -182,10 +182,10 @@ public sealed class AudioActivityTests : IDisposable
         using var playback = new PlaybackService(new FakeSettingsProvider<PlaybackSettings>(), _bus, _time,
             NullLogger<PlaybackService>.Instance);
         var now = _time.GetUtcNow().UtcDateTime;
-        var clip = new Clip(playback.Recordings.NextId(), now.AddSeconds(-1), now, 118_500_000, null,
-            [new FrequencyParticipant("QFA1", null, 118_500_000)], false, OpusCodec.Encode(PcmBuffer.From(new short[4800])),
-            4800);
-        playback.Recordings.Add(clip);
+        _bus.Publish(new RecordingCaptured(new CapturedRecording(now.AddSeconds(-1), now, 118_500_000, null,
+            [new FrequencyParticipant("QFA1", null, 118_500_000)], Blocked: false, BlockedWhileTransmitting: false,
+            IsOwn: false, IsSilent: false, OpusCodec.Encode(PcmBuffer.From(new short[4800])), 4800, 0)));
+        var clip = playback.GetRecordings().Single();
 
         playback.Play(clip.Id, continuously: false);
         var playing = _tracker.Activity;

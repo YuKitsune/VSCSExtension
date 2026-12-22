@@ -22,8 +22,8 @@ public sealed record AlertsSnapshot(BlockedState Blocked, AlertSettings Settings
 /// The alerts: Blocked, when a station blocks the controller's transmission, and the tones for it and for handoffs.
 /// </summary>
 /// <remarks>
-/// It hears when the controller is blocked from the bus (<see cref="BlockedWhileTransmitting"/>, from vatSys's audio), and
-/// the extension plays the handoff tones through <see cref="Tones"/>. Thread-safe.
+/// It hears from the bus when the controller is blocked (<see cref="BlockingStarted"/>, from capture), and what vatSys
+/// shows of handoffs (<see cref="HandoffsSeen"/>, <see cref="HandoffRefused"/>), and plays the tones for them. Thread-safe.
 /// </remarks>
 public sealed class AlertService : IDisposable
 {
@@ -34,6 +34,7 @@ public sealed class AlertService : IDisposable
     readonly ILogger _logger;
     readonly object _settingsSync = new();
     readonly BlockedAlert _blocked = new();
+    readonly HandoffTracker _handoffs = new(); // on the bus loop only
     readonly TimeProvider _time;
     readonly IDisposable[] _subscriptions;
     readonly Dictionary<uint, int> _blockingOn = []; // receivers blocked on each frequency, under _blockingSync
@@ -69,6 +70,11 @@ public sealed class AlertService : IDisposable
             bus.Subscribe<BlockingStarted>(OnBlockingStarted),
             bus.Subscribe<BlockingEnded>(m => CountBlocking(m.FrequencyHz, -1)),
             bus.Subscribe<PlayAlertTone>(m => Tones.Play(m.Tone)),
+            bus.Subscribe<HandoffsSeen>(OnHandoffsSeen),
+            bus.Subscribe<HandoffRefused>(_ =>
+            {
+                if (Settings.HandoffAlert) Tones.Play(AlertTone.Refused);
+            }),
             bus.Subscribe<AfvDisconnected>(_ => _blocked.Reset()),
             bus.Subscribe<NetworkDisconnected>(_ => _blocked.Reset()),
         ];
@@ -82,8 +88,8 @@ public sealed class AlertService : IDisposable
         }
     }
 
-    /// <summary>The handoff and Blocked tones.</summary>
-    public AlertPlayer Tones { get; }
+    // The handoff and Blocked tones
+    AlertPlayer Tones { get; }
 
     /// <summary>
     /// Raised about five times a second (Blocked ends by itself, and the frequencies being blocked change), and when it
@@ -145,6 +151,17 @@ public sealed class AlertService : IDisposable
             message.Callsign, FrequencyFormat.Megahertz(message.FrequencyHz), _radio.Transmitting, Now());
         var tone = Settings.BlockedTone;
         if (tone == BlockedTone.During || (tone == BlockedTone.After && releasedAlready)) Tones.Play(AlertTone.Blocked);
+    }
+
+    // Handoff Alert: a tone when a handoff to the controller starts (and again while it waits), and when one from them is
+    // accepted
+    void OnHandoffsSeen(HandoffsSeen message)
+    {
+        var settings = Settings;
+        foreach (var e in _handoffs.Update(message.Tracks, Now(), settings.HandoffAlert, settings.HandoffRepeat()))
+        {
+            Tones.Play(e == HandoffEvent.Accepted ? AlertTone.Accepted : AlertTone.Incoming);
+        }
     }
 
     void CountBlocking(uint frequencyHz, int change)

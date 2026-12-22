@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using NAudio.Wave;
 using VSCSExtension.Core.Afk.Messages;
 using VSCSExtension.Core.Capture.Messages;
 using VSCSExtension.Core.Messaging;
@@ -72,6 +73,8 @@ public sealed class PlaybackService : IDisposable
             bus.Subscribe<LineSpeechStarted>(OnLineSpeechStarted),
             bus.Subscribe<OwnTransmissionStarted>(OnOwnTransmissionStarted),
             bus.Subscribe<AfkChanged>(OnAfkChanged),
+            bus.Subscribe<ReplayKeyPressed>(OnReplayKeyPressed),
+            bus.Subscribe<ReplayKeybindsChanged>(m => UpdateBindings(m.Replay, m.LineCallReplay)),
         ];
 
         ApplySettings(_settings);
@@ -85,11 +88,16 @@ public sealed class PlaybackService : IDisposable
         }
     }
 
-    /// <summary>The recordings kept: transmissions up to 5 minutes, line calls up to 10.</summary>
-    public ClipStore Recordings { get; }
+    // The recordings kept: transmissions up to 5 minutes, line calls up to 10
+    ClipStore Recordings { get; }
 
-    /// <summary>Replays the recordings, transmissions into vatSys's frequency mix and line calls into its lines' mix.</summary>
-    public Replayer Replayer { get; }
+    Replayer Replayer { get; }
+
+    /// <summary>Where transmissions are replayed: the extension puts it in vatSys's frequency mix.</summary>
+    public ISampleProvider TransmissionOutput => Replayer.TransmissionOutput;
+
+    /// <summary>Where line calls are replayed: the extension puts it in vatSys's lines' mix.</summary>
+    public ISampleProvider LineCallOutput => Replayer.LineCallOutput;
 
     /// <summary>Why nothing is recorded, or null if recording works.</summary>
     public string? DisabledReason { get; private set; }
@@ -161,8 +169,8 @@ public sealed class PlaybackService : IDisposable
         return applied.Clone();
     }
 
-    /// <summary>vatSys's Keyboard window has changed a replay keybind.</summary>
-    public void UpdateBindings(string replay, string coordReplay)
+    // vatSys's Keyboard window has changed a replay keybind
+    void UpdateBindings(string replay, string coordReplay)
     {
         PlaybackSettings applied;
         lock (_settingsSync)
@@ -242,6 +250,25 @@ public sealed class PlaybackService : IDisposable
         if (!Settings.StopOnNewAudio) return;
         Replayer.StopTransmission();
         FollowReplay();
+    }
+
+    // The replay keybinds act as the SAY AGAIN key does: pause or resume the replay, else play the latest
+    void OnReplayKeyPressed(ReplayKeyPressed message)
+    {
+        var playing = GetState().Playing;
+        if (playing is null)
+        {
+            if (message.Key == ReplayKey.LineCall) PlayLatestCoord();
+            else PlayLatest();
+        }
+        else if (playing.Paused)
+        {
+            Resume();
+        }
+        else
+        {
+            Pause();
+        }
     }
 
     void OnLineSpeechStarted(LineSpeechStarted message)

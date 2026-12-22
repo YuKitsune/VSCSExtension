@@ -206,7 +206,7 @@ public class Extension : IExtension
         serviceProvider.GetRequiredService<WindowsMediaEffects>().Start();
         try
         {
-            var handoff = new HandoffMonitor(serviceProvider.GetRequiredService<AlertService>(), serviceProvider.GetRequiredService<TimeProvider>(),
+            var handoff = new HandoffMonitor(serviceProvider.GetRequiredService<IMessageBus>(), serviceProvider.GetRequiredService<TimeProvider>(),
                 serviceProvider.GetRequiredService<ILoggerFactory>().CreateLogger<HandoffMonitor>(), _errorWindow);
             handoff.Start();
             _stopActions.Push(handoff.Dispose);

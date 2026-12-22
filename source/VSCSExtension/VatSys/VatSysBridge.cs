@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using NAudio.Wave.SampleProviders;
 using NAudio.Wave;
 using VSCSExtension.Core.Alerts;
+using VSCSExtension.Core.Alerts.Messages;
 using VSCSExtension.Core.Playback.Audio;
 using VSCSExtension.Core.Radio;
 
@@ -369,15 +370,15 @@ internal static class VatSysBridge
     }
 
     // Handoffs: which plans are being handed to or by you.
-    /// <summary>Every flight plan vatSys has, as handoff snapshots. UI thread only.</summary>
-    public static List<TrackSnapshot> GetHandoffSnapshots()
+    /// <summary>Every flight plan vatSys has, and its handoff state. UI thread only.</summary>
+    public static List<HandoffTrack> GetHandoffs()
     {
-        var result = new List<TrackSnapshot>();
+        var result = new List<HandoffTrack>();
         foreach (var fdr in vatsys.FDP2.GetFDRs.ToArray())
         {
             if (fdr == null || string.IsNullOrEmpty(fdr.Callsign)) continue;
             var state = vatsys.MMI.FindTrack(fdr)?.State;
-            result.Add(new TrackSnapshot(fdr.Callsign,
+            result.Add(new HandoffTrack(fdr.Callsign,
                 state == vatsys.MMI.HMIStates.HandoverIn, state == vatsys.MMI.HMIStates.HandoverOut, fdr.IsTrackedByMe));
         }
         return result;

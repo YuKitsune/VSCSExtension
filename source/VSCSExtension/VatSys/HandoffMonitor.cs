@@ -6,18 +6,18 @@ using Microsoft.Extensions.Logging;
 using Timer = System.Windows.Forms.Timer;
 using VatSysExtensions.Core;
 using VSCSExtension.Core.Alerts;
+using VSCSExtension.Core.Messaging;
 
 namespace VSCSExtension.VatSys;
 
 /// <summary>
-/// Handoff Alert's vatSys side: four times a second, on vatSys's UI thread (where its flight plans and
-/// tracks can safely be read), feeds every plan's handoff state to <see cref="HandoffTracker"/> and plays
-/// what it reports. Refusals come from vatSys's "Handoff refused by ..." error.
+/// Handoff Alert's vatSys side: four times a second, on vatSys's UI thread (where its flight plans and tracks can safely
+/// be read), publishes every plan's handoff state (<see cref="HandoffsSeen"/>), and Alerts decides on the tones.
+/// Refusals come from vatSys's "Handoff refused by ..." error (<see cref="HandoffRefused"/>).
 /// </summary>
 internal sealed class HandoffMonitor : IDisposable
 {
-    private readonly HandoffTracker tracker = new HandoffTracker();
-    private readonly AlertService alerts;
+    private readonly IMessageBus bus;
     private readonly TimeProvider time;
     private readonly ILogger logger;
     private readonly IErrorWindow errorWindow;
@@ -25,13 +25,13 @@ internal sealed class HandoffMonitor : IDisposable
     private readonly DateTime started;
     private bool failed, checkedForOldPlugin;
 
-    /// <param name="alerts">Whether Handoff Alert is on and how often it repeats, and where its tones play.</param>
+    /// <param name="bus">Where the handoffs are published.</param>
     /// <param name="time">The time.</param>
     /// <param name="logger">Where diagnostics go.</param>
     /// <param name="errorWindow">Where the controller is told if it stops working.</param>
-    public HandoffMonitor(AlertService alerts, TimeProvider time, ILogger logger, IErrorWindow errorWindow)
+    public HandoffMonitor(IMessageBus bus, TimeProvider time, ILogger logger, IErrorWindow errorWindow)
     {
-        this.alerts = alerts;
+        this.bus = bus;
         this.time = time;
         this.logger = logger;
         this.errorWindow = errorWindow;
@@ -40,8 +40,6 @@ internal sealed class HandoffMonitor : IDisposable
     }
 
     private DateTime Now() => time.GetUtcNow().UtcDateTime;
-
-    public int Waiting => tracker.Waiting;
 
     public void Start()
     {
@@ -55,9 +53,7 @@ internal sealed class HandoffMonitor : IDisposable
         try
         {
             CheckForOldPlugin();
-            var settings = alerts.Settings;
-            foreach (var e in tracker.Update(VatSysBridge.GetHandoffSnapshots(), Now(), settings.HandoffAlert, settings.HandoffRepeat()))
-                alerts.Tones.Play(e == HandoffEvent.Accepted ? AlertTone.Accepted : AlertTone.Incoming);
+            bus.Publish(new HandoffsSeen(VatSysBridge.GetHandoffs()));
         }
         catch (Exception ex)
         {
@@ -72,8 +68,7 @@ internal sealed class HandoffMonitor : IDisposable
     {
         try
         {
-            if (!failed && !e.Removed && HandoffTracker.IsRefusal(e.Error?.Message) && alerts.Settings.HandoffAlert)
-                alerts.Tones.Play(AlertTone.Refused);
+            if (!failed && !e.Removed && HandoffTracker.IsRefusal(e.Error?.Message)) bus.Publish(new HandoffRefused());
         }
         catch (Exception ex)
         {

@@ -75,7 +75,7 @@ sealed class AudioAttachments(
     {
         var logger = loggerFactory.CreateLogger<ReceiverTaps>();
         Add(new Attachment<GeoVR.Client.SoundcardSampleProvider>("AFV soundcard", VatSysBridge.GetSoundcardSampleProvider,
-            soundcard => new ReceiverTaps(soundcard, capture, playback.Replayer.TransmissionOutput, logger), logger));
+            soundcard => new ReceiverTaps(soundcard, capture, playback.TransmissionOutput, logger), logger));
     }
 
     // Returns whether line calls can be captured with this vatSys
@@ -109,7 +109,7 @@ sealed class AudioAttachments(
             }, _logger));
 
         // The line call replay, into the lines' mix: it comes out wherever line audio does, at vatSys's coord volume
-        var player = playback.Replayer.LineCallOutput;
+        var player = playback.LineCallOutput;
         Add(new Attachment<MixingSampleProvider>("line replay", () => Mumble() is { } m ? VatSysBridge.GetMumbleMixer(m) : null,
             mixer =>
             {
