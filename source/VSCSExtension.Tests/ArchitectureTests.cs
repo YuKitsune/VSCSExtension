@@ -6,11 +6,11 @@ using VSCSExtension.Core.Messaging;
 namespace VSCSExtension.Tests;
 
 /// <summary>
-/// The rules in docs/ARCHITECTURE-PROPOSAL.md that can be checked in Core. (Rules 3 and 4 are about the extension, which
-/// the tests can't load: it references vatSys.)
+/// The rules in docs/ARCHITECTURE-PROPOSAL.md, and the conventions that can be checked in code. Rules 3 and 4 are about
+/// the extension, which the tests read from its built assembly (they can't load it: it references vatSys).
 /// </summary>
 /// <remarks>
-/// A rule that Core breaks today lists where. The lists only shrink: once something is fixed it must come off its list,
+/// A rule that the code breaks today lists where. The lists only shrink: once something is fixed it must come off its list,
 /// and anything new that breaks a rule fails the test.
 /// </remarks>
 public sealed class ArchitectureTests
@@ -36,6 +36,48 @@ public sealed class ArchitectureTests
     [
     ];
 
+    // vatSys's own assemblies, and AFV's and Mumble's, which vatSys uses for the radios and the lines
+    static readonly string[] VatSysAssemblies = ["vatSys", "VATSYSControls"];
+    static readonly string[] AfvAndMumbleAssemblies = ["GeoVR.Client", "GeoVR.Shared", "MumbleSharp"];
+
+    // Rule 3's violations today, as "type -> the assembly it references"
+    static readonly string[] VatSysOutsideItsAdapters =
+    [
+        // The windows are vatSys forms, and show vatSys's controls
+        "VSCSExtension.Windows.FrequencyChatWindow -> vatSys",
+        "VSCSExtension.Windows.FrequencyChatWindow -> VATSYSControls",
+        "VSCSExtension.Windows.VscsBrowserWindow -> vatSys",
+        "VSCSExtension.Windows.WindowManager -> vatSys",
+        // vatSys's Files folder, for the log and the settings
+        "VSCSExtension.Extension -> vatSys",
+        "VSCSExtension.ExtensionSettings -> vatSys",
+    ];
+
+    // Rule 4: all a tap may use of Core
+    static readonly string[] CaptureContracts =
+    [
+        $"{Core}.Capture.ICaptureWriter",
+        $"{Core}.Capture.SourceId",
+        $"{Core}.Capture.CaptureFormat",
+        $"{Core}.Capture.OwnVoiceInput",
+    ];
+
+    // Rule 4's violations today, as "tap -> the Core type it uses"
+    static readonly string[] TapsUsingMoreOfCore =
+    [
+    ];
+
+    // The volatile fields from before the convention (no volatile: a plain field, or a lock), as "type.field"
+    static readonly string[] VolatileFields =
+    [
+        "VSCSExtension.Core.Audio.DiscordDucker.state",
+        "VSCSExtension.VatSys.Attachments.ReceiverTap.detached",
+        "VSCSExtension.VatSys.Attachments.ReceiverTap.silencing",
+        "VSCSExtension.VatSys.Input.InputPoller.disposed",
+        "VSCSExtension.VatSys.Input.InputPoller.paused",
+        "VSCSExtension.VatSys.VatSysRequestBreak._supported",
+    ];
+
     [Fact]
     public void Rule1_CoreReferencesNeitherVatSys_NorCefSharp_NorWinForms()
     {
@@ -53,7 +95,7 @@ public sealed class ArchitectureTests
 
         var violations = assembly.MainModule.Types
             .Where(t => ModuleOf(t.Namespace) is { } module && !Adapters.Contains(module))
-            .SelectMany(t => Dependencies(t).Select(d => (Type: t, Dependency: d)))
+            .SelectMany(t => Dependencies(t).Select(d => (Type: t, Dependency: d.Namespace)))
             .Where(x => !IsAllowed(ModuleOf(x.Type.Namespace)!, x.Dependency))
             .Select(x => $"{x.Type.FullName} -> {ModuleOf(x.Dependency)}")
             .Distinct()
@@ -78,6 +120,64 @@ public sealed class ArchitectureTests
         violations.ShouldBe(MutableMessages.Order());
     }
 
+    [Fact]
+    public void Rule3_OnlyTheVatSysAdapters_ReferenceVatSys_AndOnlyTheAttachments_AfvAndMumble()
+    {
+        using var assembly = ReadExtension();
+
+        var violations = ExtensionTypes(assembly)
+            .SelectMany(t => Dependencies(t).Select(d => (Type: t, Assembly: AssemblyOf(d))))
+            .Where(x => x.Assembly is not null && !MayReference(x.Type, x.Assembly))
+            .Select(x => $"{x.Type.FullName} -> {x.Assembly}")
+            .Distinct()
+            .Order()
+            .ToArray();
+
+        violations.ShouldBe(VatSysOutsideItsAdapters.Order().ToArray(),
+            "Only VSCSExtension.VatSys may use vatSys's types, and only its Attachments (and VatSysBridge) AFV's and " +
+            "Mumble's. Take what's been fixed off the list; don't add to it.");
+    }
+
+    [Fact]
+    public void Rule4_TheTapsUseNothingInCore_ButTheCaptureContracts()
+    {
+        using var assembly = ReadExtension();
+
+        var taps = ExtensionTypes(assembly)
+            .Where(t => t.Name.EndsWith("Tap", StringComparison.Ordinal) || t.Name.EndsWith("Taps", StringComparison.Ordinal))
+            .ToArray();
+        var violations = taps
+            .SelectMany(t => Dependencies(t).Select(d => (Type: t, Dependency: d)))
+            .Where(x => IsCore(x.Dependency.Namespace) && !CaptureContracts.Contains(x.Dependency.FullName))
+            .Select(x => $"{x.Type.FullName} -> {x.Dependency.FullName}")
+            .Distinct()
+            .Order()
+            .ToArray();
+
+        taps.ShouldNotBeEmpty("The taps are the types named *Tap or *Taps");
+        violations.ShouldBe(TapsUsingMoreOfCore.Order().ToArray(),
+            "A tap copies audio into capture: it uses ICaptureWriter, SourceId, CaptureFormat and OwnVoiceInput only. Take " +
+            "what's been fixed off the list; don't add to it.");
+    }
+
+    [Fact]
+    public void NoNewVolatileFields()
+    {
+        using var core = AssemblyDefinition.ReadAssembly(CoreAssembly.Location);
+        using var extension = ReadExtension();
+
+        var violations = core.MainModule.Types.Where(t => IsCore(t.Namespace))
+            .Concat(ExtensionTypes(extension))
+            .SelectMany(AllTypes)
+            .SelectMany(t => t.Fields.Where(IsVolatile).Select(f => $"{t.FullName}.{f.Name}"))
+            .Distinct()
+            .Order()
+            .ToArray();
+
+        violations.ShouldBe(VolatileFields.Order().ToArray(),
+            "Don't use volatile: use a plain field, or a lock. Take what's been fixed off the list; don't add to it.");
+    }
+
     /// <summary>The module a namespace is in: Core's namespaces one level down. Null outside them.</summary>
     static string? ModuleOf(string ns)
     {
@@ -93,10 +193,12 @@ public sealed class ArchitectureTests
         || dependency == $"{other}.Messages"
         || dependency.StartsWith($"{other}.Messages.", StringComparison.Ordinal);
 
-    /// <summary>The namespaces of every type <paramref name="type"/> (and the types nested in it) uses.</summary>
-    static IEnumerable<string> Dependencies(TypeDefinition type)
+    /// <summary>
+    /// Every type <paramref name="type"/> (and the types nested in it) uses: the outermost type, for a nested one.
+    /// </summary>
+    static IEnumerable<TypeReference> Dependencies(TypeDefinition type)
     {
-        var found = new HashSet<string>();
+        var found = new Dictionary<string, TypeReference>();
 
         void Add(TypeReference? reference)
         {
@@ -115,7 +217,7 @@ public sealed class ArchitectureTests
 
             var outermost = reference;
             while (outermost.DeclaringType is not null) outermost = outermost.DeclaringType;
-            found.Add(outermost.Namespace);
+            found.TryAdd($"{outermost.Scope?.Name}/{outermost.FullName}", outermost);
         }
 
         void AddAttributes(Mono.Cecil.ICustomAttributeProvider provider)
@@ -180,7 +282,7 @@ public sealed class ArchitectureTests
         }
 
         Walk(type);
-        return found;
+        return found.Values;
     }
 
     static bool IsSealedImmutableRecord(Type type)
@@ -201,4 +303,66 @@ public sealed class ArchitectureTests
 
     static bool IsInitOnly(MethodInfo setter) => setter.ReturnParameter.GetRequiredCustomModifiers()
         .Any(m => m.FullName == "System.Runtime.CompilerServices.IsExternalInit");
+
+    static bool IsCore(string ns) => ns == Core || ns.StartsWith($"{Core}.", StringComparison.Ordinal);
+
+    /// <summary>The extension's own top-level types: not Core's, nor those of the libraries merged into it.</summary>
+    static IEnumerable<TypeDefinition> ExtensionTypes(AssemblyDefinition assembly) => assembly.MainModule.Types
+        .Where(t => (t.Namespace == "VSCSExtension" || t.Namespace.StartsWith("VSCSExtension.", StringComparison.Ordinal))
+                    && !IsCore(t.Namespace));
+
+    static IEnumerable<TypeDefinition> AllTypes(TypeDefinition type) => [type, ..type.NestedTypes.SelectMany(AllTypes)];
+
+    /// <summary>The vatSys, AFV or Mumble assembly a type is in, or null if it's in none of them.</summary>
+    static string? AssemblyOf(TypeReference type) =>
+        type.Scope is AssemblyNameReference { Name: var name }
+        && (VatSysAssemblies.Contains(name) || AfvAndMumbleAssemblies.Contains(name))
+            ? name
+            : null;
+
+    /// <summary>
+    /// Whether a type of the extension may use <paramref name="assembly"/>: vatSys's in VSCSExtension.VatSys, and AFV's
+    /// and Mumble's in its Attachments and VatSysBridge.
+    /// </summary>
+    static bool MayReference(TypeDefinition type, string assembly)
+    {
+        const string adapters = "VSCSExtension.VatSys";
+        const string attachments = $"{adapters}.Attachments";
+        var ns = type.Namespace;
+        var inAdapters = ns == adapters || ns.StartsWith($"{adapters}.", StringComparison.Ordinal);
+        var inAttachments = ns == attachments || ns.StartsWith($"{attachments}.", StringComparison.Ordinal)
+                            || type.FullName == $"{adapters}.VatSysBridge";
+        return AfvAndMumbleAssemblies.Contains(assembly) ? inAttachments : inAdapters;
+    }
+
+    static bool IsVolatile(FieldDefinition field) => field.FieldType is RequiredModifierType
+    {
+        ModifierType.FullName: "System.Runtime.CompilerServices.IsVolatile",
+    };
+
+    /// <summary>
+    /// The extension's assembly, as built most recently: by the IDE (bin), or by the build script (.fallout), which
+    /// builds it before it runs the tests. The tests don't build it, as that needs vatSys.
+    /// </summary>
+    static AssemblyDefinition ReadExtension()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "source", "VSCSExtension.slnx")))
+        {
+            root = root.Parent;
+        }
+
+        root.ShouldNotBeNull("Cannot find the repository from the tests' folder");
+        var built = new[]
+            {
+                Path.Combine(root.FullName, "source", "VSCSExtension", "bin", "Debug", "net472", "VSCSExtension.dll"),
+                Path.Combine(root.FullName, "source", "VSCSExtension", "bin", "Release", "net472", "VSCSExtension.dll"),
+                Path.Combine(root.FullName, ".fallout", "temp", "build", "extension", "VSCSExtension.dll"),
+            }
+            .Where(File.Exists)
+            .OrderByDescending(File.GetLastWriteTimeUtc)
+            .FirstOrDefault();
+        built.ShouldNotBeNull("Build the extension (VSCSExtension) first: these tests read its assembly");
+        return AssemblyDefinition.ReadAssembly(built);
+    }
 }

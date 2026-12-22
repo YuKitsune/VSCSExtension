@@ -510,13 +510,17 @@ Done in step 8, like so:
    namespace, and other modules' `Messages` only.
 3. Only `VSCSExtension.VatSys` references vatSys's types. Only `VSCSExtension.VatSys.Attachments` references AFV and
    Mumble internals, through `VatSysBridge` (which holds all the reflection into vatSys).
-4. Taps reference nothing in Core but the capture contracts (`ICaptureWriter`, `CaptureFormat`, `OwnVoiceInput`).
+4. Taps reference nothing in Core but the capture contracts (`ICaptureWriter`, `SourceId`, `CaptureFormat`,
+   `OwnVoiceInput`).
 5. Messages are immutable records. State messages carry the whole value.
 6. Only `RemoteHub` and the composition root may depend on every module.
 
-Rules 1, 2 and 5 (with 6 as rule 2's exception) are architecture tests (`ArchitectureTests`), which read Core with **Mono.Cecil**. Rules 3 and 4 are
-about the extension, which the tests can't load. A rule Core breaks lists where, and the list shrinks as the refactor
-goes and is empty at the end. Messages live in each module's `Messages` namespace.
+Every rule is an architecture test (`ArchitectureTests`), which reads the assemblies with **Mono.Cecil** (rule 6 as
+rule 2's exception). Rules 3 and 4 read the extension's assembly as last built, by the IDE or by the build script
+(which compiles before it tests): the tests can't build it, as that needs vatSys. So does the convention against
+`volatile`. A rule the code breaks lists where, and the list only shrinks. Rule 3's lists the windows, which are
+vatSys forms, and `Extension` and `ExtensionSettings`, which use vatSys's Files folder.
+Messages live in each module's `Messages` namespace.
 
 ## Libraries
 
