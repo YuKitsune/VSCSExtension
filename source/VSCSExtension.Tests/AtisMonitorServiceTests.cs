@@ -235,11 +235,11 @@ public class AtisMonitorServiceTests : IDisposable
         _atis.Stations.Add(Sydney);
         Start();
 
-        _atis.Fail = true;
+        _atis.Failing = true;
         Tick();
         _service.GetMonitors().ShouldBeEmpty();
 
-        _atis.Fail = false;
+        _atis.Failing = false;
         var reads = _atis.Reads;
         Tick();
         Tick();

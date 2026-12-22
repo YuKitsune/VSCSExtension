@@ -400,13 +400,13 @@ sealed class FakeAtisProvider : IAtisProvider
     public List<AtisStation> Stations { get; } = [];
     public uint? ReceiveFrequency { get; set; }
     public List<string> Log { get; } = [];
-    public bool Fail { get; set; }
+    public bool Failing { get; set; }
     public int Reads { get; private set; }
 
     public Task<AtisState> GetState(CancellationToken cancellationToken)
     {
         Reads++;
-        return Fail
+        return Failing
             ? Task.FromException<AtisState>(new InvalidOperationException("vatSys changed"))
             : Task.FromResult(new AtisState(Stations.ToList(), ReceiveFrequency));
     }

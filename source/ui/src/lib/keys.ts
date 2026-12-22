@@ -26,13 +26,13 @@ export type KeyBinding = {
     press: () => void;
 };
 
-/** What the bindings look at besides what they are bound to: whether flashing colours are on now, and the profile's. */
-export type BindingContext = {blink: boolean; lineColours: LineColours};
+/** What the bindings look at besides what they are bound to: whether flashing colours are on now (blinkOn), and the profile's. */
+export type BindingContext = {blinkOn: boolean; lineColours: LineColours};
 
 export function useBindingContext(): BindingContext {
-    const blink = useBlink();
+    const blinkOn = useBlink();
     const lineColours = useVscsStore(state => state.lineColours);
-    return {blink, lineColours};
+    return {blinkOn, lineColours};
 }
 
 // Hotlines and coldlines show which they are by their colour, so only monitor lines have a caption
@@ -47,8 +47,8 @@ const LINE_CAPTIONS: Record<LineType, string | undefined> = {
  * A key bound to a coordination line, like a VACS direct access key: in the line's call state colours; pressing it calls
  * an idle line, answers an incoming call, and ends an outgoing or connected call.
  */
-export function bindLine(line: CoordinationLine, {blink, lineColours}: BindingContext): KeyBinding {
-    const {color, highlight, custom} = lineColors(line, blink, lineColours);
+export function bindLine(line: CoordinationLine, {blinkOn, lineColours}: BindingContext): KeyBinding {
+    const {color, highlight, custom} = lineColors(line, blinkOn, lineColours);
     return {
         id: `line/${line.key.provider}/${line.key.id}`,
         label: line.label,
