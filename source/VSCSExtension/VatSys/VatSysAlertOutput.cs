@@ -3,7 +3,6 @@ using System.Media;
 using Microsoft.Extensions.Logging;
 using VatSysExtensions.Core;
 using VSCSExtension.Core.Alerts;
-using VSCSExtension.VatSys.Hooks;
 
 namespace VSCSExtension.VatSys;
 

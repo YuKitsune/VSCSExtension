@@ -315,22 +315,23 @@ units, as they are kept. Line audio is in real units, because the voice detector
 
 - Each tap converts its source's format (`CaptureFormat`: AFV's float mix, or 16-bit PCM) and writes it.
 - The receiver tap also keeps the silencing it does today, because that must happen in the audio path. It reports
-  `WhileTransmitting` on its speaker markers, and Core works out Blocked from that. Until step 5 it also still
-  publishes `BlockingStarted/Ended` itself.
+  `WhileTransmitting` on its speaker markers (and again without it when the controller stops transmitting), and
+  capture publishes `BlockingStarted/Ended` from that.
 - The microphone tap gives its audio to `OwnVoiceInput` (Core). That follows push to talk (`IMicrophone`), writes the
   gate, and applies the gain AFV sends at.
-- Taps hold no recorder.
+- Taps hold no recorder, and do not know the bus.
 
 **Attachments** replace the five hand-written "has vatSys replaced the object I hooked?" checks:
 
 ```csharp
 // Finds vatSys's current object; when it is a different one, detaches from the old and attaches to the new
-sealed class Attachment<T>(string name, Func<T?> find, Func<T, IDisposable> attach) where T : class;
+// What attach returns detaches when disposed, and is ticked while attached if it is ITickable (the receiver taps)
+sealed class Attachment<T>(string name, Func<T?> find, Func<T, IDisposable> attach, ILogger logger) where T : class;
 ```
 
 The AFV soundcard (receiver taps, frequency replay), the AFV mic mix (mic tap, mains noise), Mumble's protocol (line
 tap), Mumble's mixer (line replay) and Mumble's mic mix (line mic tap) each become one declaration, ticked by one
-timer.
+timer, in `AudioAttachments`.
 
 **`CaptureProcessor`** is the pipeline's logic, single-threaded. `CapturePipeline` runs it on its thread; tests call it
 directly, as an `ICaptureWriter` that handles each call at once.
@@ -413,9 +414,8 @@ react at once, and keep their 100 ms tick for the resume delay and Discord's che
 They no longer depend on Playback, Alerts, Coordination or Radio. The quack plays by publishing
 `PlayAlertTone(Quack)`, which Alerts handles.
 
-The mains background noise is an effect on the transmitted audio, not recording, so it leaves `MicHook` with the
-attachments (step 5). An edge `MainsNoiseInjector` follows `EffectsSettingsChanged` and attaches the noise to the AFV
-mic mix through its own `Attachment`.
+The mains background noise is an effect on the transmitted audio, not recording, so it is its own attachment to the
+AFV mic mix, attached while the effects' settings have it on (read each tick until the settings are published, step 7).
 
 ## The UI protocol: `RemoteHub`
 
@@ -452,8 +452,9 @@ What changes:
 - **vatSys adapters** turn vatSys events into bus messages on vatSys's UI thread, and implement the command
   interfaces (`ICoordinationProvider.Call`…). The providers' C# events go: a coordination provider publishes
   `ProviderLinesChanged` instead.
-- **`VatSysHooks` goes.** In its place:
-  - `AudioAttachments` ticks the attachments.
+- **`VatSysHooks` goes.** In its place (the first three done in step 5):
+  - `AudioAttachments` ticks the attachments, and `WindowsMediaEffects` gives the effects Windows's media and Discord.
+  - The session adapter publishes `AfvDisconnected` and `NetworkDisconnected`. Alerts forgets Blocked on them itself.
   - A `SayAgainPluginGuard` publishes `CaptureUnavailable(reason)`.
   - `HandoffMonitor` publishes `HandoffOccurred(kind)`, and Alerts decides on the tone.
   - The keybind poller publishes `ReplayKeyPressed(Transmission | LineCall)`, and Playback applies the SAY AGAIN
@@ -466,10 +467,10 @@ What changes:
 ## Rules (enforced by tests)
 
 1. `VSCSExtension.Core` never references vatSys, CefSharp or WinForms. *(Already enforced by the references.)*
-2. A Core module may depend on `Core.Messaging`, on its own namespace, and on other modules' `Messages` only.
-3. Only `VSCSExtension.VatSys` references vatSys's types. Only `VSCSExtension.VatSys.Audio` references AFV and
-   Mumble internals.
-4. Taps reference nothing in Core but the capture contracts (`CaptureEvent`, `ICaptureWriter`).
+2. A Core module may depend on `Core.Messaging`, `Core.Pcm`, its own namespace, and other modules' `Messages` only.
+3. Only `VSCSExtension.VatSys` references vatSys's types. Only `VSCSExtension.VatSys.Attachments` references AFV and
+   Mumble internals, through `VatSysBridge` (which holds all the reflection into vatSys).
+4. Taps reference nothing in Core but the capture contracts (`ICaptureWriter`, `CaptureFormat`, `OwnVoiceInput`).
 5. Messages are immutable records. State messages carry the whole value.
 6. Only `RemoteHub` and the composition root may depend on every module.
 

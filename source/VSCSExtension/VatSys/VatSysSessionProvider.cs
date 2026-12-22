@@ -1,13 +1,16 @@
 using Microsoft.Extensions.Logging;
 using vatsys;
+using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Session;
+using VSCSExtension.Core.Session.Messages;
 
 namespace VSCSExtension.VatSys;
 
 /// <summary>
-/// The controller's connection to VATSIM, from vatSys.
+/// The controller's connection to VATSIM, from vatSys. Publishes <see cref="NetworkDisconnected"/> and
+/// <see cref="AfvDisconnected"/> when vatSys disconnects.
 /// </summary>
-sealed class VatSysSessionProvider(ILogger<VatSysSessionProvider> logger) : ISessionProvider, IDisposable
+sealed class VatSysSessionProvider(IMessageBus bus, ILogger<VatSysSessionProvider> logger) : ISessionProvider, IDisposable
 {
     readonly object _gate = new();
     SessionInfo _session = new(false, null);
@@ -24,6 +27,8 @@ sealed class VatSysSessionProvider(ILogger<VatSysSessionProvider> logger) : ISes
         _started = true;
         Network.Connected += OnChanged;
         Network.Disconnected += OnChanged;
+        Network.Disconnected += OnNetworkDisconnected;
+        AFV.Disconnected += OnAfvDisconnected;
         Network.ValidATCChanged += OnChanged;
         Refresh();
     }
@@ -49,6 +54,11 @@ sealed class VatSysSessionProvider(ILogger<VatSysSessionProvider> logger) : ISes
         }
     }
 
+    // Privacy: nothing recorded survives a disconnect
+    void OnNetworkDisconnected(object? sender, EventArgs e) => bus.Publish(new NetworkDisconnected());
+
+    void OnAfvDisconnected(object? sender, EventArgs e) => bus.Publish(new AfvDisconnected());
+
     void Refresh()
     {
         var connected = Network.IsConnected;
@@ -72,6 +82,8 @@ sealed class VatSysSessionProvider(ILogger<VatSysSessionProvider> logger) : ISes
         _started = false;
         Network.Connected -= OnChanged;
         Network.Disconnected -= OnChanged;
+        Network.Disconnected -= OnNetworkDisconnected;
+        AFV.Disconnected -= OnAfvDisconnected;
         Network.ValidATCChanged -= OnChanged;
     }
 

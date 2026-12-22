@@ -1,7 +1,9 @@
 using VSCSExtension.Core.Alerts.Messages;
+using VSCSExtension.Core.Capture.Messages;
 using Microsoft.Extensions.Logging;
 using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Radio;
+using VSCSExtension.Core.Session.Messages;
 
 namespace VSCSExtension.Core.Alerts;
 
@@ -67,6 +69,8 @@ public sealed class AlertService : IDisposable
             bus.Subscribe<BlockingStarted>(OnBlockingStarted),
             bus.Subscribe<BlockingEnded>(m => CountBlocking(m.FrequencyHz, -1)),
             bus.Subscribe<PlayAlertTone>(m => Tones.Play(m.Tone)),
+            bus.Subscribe<AfvDisconnected>(_ => _blocked.Reset()),
+            bus.Subscribe<NetworkDisconnected>(_ => _blocked.Reset()),
         ];
     }
 
@@ -157,8 +161,6 @@ public sealed class AlertService : IDisposable
         else _blockingOn.Remove(frequencyHz);
     }
 
-    /// <summary>Forgets Blocked (on disconnect).</summary>
-    public void Reset() => _blocked.Reset();
 
     void OnTransmittingChanged(object? sender, EventArgs e)
     {

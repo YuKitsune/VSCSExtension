@@ -5,7 +5,6 @@ using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Radio.Messages;
-using VSCSExtension.VatSys.Hooks;
 
 namespace VSCSExtension.VatSys;
 

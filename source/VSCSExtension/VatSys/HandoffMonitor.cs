@@ -6,7 +6,6 @@ using Microsoft.Extensions.Logging;
 using Timer = System.Windows.Forms.Timer;
 using VatSysExtensions.Core;
 using VSCSExtension.Core.Alerts;
-using VSCSExtension.VatSys.Hooks;
 
 namespace VSCSExtension.VatSys;
 

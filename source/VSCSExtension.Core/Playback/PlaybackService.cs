@@ -67,6 +67,7 @@ public sealed class PlaybackService : IDisposable
         [
             bus.Subscribe<RecordingCaptured>(OnRecordingCaptured),
             bus.Subscribe<CaptureWiped>(OnCaptureWiped),
+            bus.Subscribe<CaptureUnavailable>(m => Disable(m.Reason)),
             bus.Subscribe<IncomingTransmissionStarted>(OnIncomingTransmissionStarted),
             bus.Subscribe<LineSpeechStarted>(OnLineSpeechStarted),
             bus.Subscribe<OwnTransmissionStarted>(OnOwnTransmissionStarted),
@@ -128,8 +129,8 @@ public sealed class PlaybackService : IDisposable
     /// <summary>Starts keeping the state up to date.</summary>
     public void Start() => _timer ??= _time.CreateTimer(_ => Tick(), null, TickInterval, TickInterval);
 
-    /// <summary>Nothing can be recorded with this vatSys: the UI shows why.</summary>
-    public void Disable(string reason)
+    // Nothing can be recorded with this vatSys (or not by this extension): the UI shows why
+    void Disable(string reason)
     {
         DisabledReason = reason;
         OnStateChanged();

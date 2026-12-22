@@ -13,6 +13,7 @@ using VSCSExtension.Core.Playback.Audio;
 using VSCSExtension.Core.Radar;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Remote;
+using VSCSExtension.Core.Session.Messages;
 
 using VSCSExtension.Core.Capture.Messages;
 
@@ -580,6 +581,39 @@ public class RemoteHubTests
         recordings[1].TryGetProperty("frequencyHz", out _).ShouldBeFalse();
     }
 
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Blocked_IsForgotten_OnADisconnect(bool network)
+    {
+        using var hub = CreateHub();
+        _radio.Transmitting = true;
+        _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
+        _bus.Settle();
+
+        if (network) _bus.Publish(new NetworkDisconnected());
+        else _bus.Publish(new AfvDisconnected());
+        _bus.Settle();
+
+        (await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}"""))
+            .GetProperty("data").GetProperty("alerts").GetProperty("blocked").GetProperty("transmission")
+            .ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Playback_IsUnavailable_WhenNothingCanBeCaptured()
+    {
+        using var hub = CreateHub();
+
+        _bus.Publish(new CaptureUnavailable("the Say Again plugin is installed"));
+        _bus.Settle();
+
+        var state = (await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}"""))
+            .GetProperty("data").GetProperty("playback").GetProperty("state");
+        state.GetProperty("available").GetBoolean().ShouldBeFalse();
+        state.GetProperty("disabledReason").GetString().ShouldBe("the Say Again plugin is installed");
+    }
     [Fact]
     public async Task Blocked_ComesFromTheBus_AndShowsUntilSixSecondsAfterLettingGo()
     {

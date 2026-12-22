@@ -7,7 +7,8 @@ namespace VSCSExtension.Core.Capture;
 /// <summary>
 /// Cuts one receiver's audio into transmissions by AFV's speaker markers (who is transmitting): with 150 ms before,
 /// 350 ms after so that a pause doesn't cut it in two, at least 250 ms long, and cut every 90 s. Publishes
-/// <see cref="IncomingTransmissionStarted"/> and <see cref="IncomingTransmissionEnded"/>.
+/// <see cref="IncomingTransmissionStarted"/> and <see cref="IncomingTransmissionEnded"/>, and while a station is heard
+/// over the controller's transmission, <see cref="BlockingStarted"/> and <see cref="BlockingEnded"/>.
 /// </summary>
 /// <remarks>Not thread-safe: the capture pipeline runs it on its thread. It takes its times from what it is given.</remarks>
 public sealed class MarkedSegmenter(IMessageBus bus, Action<RawRecording> finished)
@@ -32,6 +33,7 @@ public sealed class MarkedSegmenter(IMessageBus bus, Action<RawRecording> finish
     readonly List<string> _callsigns = [];
     int _maxSimultaneous;
     bool _blockedWhileTransmitting;
+    uint? _blockingOn; // the frequency BlockingStarted was published for, until BlockingEnded
 
     /// <summary>A transmission is being received, or is in its hangover.</summary>
     public bool Active => _state != State.Idle;
@@ -41,6 +43,12 @@ public sealed class MarkedSegmenter(IMessageBus bus, Action<RawRecording> finish
 
     /// <summary>AFV's speaker markers changed, at <paramref name="at"/>, before the audio they are heard in.</summary>
     public void Speakers(IReadOnlyList<string> current, uint frequencyHz, bool whileTransmitting, DateTime at)
+    {
+        FollowSpeakers(current, frequencyHz, whileTransmitting, at);
+        Block(whileTransmitting && current.Count > 0 ? current[0] : null, frequencyHz);
+    }
+
+    void FollowSpeakers(IReadOnlyList<string> current, uint frequencyHz, bool whileTransmitting, DateTime at)
     {
         if (current.Count > 0)
         {
@@ -90,6 +98,7 @@ public sealed class MarkedSegmenter(IMessageBus bus, Action<RawRecording> finish
     /// <summary>Drops anything in progress, and ends the transmission being received.</summary>
     public void Discard()
     {
+        Block(null, _frequency);
         if (_state != State.Idle) bus.Publish(new IncomingTransmissionEnded(_frequency));
         _buffer.Clear();
         _rxSamples = 0;
@@ -97,6 +106,21 @@ public sealed class MarkedSegmenter(IMessageBus bus, Action<RawRecording> finish
         _blockedWhileTransmitting = false;
         _state = State.Idle;
         ClearPreRoll();
+    }
+
+    // The station heard over the controller's transmission, or null when none is: publishes the change, if it is one
+    void Block(string? callsign, uint frequencyHz)
+    {
+        if (callsign is not null && _blockingOn is null)
+        {
+            _blockingOn = frequencyHz;
+            bus.Publish(new BlockingStarted(frequencyHz, callsign));
+        }
+        else if (callsign is null && _blockingOn is { } on)
+        {
+            _blockingOn = null;
+            bus.Publish(new BlockingEnded(on));
+        }
     }
 
     void Start(uint frequencyHz, DateTime at)

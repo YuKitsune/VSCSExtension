@@ -197,3 +197,82 @@ public sealed class CapturePipelineTests
         }
     }
 }
+
+/// <summary>Blocking: a station heard over the controller's transmission, which capture publishes.</summary>
+public sealed class BlockingCaptureTests
+{
+    const uint Frequency = 118_500_000;
+    static readonly SourceId Rx1 = SourceId.Receiver("rx1");
+    static readonly SourceId Rx2 = SourceId.Receiver("rx2");
+
+    readonly CaptureHarness _capture = new();
+    readonly List<object> _blocking = [];
+
+    public BlockingCaptureTests()
+    {
+        _capture.Bus.Subscribe<BlockingStarted>(_blocking.Add);
+        _capture.Bus.Subscribe<BlockingEnded>(_blocking.Add);
+    }
+
+    void Speakers(SourceId receiver, bool whileTransmitting, params string[] callsigns) =>
+        _capture.Capture.Speakers(receiver, Frequency, callsigns, whileTransmitting);
+
+    [Fact]
+    public void AStationHeardOverTheControllersTransmission_Blocks_UntilTheyStop()
+    {
+        Speakers(Rx1, whileTransmitting: true, "QFA1", "VOZ2");
+        Speakers(Rx1, whileTransmitting: true, "QFA1");
+        Speakers(Rx1, whileTransmitting: true);
+
+        _blocking.ShouldBe([new BlockingStarted(Frequency, "QFA1"), new BlockingEnded(Frequency)]);
+    }
+
+    [Fact]
+    public void Blocking_Ends_WhenTheControllerStopsTransmitting_ThoughTheStationIsStillHeard()
+    {
+        Speakers(Rx1, whileTransmitting: true, "QFA1");
+        Speakers(Rx1, whileTransmitting: false, "QFA1");
+        _capture.Play((Rx1, Tone(0.5)));
+        Speakers(Rx1, whileTransmitting: false);
+        _capture.Play((Rx1, Silence(0.5)));
+
+        _blocking.ShouldBe([new BlockingStarted(Frequency, "QFA1"), new BlockingEnded(Frequency)]);
+        _capture.Recordings.ShouldHaveSingleItem().BlockedWhileTransmitting.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void AStationHeard_WhenTheControllerIsNotTransmitting_DoesNotBlock()
+    {
+        Speakers(Rx1, whileTransmitting: false, "QFA1");
+        Speakers(Rx1, whileTransmitting: false);
+
+        _blocking.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void EachReceiver_Blocks_OnItsOwn()
+    {
+        Speakers(Rx1, whileTransmitting: true, "QFA1");
+        Speakers(Rx2, whileTransmitting: true, "QFA1");
+        Speakers(Rx1, whileTransmitting: true);
+
+        _blocking.ShouldBe([
+            new BlockingStarted(Frequency, "QFA1"),
+            new BlockingStarted(Frequency, "QFA1"),
+            new BlockingEnded(Frequency),
+        ]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Blocking_Ends_WhenTheReceiverGoes_OrTransmissionsAreWiped(bool wiped)
+    {
+        Speakers(Rx1, whileTransmitting: true, "QFA1");
+
+        if (wiped) _capture.Capture.Wipe(WipeKind.Transmissions);
+        else _capture.Capture.Gone(Rx1);
+
+        _blocking.ShouldBe([new BlockingStarted(Frequency, "QFA1"), new BlockingEnded(Frequency)]);
+    }
+}

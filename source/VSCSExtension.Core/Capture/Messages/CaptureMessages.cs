@@ -70,3 +70,18 @@ public enum WipeKind
 /// the wipe was published before this, and none from after.
 /// </summary>
 public sealed record CaptureWiped(WipeKind Kind);
+
+/// <summary>
+/// A receiver on the frequency started hearing a station over the controller's transmission: they block each other.
+/// Each is followed by a <see cref="BlockingEnded"/> from the same receiver.
+/// </summary>
+/// <param name="FrequencyHz">The frequency.</param>
+/// <param name="Callsign">The station heard.</param>
+public sealed record BlockingStarted(uint FrequencyHz, string Callsign);
+
+/// <summary>The receiver no longer hears a station over the controller's transmission on the frequency.</summary>
+public sealed record BlockingEnded(uint FrequencyHz);
+
+/// <summary>Nothing can be captured, and so recorded, with this vatSys (or not by this extension).</summary>
+/// <param name="Reason">Why, for the UI.</param>
+public sealed record CaptureUnavailable(string Reason);

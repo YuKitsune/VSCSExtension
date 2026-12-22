@@ -17,8 +17,10 @@ using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Remote;
 using VSCSExtension.Core.Session;
 using VSCSExtension.Hosting;
+using VSCSExtension.Media;
 using VSCSExtension.VatSys;
-using VSCSExtension.VatSys.Hooks;
+using VSCSExtension.VatSys.Attachments;
+using VSCSExtension.VatSys.Input;
 using VSCSExtension.Windows;
 using vatsys;
 using vatsys.Plugin;
@@ -106,7 +108,7 @@ public class Extension : IExtension
             .AddSingleton<WebServer>()
 
             // Recording and replay (the SAY AGAIN and PLAY BACK keys), AFK, the alerts, and the media effects. Each saves
-            // its own section of the settings. VatSysHooks hooks them into vatSys's audio.
+            // its own section of the settings. AudioAttachments attaches them to vatSys's audio.
             .AddSingleton<SettingsProvider>()
             .AddSingleton<ISettingsProvider<PlaybackSettings>>(sp => sp.GetRequiredService<SettingsProvider>())
             .AddSingleton<ISettingsProvider<AlertSettings>>(sp => sp.GetRequiredService<SettingsProvider>())
@@ -121,7 +123,11 @@ public class Extension : IExtension
             .AddSingleton<AlertService>()
             .AddSingleton<AudioActivityTracker>()
             .AddSingleton<AudioEffects>()
-            .AddSingleton<VatSysHooks>();
+            .AddSingleton<IEffectsState>(sp => sp.GetRequiredService<AudioEffects>())
+            .AddSingleton<SayAgainPluginGuard>()
+            .AddSingleton<AudioAttachments>()
+            .AddSingleton<WindowsMediaEffects>()
+            .AddSingleton<ReplayKeybinds>();
     }
 
     public Task StartAsync(IServiceProvider serviceProvider, CancellationToken cancellationToken)
@@ -163,7 +169,7 @@ public class Extension : IExtension
         serviceProvider.GetRequiredService<AfkService>().Start();
         serviceProvider.GetRequiredService<PlaybackService>().Start();
         serviceProvider.GetRequiredService<AlertService>().Start();
-        serviceProvider.GetRequiredService<VatSysHooks>().Start();
+        StartAudio(serviceProvider);
 
         _webServer = serviceProvider.GetRequiredService<WebServer>();
         var warning = _webServer.Start();
@@ -188,6 +194,30 @@ public class Extension : IExtension
 
         logger.LogInformation("{Name} started at {Url}", Name, _webServer.LocalUrl);
         return Task.CompletedTask;
+    }
+
+    // vatSys's audio (recording and replay), the media effects, the handoff alerts and the replay keybinds: none of them
+    // if the Say Again plugin is running, as it has them all too, and none if vatSys's audio can't be reached
+    void StartAudio(IServiceProvider serviceProvider)
+    {
+        if (!serviceProvider.GetRequiredService<SayAgainPluginGuard>().Claim()) return;
+        if (!serviceProvider.GetRequiredService<AudioAttachments>().Start()) return;
+
+        serviceProvider.GetRequiredService<WindowsMediaEffects>().Start();
+        try
+        {
+            var handoff = new HandoffMonitor(serviceProvider.GetRequiredService<AlertService>(), serviceProvider.GetRequiredService<TimeProvider>(),
+                serviceProvider.GetRequiredService<ILoggerFactory>().CreateLogger<HandoffMonitor>(), _errorWindow);
+            handoff.Start();
+            _stopActions.Push(handoff.Dispose);
+        }
+        catch (Exception ex)
+        {
+            _errorWindow.ShowError(serviceProvider.GetRequiredService<ILogger<Extension>>(),
+                "Handoff alerts are unavailable. Everything else still works.", ex);
+        }
+
+        serviceProvider.GetRequiredService<ReplayKeybinds>().Start();
     }
 
     // Undo all that StartAsync did.

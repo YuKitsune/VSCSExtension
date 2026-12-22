@@ -14,7 +14,7 @@ using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Playback.Audio;
 using VSCSExtension.Core.Radio;
 
-namespace VSCSExtension.VatSys.Hooks;
+namespace VSCSExtension.VatSys;
 
 /// <summary>
 /// Every use of vatSys / AFV internals lives here, so a vatSys update only breaks one file.

@@ -1,7 +1,7 @@
 using System;
 using NAudio.Wave;
 
-namespace VSCSExtension.Core.Playback.Audio;
+namespace VSCSExtension.VatSys.Attachments;
 
 /// <summary>
 /// Mains background noise: a faint 50 Hz mains hum for your own frequency transmissions, measured off the background of an
