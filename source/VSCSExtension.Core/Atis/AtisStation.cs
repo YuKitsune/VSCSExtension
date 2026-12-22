@@ -7,16 +7,11 @@ namespace VSCSExtension.Core.Atis;
 /// <param name="Frequency">Its frequency, in Hz, as Audio for VATSIM has it (118100000).</param>
 /// <param name="Latitude">Where it transmits from, in degrees: its aerodrome.</param>
 /// <param name="Longitude">Where it transmits from, in degrees.</param>
-/// <param name="Own">The controller's own ATIS, broadcast from this vatSys.</param>
-/// <param name="Letter">Its letter, if known. Only the controller's own ATIS's is: another's would need its text from
-/// the network, which the extension does not ask for.</param>
 public sealed record AtisStation(
     string Callsign,
     uint Frequency,
     double Latitude,
-    double Longitude,
-    bool Own,
-    char? Letter = null)
+    double Longitude)
 {
     /// <summary>The aerodrome: the callsign before its underscore (YMML).</summary>
     public string Aerodrome

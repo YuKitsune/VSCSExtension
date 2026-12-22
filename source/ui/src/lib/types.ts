@@ -22,8 +22,6 @@ export type CoordinationLine = {
     state: LineState;
     available: boolean;
     facility: Facility;
-    /** The other end is the controller's own, as their own ATIS is. */
-    own: boolean;
 };
 
 export type RadioStation = {

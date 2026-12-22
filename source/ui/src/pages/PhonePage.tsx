@@ -160,13 +160,14 @@ function useSize(ref: RefObject<HTMLElement | null>) {
     return {width, height};
 }
 
-// Hotlines and coldlines show which they are by their colour, so only monitor lines and ATISes are labelled
+// Hotlines and coldlines show which they are by their colour, and ATISes by the filter they are under, so only monitor
+// lines are labelled
 const TYPE_LABELS: Record<LineType, string | undefined> = {
     hotline: undefined,
     coldline: undefined,
     monitorIn: "MON IN",
     monitorOut: "MON OUT",
-    atisMonitor: "ATIS",
+    atisMonitor: undefined,
 };
 
 export function LineKey({line}: {line: CoordinationLine}) {
