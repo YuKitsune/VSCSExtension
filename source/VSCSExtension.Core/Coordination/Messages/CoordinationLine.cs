@@ -71,9 +71,9 @@ public readonly record struct LineKey(string Provider, string Id)
 /// <param name="Available">False when the line cannot be called now, for example because nobody is at the other end.</param>
 /// <param name="Facility">The kind of position at the other end, which the direct access filters go by.</param>
 /// <param name="Busy">The line is idle, and the other end rejected the call this controller last made on it, a moment
-/// ago. Coordination sets it; providers leave it false.</param>
+/// ago (for a few seconds).</param>
 /// <param name="QueuePosition">Ringing in: the call's place in the call queue, in the order the calls rang in, from 0
-/// for the first in line. Coordination sets it; providers leave it null.</param>
+/// for the first in line. Null when the line is not ringing in.</param>
 public sealed record CoordinationLine(
     LineKey Key,
     IReadOnlyList<string> Label,

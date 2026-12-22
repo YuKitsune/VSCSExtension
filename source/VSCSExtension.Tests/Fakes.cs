@@ -56,14 +56,6 @@ sealed class FakeCoordinationProvider(string id) : ICoordinationProvider
 
     public void RaiseLinesChanged() => Bus?.Publish(new ProviderLinesChanged(Id));
 
-    /// <summary>Changes a line's state, and publishes the lines changing.</summary>
-    public void SetState(string lineId, LineState state)
-    {
-        var index = Lines.FindIndex(l => l.Key.Id == lineId);
-        Lines[index] = Lines[index] with { State = state };
-        RaiseLinesChanged();
-    }
-
     public Task Call(string lineId, CancellationToken cancellationToken)
     {
         Calls.Add($"call {lineId}");
