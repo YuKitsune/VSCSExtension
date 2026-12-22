@@ -1,16 +1,20 @@
 using System.Reflection;
 using Microsoft.Extensions.Logging;
 using vatsys;
+using VSCSExtension.Core;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Radio;
-using VSCSExtension.VatSys.Hooks;
+using VSCSExtension.Core.Radio.Messages;
 
 namespace VSCSExtension.VatSys;
 
 /// <summary>
-/// vatSys's VSCS frequencies, through vatSys's public plugin API.
+/// vatSys's VSCS frequencies, through vatSys's public plugin API. Publishes <see cref="RadioStationsChanged"/>,
+/// <see cref="OwnTransmissionStarted"/> and <see cref="OwnTransmissionEnded"/>.
 /// </summary>
-sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioProvider, IDisposable
+sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> logger)
+    : IRadioProvider, IStartable, IDisposable
 {
     readonly object _gate = new();
 
@@ -32,10 +36,6 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
             ?.GetSetMethod(nonPublic: true);
         return setter is null ? null : value => setter.Invoke(null, [value]);
     });
-
-    public event EventHandler? StationsChanged;
-
-    public event EventHandler? TransmittingChanged;
 
     public bool Transmitting
     {
@@ -313,10 +313,15 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
     {
         lock (_gate)
         {
-            _transmitting = Audio.Transmitting;
-        }
+            var transmitting = Audio.Transmitting;
+            if (transmitting != _transmitting)
+            {
+                if (transmitting) bus.Publish(new OwnTransmissionStarted());
+                else bus.Publish(new OwnTransmissionEnded());
+            }
 
-        TransmittingChanged?.Invoke(this, EventArgs.Empty);
+            _transmitting = transmitting;
+        }
     }
 
     // Runs on vatSys's UI thread: vatSys raises its events there.
@@ -358,14 +363,13 @@ sealed class VatSysRadioProvider(ILogger<VatSysRadioProvider> logger) : IRadioPr
             {
                 _snapshot = snapshot;
             }
+
+            bus.Publish(new RadioStationsChanged(snapshot));
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Cannot read the vatSys frequencies");
-            return;
         }
-
-        StationsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     void Subscribe(VSCSFrequency frequency)

@@ -2,6 +2,10 @@ using Shouldly;
 using VSCSExtension.Core.Playback;
 using VSCSExtension.Core.Playback.Audio;
 
+using VSCSExtension.Core.AudioProcessing;
+
+using VSCSExtension.Core.Capture.Messages;
+
 namespace VSCSExtension.Tests;
 
 public class ClipTests

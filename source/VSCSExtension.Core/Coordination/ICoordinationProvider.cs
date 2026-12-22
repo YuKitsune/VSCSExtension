@@ -1,3 +1,5 @@
+using VSCSExtension.Core.Coordination.Messages;
+
 namespace VSCSExtension.Core.Coordination;
 
 /// <summary>
@@ -5,7 +7,7 @@ namespace VSCSExtension.Core.Coordination;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A provider can raise <see cref="LinesChanged"/> on any thread. The methods can be called on any thread, so a
+/// A provider publishes <see cref="ProviderLinesChanged"/>, from any thread. The methods can be called on any thread, so a
 /// provider must switch to the thread its system needs.
 /// </para>
 /// </remarks>
@@ -20,11 +22,6 @@ public interface ICoordinationProvider
     /// The provider's lines now. Each <see cref="CoordinationLine.Key"/> has this provider's <see cref="Id"/>.
     /// </summary>
     IReadOnlyList<CoordinationLine> GetLines();
-
-    /// <summary>
-    /// Raised when a line is added or removed, or when a line's state or details change.
-    /// </summary>
-    event EventHandler? LinesChanged;
 
     /// <summary>Calls the other end of an idle line.</summary>
     Task Call(string lineId, CancellationToken cancellationToken);

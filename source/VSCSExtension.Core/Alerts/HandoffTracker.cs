@@ -1,29 +1,10 @@
 using System;
+using VSCSExtension.Core.Alerts.Messages;
 using System.Collections.Generic;
 
 namespace VSCSExtension.Core.Alerts;
 
-/// <summary>One flight plan's handoff state, as vatSys shows it right now.</summary>
-public struct TrackSnapshot
-{
-    /// <summary>The callsign. Only ever held in memory, never logged.</summary>
-    public string Key;
-    /// <summary>Being handed to you (vatSys's HandoverIn state).</summary>
-    public bool HandoffIn;
-    /// <summary>Being handed by you to someone else (HandoverOut).</summary>
-    public bool HandoffOut;
-    /// <summary>You have jurisdiction.</summary>
-    public bool TrackedByMe;
-
-    public TrackSnapshot(string key, bool handoffIn, bool handoffOut, bool trackedByMe)
-    {
-        Key = key;
-        HandoffIn = handoffIn;
-        HandoffOut = handoffOut;
-        TrackedByMe = trackedByMe;
-    }
-}
-
+/// <summary>What <see cref="HandoffTracker"/> reports: a tone to play.</summary>
 public enum HandoffEvent { Incoming, Repeat, Accepted }
 
 /// <summary>
@@ -50,7 +31,7 @@ public sealed class HandoffTracker
 
     /// <param name="tracks">Every flight plan vatSys has.</param>
     /// <param name="repeat">How often to repeat while a handoff to you waits, or null for no repeat.</param>
-    public List<HandoffEvent> Update(IEnumerable<TrackSnapshot> tracks, DateTime now, bool enabled, TimeSpan? repeat)
+    public List<HandoffEvent> Update(IEnumerable<HandoffTrack> tracks, DateTime now, bool enabled, TimeSpan? repeat)
     {
         var events = new List<HandoffEvent>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -58,21 +39,21 @@ public sealed class HandoffTracker
 
         foreach (var t in tracks)
         {
-            if (string.IsNullOrEmpty(t.Key) || !seen.Add(t.Key)) continue;
+            if (string.IsNullOrEmpty(t.Callsign) || !seen.Add(t.Callsign)) continue;
 
-            if (t.HandoffOut) outgoing.Add(t.Key);
-            if (outgoing.Contains(t.Key) && !t.TrackedByMe)
+            if (t.HandoffOut) outgoing.Add(t.Callsign);
+            if (outgoing.Contains(t.Callsign) && !t.TrackedByMe)
             {
-                outgoing.Remove(t.Key);
+                outgoing.Remove(t.Callsign);
                 events.Add(HandoffEvent.Accepted);
             }
             else if (!t.HandoffOut)
             {
-                outgoing.Remove(t.Key); // withdrawn, or refused and back with you
+                outgoing.Remove(t.Callsign); // withdrawn, or refused and back with you
             }
 
-            if (t.HandoffIn) { if (incoming.Add(t.Key)) newIncoming = true; }
-            else incoming.Remove(t.Key); // accepted, refused or withdrawn
+            if (t.HandoffIn) { if (incoming.Add(t.Callsign)) newIncoming = true; }
+            else incoming.Remove(t.Callsign); // accepted, refused or withdrawn
         }
 
         // Plans that have gone: forget them, silently.

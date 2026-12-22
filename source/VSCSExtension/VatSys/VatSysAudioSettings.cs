@@ -1,7 +1,11 @@
 using System.Collections;
 using System.Reflection;
 using vatsys;
+using Microsoft.Extensions.Logging;
+using VSCSExtension.Core;
 using VSCSExtension.Core.Audio;
+using VSCSExtension.Core.Audio.Messages;
+using VSCSExtension.Core.Messaging;
 
 namespace VSCSExtension.VatSys;
 
@@ -12,9 +16,11 @@ namespace VSCSExtension.VatSys;
 /// <remarks>
 /// The volumes on the frequencies and the coordination lines are public. The tones' and alerts' volumes and the devices
 /// are not (nor are their types), so they are found by reflection; if a vatSys update changes them, those settings say
-/// they are not available. Use through <see cref="VatSysThread"/>.
+/// they are not available. Use through <see cref="VatSysThread"/>. Publishes <see cref="AudioKeysChanged"/> and
+/// <see cref="AudioDevicesChanged"/> as they change in vatSys.
 /// </remarks>
-sealed class VatSysAudioSettings : IAudioSettings
+sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> logger)
+    : IAudioSettings, IStartable, IDisposable
 {
     const BindingFlags AnyInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
@@ -60,6 +66,7 @@ sealed class VatSysAudioSettings : IAudioSettings
         typeof(AFV).GetEvent("InputVolumeStream", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
 
     readonly object _levelLock = new();
+    bool _started; // on vatSys's UI thread
     Action<double>? _inputLevel;
     Delegate? _streamHandler;
     PropertyInfo? _peakVu;
@@ -102,21 +109,59 @@ sealed class VatSysAudioSettings : IAudioSettings
         if (_peakVu?.GetValue(e) is float level) _inputLevel?.Invoke(level);
     }
 
-    // vatSys's own event, raised when a device is plugged in or out, or chosen in its audio settings; and connecting to
-    // AFV or disconnecting, which locks or unlocks the speaker and realistic HF
-    public event EventHandler? DevicesChanged
+    /// <summary>
+    /// Starts publishing the keys and devices as they change in vatSys. Call on vatSys's UI thread.
+    /// </summary>
+    public void Start()
     {
-        add
+        if (_started) return;
+        _started = true;
+        // vatSys raises an event for Mute Input only (its setup page's key, or its mute toggle key). Speaker Tones
+        // changes only on its VSCS setup page, which ours replaces.
+        Audio.MuteInputChanged += OnKeysChanged;
+        // A device plugged in or out, or chosen in vatSys's audio settings; and connecting to AFV or disconnecting,
+        // which locks or unlocks the speaker and realistic HF
+        Audio.DevicesChanged += OnDevicesChanged;
+        AFV.Connected += OnDevicesChanged;
+        AFV.Disconnected += OnDevicesChanged;
+    }
+
+    /// <summary>Stops publishing. Call on vatSys's UI thread.</summary>
+    public void Stop()
+    {
+        if (!_started) return;
+        _started = false;
+        Audio.MuteInputChanged -= OnKeysChanged;
+        Audio.DevicesChanged -= OnDevicesChanged;
+        AFV.Connected -= OnDevicesChanged;
+        AFV.Disconnected -= OnDevicesChanged;
+    }
+
+    public void Dispose() => VatSysThread.Run(Stop);
+
+    // vatSys's events: vatSys must never see an exception
+    void OnKeysChanged(object? sender, EventArgs e)
+    {
+        try
         {
-            Audio.DevicesChanged += value;
-            AFV.Connected += value;
-            AFV.Disconnected += value;
+            bus.Publish(new AudioKeysChanged(GetKeys()));
         }
-        remove
+        catch (Exception ex)
         {
-            Audio.DevicesChanged -= value;
-            AFV.Connected -= value;
-            AFV.Disconnected -= value;
+            logger.LogWarning("audio keys refresh failed: {Error}", ex.GetType().Name);
+        }
+    }
+
+    async void OnDevicesChanged(object? sender, EventArgs e)
+    {
+        try
+        {
+            bus.Publish(new AudioDevicesChanged(await GetDevices(CancellationToken.None)));
+        }
+        catch (Exception ex)
+        {
+            // The UIs keep the devices they have; they ask again on opening the settings
+            logger.LogWarning("audio devices refresh failed: {Error}", ex.GetType().Name);
         }
     }
 
@@ -236,14 +281,6 @@ sealed class VatSysAudioSettings : IAudioSettings
             Audio.VSCSTonesToSpeaker = value;
             return GetKeys();
         });
-    }
-
-    // vatSys raises an event for Mute Input only (its setup page's key, or its mute toggle key). Speaker Tones changes
-    // only on its VSCS setup page, which ours replaces.
-    public event EventHandler? KeysChanged
-    {
-        add => Audio.MuteInputChanged += value;
-        remove => Audio.MuteInputChanged -= value;
     }
 
     // The speaker is one of vatSys's additional device pairs: an output only, marked as a speaker. As vatSys's audio

@@ -1,25 +1,6 @@
+using VSCSExtension.Core.Coordination.Messages;
+
 namespace VSCSExtension.Core.Coordination;
-
-/// <summary>
-/// The kind of position at the other end of a line. The direct access filters (ENR, TCU, AD, ATIS) go by it.
-/// </summary>
-public enum Facility
-{
-    /// <summary>Not known, or none of the others. Shown only under ALL.</summary>
-    Unknown,
-
-    /// <summary>En route: centre, flight service and radio positions (CTR, FSS, RDO).</summary>
-    Enroute,
-
-    /// <summary>Terminal: approach, departures and flow (APP, DEP, FMP).</summary>
-    Terminal,
-
-    /// <summary>Aerodrome: tower, ground, delivery and apron (TWR, GND, DEL, RMP).</summary>
-    Aerodrome,
-
-    /// <summary>An ATIS.</summary>
-    Atis
-}
 
 /// <summary>
 /// Works out a position's <see cref="Facility"/> from its callsign.

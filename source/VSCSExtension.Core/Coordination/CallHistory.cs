@@ -1,42 +1,15 @@
+using VSCSExtension.Core.Messaging;
+using VSCSExtension.Core.Coordination.Messages;
+
 namespace VSCSExtension.Core.Coordination;
-
-/// <summary>Which way a call went.</summary>
-public enum CallDirection
-{
-    /// <summary>The other end called this controller.</summary>
-    Incoming,
-
-    /// <summary>This controller called the other end.</summary>
-    Outgoing
-}
-
-/// <summary>
-/// A call in the history, as the telephone page's call list shows it.
-/// </summary>
-/// <param name="Id">The entry's ID, unique while the extension runs.</param>
-/// <param name="Line">The line the call was on.</param>
-/// <param name="Name">The position at the other end, as its key shows it.</param>
-/// <param name="Callsign">The callsign at the other end, if one was known.</param>
-/// <param name="Direction">Which way the call went.</param>
-/// <param name="Time">When the call started.</param>
-/// <param name="Answered">The voice path opened.</param>
-/// <param name="Ended">The call is over.</param>
-public sealed record CallRecord(
-    long Id,
-    LineKey Line,
-    string Name,
-    string? Callsign,
-    CallDirection Direction,
-    DateTimeOffset Time,
-    bool Answered,
-    bool Ended);
 
 /// <summary>
 /// The calls of this session, newest first, worked out from the lines' states as they change: a line that starts
 /// ringing in is an incoming call, one that starts ringing out an outgoing call, and either is answered once it
 /// connects. A line that connects at once (a hotline) is outgoing if this controller called it, and incoming if not.
+/// Follows <see cref="LinesChanged"/> and <see cref="LineDialled"/>, and publishes <see cref="CallHistoryChanged"/>.
 /// </summary>
-public sealed class CallHistory
+public sealed class CallHistory : IDisposable
 {
     /// <summary>The most calls kept. The oldest go first.</summary>
     public const int MaxCalls = 100;
@@ -45,6 +18,8 @@ public sealed class CallHistory
     static readonly TimeSpan DialledWindow = TimeSpan.FromSeconds(10);
 
     readonly TimeProvider _time;
+    readonly IMessageBus _bus;
+    readonly IDisposable[] _subscriptions;
     readonly object _gate = new();
     readonly List<CallRecord> _calls = [];
     readonly Dictionary<LineKey, LineState> _states = [];
@@ -52,13 +27,16 @@ public sealed class CallHistory
     readonly Dictionary<LineKey, DateTimeOffset> _dialled = [];
     long _nextId = 1;
 
-    public CallHistory(TimeProvider time)
+    public CallHistory(TimeProvider time, IMessageBus bus)
     {
         _time = time;
+        _bus = bus;
+        _subscriptions =
+        [
+            bus.Subscribe<LinesChanged>(m => Update(m.Lines)),
+            bus.Subscribe<LineDialled>(m => NoteDialled(m.Line)),
+        ];
     }
-
-    /// <summary>Raised when the calls change.</summary>
-    public event EventHandler? Changed;
 
     /// <summary>The calls, newest first.</summary>
     public IReadOnlyList<CallRecord> GetCalls()
@@ -69,8 +47,24 @@ public sealed class CallHistory
         }
     }
 
-    /// <summary>Notes that this controller called the line, so the call it makes counts as outgoing.</summary>
-    public void NoteDialled(LineKey line)
+    /// <summary>Forgets the calls. A call still going on is not recorded again.</summary>
+    public void Clear()
+    {
+        lock (_gate)
+        {
+            _calls.Clear();
+            _current.Clear();
+            Publish();
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach (var subscription in _subscriptions) subscription.Dispose();
+    }
+
+    // This controller called the line, so the call it makes counts as outgoing
+    void NoteDialled(LineKey line)
     {
         lock (_gate)
         {
@@ -78,12 +72,12 @@ public sealed class CallHistory
         }
     }
 
-    /// <summary>Takes in the lines as they are now, and records the calls their changes make.</summary>
-    public void Update(IReadOnlyList<CoordinationLine> lines)
+    // Takes in the lines as they are now, and records the calls their changes make
+    void Update(IReadOnlyList<CoordinationLine> lines)
     {
-        var changed = false;
         lock (_gate)
         {
+            var changed = false;
             var now = _time.GetUtcNow();
             var seen = new HashSet<LineKey>();
             foreach (var line in lines)
@@ -103,25 +97,13 @@ public sealed class CallHistory
                 _states.Remove(key);
                 changed |= End(key);
             }
-        }
 
-        if (changed)
-        {
-            Changed?.Invoke(this, EventArgs.Empty);
+            if (changed) Publish();
         }
     }
 
-    /// <summary>Forgets the calls. A call still going on is not recorded again.</summary>
-    public void Clear()
-    {
-        lock (_gate)
-        {
-            _calls.Clear();
-            _current.Clear();
-        }
-
-        Changed?.Invoke(this, EventArgs.Empty);
-    }
+    // Under _gate, so the calls are published in the order they changed
+    void Publish() => _bus.Publish(new CallHistoryChanged(_calls.ToList()));
 
     bool Apply(CoordinationLine line, LineState before, DateTimeOffset now)
     {

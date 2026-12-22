@@ -1,141 +1,95 @@
 import {create} from "zustand";
+import {afkEvents, afkUnlinked, type AfkFeatureState} from "./features/afk.ts";
+import {alertsEvents, alertsUnlinked, type AlertsState} from "./features/alerts.ts";
+import {audioEvents, audioUnlinked, type AudioState} from "./features/audio.ts";
+import {
+    coordinationEvents,
+    coordinationUnlinked,
+    DEFAULT_LINE_COLOURS,
+    type CoordinationState,
+} from "./features/coordination.ts";
+import type {EventHandlers} from "./features/feature.ts";
+import {playbackEvents, playbackUnlinked, type PlaybackFeatureState} from "./features/playback.ts";
+import {radioEvents, radioUnlinked, type RadioState} from "./features/radio.ts";
+import {remoteAccessEvents, remoteAccessUnlinked, type RemoteAccessState} from "./features/remote-access.ts";
+import {sessionEvents, sessionUnlinked, type SessionState} from "./features/session.ts";
+import {isDesktopWindow, windowEvents, windowInitial, type WindowState} from "./features/window.ts";
 import type {Filter} from "./filters.ts";
-import {emitInputLevel} from "./input-level.ts";
 import {transport} from "./transport.ts";
 import type {
-    AfkState,
     AlertSettings,
-    AudioDevices,
-    AudioKeys,
-    AudioVolumes,
-    BlockedState,
-    CallRecord,
     Command,
     CoordinationLine,
-    DirectAccessTab,
     EffectsSettings,
     LineColours,
     LineKey,
     PlaybackSettings,
-    PlaybackState,
     RadioStation,
-    Recording,
-    RemoteAccessInfo,
-    SelectedPilot,
-    SessionInfo,
     StateSnapshot,
 } from "./types.ts";
+
+export {DEFAULT_LINE_COLOURS} from "./features/coordination.ts";
+export {isDesktopWindow} from "./features/window.ts";
 
 /** A menu shown over the main area, as in the vacs client: the settings, the telephone page, or the PLAY BACK list. */
 export type Menu = "settings" | "telephone" | "playback";
 
-type VscsState = {
-    /** The WebSocket to the extension is open and the state has loaded. */
-    linked: boolean;
-    session: SessionInfo;
-    /** The pilot selected on the radar, or null. */
-    selectedPilot: SelectedPilot | null;
-    lines: CoordinationLine[];
-    /** The direct access tabs, with their keys at their cells. */
-    tabs: DirectAccessTab[];
-    /** The ID of the chosen tab. The first tab, if it is not there. */
-    activeTab: string | undefined;
-    stations: RadioStation[];
-    transmitting: boolean;
-    audioKeys: AudioKeys;
-    /** The calls of this session, newest first. */
-    calls: CallRecord[];
-    /** The direct access filter (the tabs down the right of the keys): which kinds of position show. */
-    filter: Filter;
-    /** The open menu, if any, over the panels. */
-    menu: Menu | undefined;
-    /** The line keys' colours, from the vatSys profile. */
-    lineColours: LineColours;
-    /** The zoom of the UI, where 1 is the size of the vacs client. */
-    zoom: number;
-    /** The window, or the browser, is full screen. */
-    fullscreen: boolean;
-    /** The vatSys window is kept above other windows. */
-    alwaysOnTop: boolean;
-    /** The vatSys window is shrunk to one key (mini mode). */
-    mini: boolean;
-    /** The ID of the frequency the last transmission was received on, if any since the UI linked. */
-    lastReceived: string | undefined;
-    /** The last error from a command, shown in the info grid until the next command. */
-    error: string | undefined;
-    /**
-     * vatSys's volumes, audio devices, and access from other devices, once the settings have asked for them. Every
-     * UI is told when any changes them, so each settings page follows the others.
-     */
-    volumes: AudioVolumes | undefined;
-    audioDevices: AudioDevices | undefined;
-    remoteAccess: RemoteAccessInfo | undefined;
-    /** Recording and replay, for the SAY AGAIN key and PLAY BACK. Undefined until the state has loaded. */
-    playback: PlaybackState | undefined;
-    /** The PLAY BACK list, newest first. */
-    playbackRecordings: Recording[];
-    /** AFK (away from keyboard) is on. */
-    afk: AfkState;
-    /** Who blocked the controller, and where (the SAY AGAIN key shows BLOCKED, and the frequencies flash red). */
-    blocked: BlockedState;
-    /** Each feature's settings, once the state has loaded. */
-    playbackSettings: PlaybackSettings | undefined;
-    alertSettings: AlertSettings | undefined;
-    effectsSettings: EffectsSettings | undefined;
-};
+// Each feature's state is in its file in features/, with what it is while not linked and how it follows the events
+type VscsState = SessionState &
+    CoordinationState &
+    RadioState &
+    AudioState &
+    PlaybackFeatureState &
+    AlertsState &
+    AfkFeatureState &
+    RemoteAccessState &
+    WindowState & {
+        /** The WebSocket to the extension is open and the state has loaded. */
+        linked: boolean;
+        /** The direct access filter (the tabs down the right of the keys): which kinds of position show. */
+        filter: Filter;
+        /** The open menu, if any, over the panels. */
+        menu: Menu | undefined;
+        /** The last error from a command, shown in the info grid until the next command. */
+        error: string | undefined;
+    };
 
-const NOT_BLOCKED: BlockedState = {transmission: null, frequencies: []};
-
-/** The colours of vatSys's own profile, until the extension sends the profile's (or if it has none). */
-export const DEFAULT_LINE_COLOURS: LineColours = {
-    hotline: "#ebeb00",
-    openHotline: "#00eb00",
-    coldline: "#00ebeb",
-    openColdline: "#5b447a",
-};
-
-// The UI's own view of the window, kept when the link to the extension drops
-type ViewState = "filter" | "zoom" | "fullscreen" | "alwaysOnTop" | "mini";
+// The UI's own view, kept when the link to the extension drops
+type ViewState = keyof WindowState | "filter";
 
 // Everything that comes from the extension, and the menus and errors over it: what the UI shows while not linked
 const UNLINKED: Omit<VscsState, ViewState> = {
+    ...sessionUnlinked,
+    ...coordinationUnlinked,
+    ...radioUnlinked,
+    ...audioUnlinked,
+    ...playbackUnlinked,
+    ...alertsUnlinked,
+    ...afkUnlinked,
+    ...remoteAccessUnlinked,
     linked: false,
-    session: {connected: false, callsign: null, canTransmit: false, positionId: null},
-    selectedPilot: null,
-    lines: [],
-    tabs: [],
-    activeTab: undefined,
-    stations: [],
-    lastReceived: undefined,
-    transmitting: false,
-    audioKeys: {muteInput: false, speakerTones: false},
-    calls: [],
     menu: undefined,
-    lineColours: DEFAULT_LINE_COLOURS,
     error: undefined,
-    volumes: undefined,
-    audioDevices: undefined,
-    remoteAccess: undefined,
-    playback: undefined,
-    playbackRecordings: [],
-    afk: {on: false, periods: []},
-    blocked: NOT_BLOCKED,
-    playbackSettings: undefined,
-    alertSettings: undefined,
-    effectsSettings: undefined,
+};
+
+// Every feature's events, by name
+const EVENTS: EventHandlers<VscsState> = {
+    ...sessionEvents,
+    ...coordinationEvents,
+    ...radioEvents,
+    ...audioEvents,
+    ...playbackEvents,
+    ...alertsEvents,
+    ...afkEvents,
+    ...remoteAccessEvents,
+    ...windowEvents,
 };
 
 export const useVscsStore = create<VscsState>()(() => ({
     ...UNLINKED,
+    ...windowInitial,
     filter: "all",
-    zoom: 1,
-    fullscreen: false,
-    alwaysOnTop: false,
-    mini: false,
 }));
-
-/** The UI is in the vatSys window (?desktop), not a browser. */
-export const isDesktopWindow = new URLSearchParams(window.location.search).has("desktop");
 
 export const openMenu = (menu: Menu) => useVscsStore.setState({menu});
 
@@ -274,85 +228,9 @@ export function connectToExtension() {
         // Nothing from the extension stays on show once the link drops: it may have changed, or gone, meanwhile
         onClose: () => useVscsStore.setState(UNLINKED),
         onEvent: (name, payload) => {
-            switch (name) {
-                case "session":
-                    useVscsStore.setState({session: payload as SessionInfo});
-                    break;
-                case "radar:selected_pilot":
-                    useVscsStore.setState({selectedPilot: payload as SelectedPilot | null});
-                    break;
-                case "coordination:lines":
-                    useVscsStore.setState({lines: payload as CoordinationLine[]});
-                    break;
-                case "coordination:tabs":
-                    useVscsStore.setState({tabs: payload as DirectAccessTab[]});
-                    break;
-                case "radio:stations":
-                    useVscsStore.setState(state => {
-                        const stations = payload as RadioStation[];
-                        // A frequency that has started receiving is where the last transmission was received
-                        const started = stations.find(
-                            s => s.receiving && !state.stations.some(old => old.id === s.id && old.receiving),
-                        );
-                        return {stations, lastReceived: started?.id ?? state.lastReceived};
-                    });
-                    break;
-                case "window:mini":
-                    if (isDesktopWindow) {
-                        useVscsStore.setState({mini: payload as boolean});
-                    }
-                    break;
-                case "window:always_on_top":
-                    useVscsStore.setState({alwaysOnTop: payload as boolean});
-                    break;
-                case "audio:volumes":
-                    useVscsStore.setState({volumes: payload as AudioVolumes});
-                    break;
-                case "audio:devices":
-                    useVscsStore.setState({audioDevices: payload as AudioDevices});
-                    break;
-                case "remote_access":
-                    useVscsStore.setState({remoteAccess: payload as RemoteAccessInfo});
-                    break;
-                case "audio:input_level":
-                    emitInputLevel(payload as number);
-                    break;
-                case "calls:history":
-                    useVscsStore.setState({calls: payload as CallRecord[]});
-                    break;
-                case "radio:transmitting":
-                    useVscsStore.setState({transmitting: payload as boolean});
-                    break;
-                case "audio:keys":
-                    useVscsStore.setState({audioKeys: payload as AudioKeys});
-                    break;
-                case "audio:effects":
-                    useVscsStore.setState({effectsSettings: payload as EffectsSettings});
-                    break;
-                case "playback:state":
-                    useVscsStore.setState({playback: payload as PlaybackState});
-                    break;
-                case "playback:recordings":
-                    useVscsStore.setState({playbackRecordings: payload as Recording[]});
-                    break;
-                case "playback:settings":
-                    useVscsStore.setState({playbackSettings: payload as PlaybackSettings});
-                    break;
-                case "afk":
-                    useVscsStore.setState({afk: payload as AfkState});
-                    break;
-                case "alerts:blocked":
-                    useVscsStore.setState({blocked: payload as BlockedState});
-                    break;
-                case "alerts:settings":
-                    useVscsStore.setState({alertSettings: payload as AlertSettings});
-                    break;
-                case "window:fullscreen":
-                    // Only about the vatSys window. A browser follows its own full screen.
-                    if (isDesktopWindow) {
-                        useVscsStore.setState({fullscreen: payload as boolean});
-                    }
-                    break;
+            const change = EVENTS[name]?.(payload, useVscsStore.getState());
+            if (change !== undefined) {
+                useVscsStore.setState(change);
             }
         },
     });

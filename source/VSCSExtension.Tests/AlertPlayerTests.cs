@@ -1,3 +1,4 @@
+using VSCSExtension.Core.Alerts.Messages;
 using NAudio.Wave;
 using Shouldly;
 using VSCSExtension.Core.Alerts;

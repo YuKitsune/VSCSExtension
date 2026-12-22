@@ -1,3 +1,5 @@
+using VSCSExtension.Core.AudioProcessing;
+
 namespace VSCSExtension.Core.Playback.Audio;
 
 /// <summary>
@@ -7,7 +9,7 @@ namespace VSCSExtension.Core.Playback.Audio;
 internal sealed class ReplayStream
 {
     readonly Clip clip;
-    readonly ClipDecoder decoder;
+    readonly OpusReader decoder;
     readonly TimeStretch? stretch;
 
     /// <param name="clip">The recording.</param>
@@ -15,7 +17,7 @@ internal sealed class ReplayStream
     public ReplayStream(Clip clip, double speed)
     {
         this.clip = clip;
-        decoder = new ClipDecoder(clip);
+        decoder = new OpusReader(clip);
         if (TimeStretch.Changes(speed, decoder.Length)) stretch = new TimeStretch(decoder.Read, decoder.Length, speed);
     }
 

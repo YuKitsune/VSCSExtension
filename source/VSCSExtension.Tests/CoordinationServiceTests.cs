@@ -1,5 +1,6 @@
 using Shouldly;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Coordination.Messages;
 
 namespace VSCSExtension.Tests;
 
@@ -14,7 +15,7 @@ public class CoordinationServiceTests
         custom.AddLine("b");
         vatSys.AddLine("c");
 
-        using var service = new CoordinationService([vatSys, custom]);
+        using var service = new CoordinationService([vatSys, custom], new ImmediateMessageBus());
 
         service.GetLines().Select(l => l.Key.ToString()).ShouldBe(["vatsys/a", "vatsys/c", "custom/b"]);
     }
@@ -26,7 +27,7 @@ public class CoordinationServiceTests
         var working = new FakeCoordinationProvider("working");
         working.AddLine("a");
 
-        using var service = new CoordinationService([failing, working]);
+        using var service = new CoordinationService([failing, working], new ImmediateMessageBus());
 
         service.GetLines().Select(l => l.Key.ToString()).ShouldBe(["working/a"]);
     }
@@ -36,7 +37,7 @@ public class CoordinationServiceTests
     {
         var vatSys = new FakeCoordinationProvider("vatsys");
         var custom = new FakeCoordinationProvider("custom");
-        using var service = new CoordinationService([vatSys, custom]);
+        using var service = new CoordinationService([vatSys, custom], new ImmediateMessageBus());
 
         await service.Call(new LineKey("custom", "x"), CancellationToken.None);
         await service.Answer(new LineKey("vatsys", "y"), CancellationToken.None);
@@ -49,7 +50,7 @@ public class CoordinationServiceTests
     [Fact]
     public async Task Commands_ForAnUnknownProvider_Throw()
     {
-        using var service = new CoordinationService([new FakeCoordinationProvider("vatsys")]);
+        using var service = new CoordinationService([new FakeCoordinationProvider("vatsys")], new ImmediateMessageBus());
 
         await Should.ThrowAsync<KeyNotFoundException>(() =>
             service.Call(new LineKey("missing", "x"), CancellationToken.None));
@@ -64,7 +65,7 @@ public class CoordinationServiceTests
         vatSys.AddLine("connected", LineState.Connected);
         custom.AddLine("incoming", LineState.Incoming);
         custom.AddLine("outgoing", LineState.Outgoing);
-        using var service = new CoordinationService([vatSys, custom]);
+        using var service = new CoordinationService([vatSys, custom], new ImmediateMessageBus());
 
         await service.HangUpAll(CancellationToken.None);
 
@@ -73,24 +74,48 @@ public class CoordinationServiceTests
     }
 
     [Fact]
-    public void LinesChanged_IsRaised_WhenAnyProviderChanges()
+    public void LinesChanged_IsPublished_WithEveryProvidersLines_WhenAnyChanges()
     {
-        var vatSys = new FakeCoordinationProvider("vatsys");
-        var custom = new FakeCoordinationProvider("custom");
-        using var service = new CoordinationService([vatSys, custom]);
-        var raised = 0;
-        service.LinesChanged += (_, _) => raised++;
+        var bus = new ImmediateMessageBus();
+        var vatSys = new FakeCoordinationProvider("vatsys") { Bus = bus };
+        var custom = new FakeCoordinationProvider("custom") { Bus = bus };
+        vatSys.AddLine("SDY");
+        custom.AddLine("BYP");
+        using var service = new CoordinationService([vatSys, custom], bus);
+        var published = new List<LinesChanged>();
+        using var subscription = bus.Subscribe<LinesChanged>(published.Add);
 
         vatSys.RaiseLinesChanged();
         custom.RaiseLinesChanged();
+        new FakeCoordinationProvider("unknown") { Bus = bus }.RaiseLinesChanged();
 
-        raised.ShouldBe(2);
+        published.Count.ShouldBe(2);
+        published[^1].Lines.Select(l => l.Key.Id).ShouldBe(["SDY", "BYP"]);
+        published[^1].Tabs.ShouldNotBeEmpty();
     }
 
+    [Fact]
+    public async Task Calling_PublishesTheLineDialled_BeforeTheProviderCalls()
+    {
+        var bus = new ImmediateMessageBus();
+        var vatSys = new FakeCoordinationProvider("vatsys");
+        using var service = new CoordinationService([vatSys], bus);
+        var callsWhenDialled = -1;
+        using var subscription = bus.Subscribe<LineDialled>(m =>
+        {
+            m.Line.ShouldBe(new LineKey("vatsys", "SDY"));
+            callsWhenDialled = vatSys.Calls.Count;
+        });
+
+        await service.Call(new LineKey("vatsys", "SDY"), CancellationToken.None);
+
+        callsWhenDialled.ShouldBe(0);
+        vatSys.Calls.ShouldBe(["call SDY"]);
+    }
     [Fact]
     public void Constructor_RejectsTwoProvidersWithTheSameId()
     {
         Should.Throw<ArgumentException>(() =>
-            new CoordinationService([new FakeCoordinationProvider("x"), new FakeCoordinationProvider("x")]));
+            new CoordinationService([new FakeCoordinationProvider("x"), new FakeCoordinationProvider("x")], new ImmediateMessageBus()));
     }
 }

@@ -1,15 +1,19 @@
 using System.Reflection;
 using Microsoft.Extensions.Logging;
 using vatsys;
+using VSCSExtension.Core;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Coordination.Messages;
+using VSCSExtension.Core.Messaging;
 
 namespace VSCSExtension.VatSys;
 
 /// <summary>
 /// vatSys's own hotlines, coldlines, and monitor lines, through vatSys's public plugin API.
-/// vatSys sets up these calls and carries their audio itself.
+/// vatSys sets up these calls and carries their audio itself. Publishes <see cref="ProviderLinesChanged"/>.
 /// </summary>
-sealed class VatSysCoordinationProvider(ILogger<VatSysCoordinationProvider> logger) : ICoordinationProvider, IDisposable
+sealed class VatSysCoordinationProvider(IMessageBus bus, ILogger<VatSysCoordinationProvider> logger) 
+    : ICoordinationProvider, IStartable, IDisposable
 {
     public const string ProviderId = "vatsys";
 
@@ -21,8 +25,6 @@ sealed class VatSysCoordinationProvider(ILogger<VatSysCoordinationProvider> logg
     bool _started;
 
     public string Id => ProviderId;
-
-    public event EventHandler? LinesChanged;
 
     /// <summary>
     /// Starts following vatSys's lines. Call on vatSys's UI thread.
@@ -172,7 +174,7 @@ sealed class VatSysCoordinationProvider(ILogger<VatSysCoordinationProvider> logg
             return;
         }
 
-        LinesChanged?.Invoke(this, EventArgs.Empty);
+        bus.Publish(new ProviderLinesChanged(ProviderId));
     }
 
     static string UniqueId(Dictionary<string, VSCSLine> existing, string id)

@@ -1,5 +1,5 @@
 using vatsys;
-using VSCSExtension.Core.Playback.Audio;
+using VSCSExtension.Core.Capture;
 
 namespace VSCSExtension.VatSys;
 

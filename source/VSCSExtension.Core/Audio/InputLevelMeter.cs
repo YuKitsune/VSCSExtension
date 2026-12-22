@@ -1,14 +1,17 @@
+using VSCSExtension.Core.Audio.Messages;
+using VSCSExtension.Core.Messaging;
+
 namespace VSCSExtension.Core.Audio;
 
 /// <summary>
 /// The microphone's level, for the UIs showing it. It listens to <see cref="IAudioSettings.InputLevel"/> only while a
-/// UI is metering, and sends each the loudest level of every interval, so a fast stream of levels becomes a steady few a
-/// second, and a peak between them is not missed.
+/// UI is metering, and publishes the loudest level of every interval (<see cref="InputLevelMeasured"/>) for the UIs
+/// metering, so a fast stream of levels becomes a steady few a second, and a peak between them is not missed.
 /// </summary>
 public sealed class InputLevelMeter : IDisposable
 {
     readonly IAudioSettings _audio;
-    readonly Action<IReadOnlyCollection<string>, double> _send;
+    readonly IMessageBus _bus;
     readonly TimeSpan _interval;
     readonly object _lock = new();
     readonly HashSet<string> _clients = new(StringComparer.Ordinal);
@@ -22,15 +25,15 @@ public sealed class InputLevelMeter : IDisposable
     static readonly TimeSpan SilenceAfter = TimeSpan.FromMilliseconds(500);
 
     /// <param name="audio">The level's source.</param>
-    /// <param name="send">Sends a level (0 to 1) to the UIs given. Called on a timer's thread.</param>
-    /// <param name="interval">How often to send; 50 ms if null.</param>
+    /// <param name="bus">Where the levels are published.</param>
+    /// <param name="interval">How often to publish; 50 ms if null.</param>
     public InputLevelMeter(
         IAudioSettings audio,
-        Action<IReadOnlyCollection<string>, double> send,
+        IMessageBus bus,
         TimeSpan? interval = null)
     {
         _audio = audio;
-        _send = send;
+        _bus = bus;
         _interval = interval ?? TimeSpan.FromMilliseconds(50);
     }
 
@@ -119,6 +122,6 @@ public sealed class InputLevelMeter : IDisposable
             clients = _clients.ToArray();
         }
 
-        _send(clients, level);
+        _bus.Publish(new InputLevelMeasured(clients, level));
     }
 }

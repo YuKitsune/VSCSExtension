@@ -6,7 +6,9 @@ using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Logging;
+using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Remote;
+using VSCSExtension.Core.Remote.Messages;
 
 namespace VSCSExtension.Hosting;
 
@@ -29,7 +31,6 @@ sealed class WebServer : IDisposable
 {
     const int MaxMessageBytes = 64 * 1024;
     const int MaxRequestHeadBytes = 16 * 1024;
-    const int MaxConnections = 64;
     static readonly TimeSpan RequestHeadTimeout = TimeSpan.FromSeconds(10);
     static readonly TimeSpan WebSocketKeepAlive = TimeSpan.FromSeconds(30);
 
@@ -42,15 +43,16 @@ sealed class WebServer : IDisposable
     readonly ILogger<WebServer> _logger;
     readonly ConcurrentDictionary<Guid, Client> _clients = new();
     readonly CancellationTokenSource _stopping = new();
-    readonly object _listenersLock = new();
-    readonly SemaphoreSlim _connections = new(MaxConnections, MaxConnections);
+    readonly WebListeners _listeners;
+    readonly IDisposable _remoteAccessChanged;
 
-    List<TcpListener> _listeners = [];
-
-    public WebServer(RemoteHub hub, ExtensionSettings settings, ILogger<WebServer> logger)
+    public WebServer(RemoteHub hub, WebListeners listeners, ExtensionSettings settings, IMessageBus bus,
+        ILogger<WebServer> logger)
     {
         _hub = hub;
+        _listeners = listeners;
         _settings = settings;
+        _remoteAccessChanged = bus.Subscribe<RemoteAccessChanged>(OnRemoteAccessChanged);
         _logger = logger;
         _ui = new EmbeddedUi(typeof(WebServer).Assembly);
         _hub.Broadcast += OnBroadcast;
@@ -58,104 +60,20 @@ sealed class WebServer : IDisposable
     }
 
     /// <summary>The address the UI is served at on this computer.</summary>
-    public string LocalUrl => $"http://localhost:{_settings.Port}/";
-
-    /// <summary>Other devices on the network can open the UI.</summary>
-    public bool ListeningOnNetwork { get; private set; }
+    public string LocalUrl => _listeners.LocalUrl;
 
     /// <summary>
-    /// Starts listening: on the network if access from other devices is on, otherwise on this computer only. Returns a
+    /// Starts serving: on the network if access from other devices is on, otherwise on this computer only. Returns a
     /// warning to show the controller if it cannot listen on the network (it then listens on this computer only),
     /// otherwise null.
     /// </summary>
-    public string? Start()
-    {
-        string? error = null;
-        if (_settings.AllowRemoteAccess && TryListenOnNetwork(out error))
-        {
-            return null;
-        }
+    public string? Start() => _listeners.Start(HandleConnection);
 
-        lock (_listenersLock)
-        {
-            _listeners = StartListeners(IPAddress.Loopback, IPAddress.IPv6Loopback);
-        }
+    // Access from other devices was turned on (with a new key) or off: no device keeps a connection made before
+    void OnRemoteAccessChanged(RemoteAccessChanged message) => DisconnectOtherDevices();
 
-        _logger.LogInformation("Serving the VSCS at {Url}", LocalUrl);
-        return _settings.AllowRemoteAccess
-            ? $"The VSCS can only be opened on this computer: it cannot listen on the network ({error})."
-            : null;
-    }
-
-    /// <summary>
-    /// Listens on every network, as well as this computer, if it is not already. Returns false, with the reason, if the
-    /// port cannot be opened (another program uses it, say).
-    /// </summary>
-    public bool TryListenOnNetwork(out string? error)
-    {
-        error = null;
-        lock (_listenersLock)
-        {
-            if (ListeningOnNetwork)
-            {
-                return true;
-            }
-
-            // The loopback listeners hold the port, so let it go first. Connected UIs keep their connections.
-            var previous = _listeners;
-            StopListeners(previous);
-
-            try
-            {
-                // Both IPv4 and IPv6, on every network, this computer included
-                var listener = new TcpListener(IPAddress.IPv6Any, _settings.Port);
-                listener.Server.DualMode = true;
-                listener.Start();
-                _listeners = [listener];
-                _ = AcceptLoop(listener);
-            }
-            catch (SocketException ex)
-            {
-                _logger.LogWarning(ex, "Cannot listen on the network");
-                error = ex.Message;
-                if (previous.Count > 0)
-                {
-                    _listeners = StartListeners(IPAddress.Loopback, IPAddress.IPv6Loopback);
-                }
-
-                return false;
-            }
-
-            ListeningOnNetwork = true;
-        }
-
-        _logger.LogInformation("Serving the VSCS on the network, on port {Port}", _settings.Port);
-        return true;
-    }
-
-    /// <summary>
-    /// Stops listening on the network, and listens on this computer only. Other devices' UIs are disconnected.
-    /// </summary>
-    public void StopListeningOnNetwork()
-    {
-        lock (_listenersLock)
-        {
-            if (!ListeningOnNetwork)
-            {
-                return;
-            }
-
-            StopListeners(_listeners);
-            _listeners = StartListeners(IPAddress.Loopback, IPAddress.IPv6Loopback);
-            ListeningOnNetwork = false;
-        }
-
-        _logger.LogInformation("Serving the VSCS on this computer only, at {Url}", LocalUrl);
-        DisconnectOtherDevices();
-    }
-
-    /// <summary>Disconnects every UI that is not on this computer (after the access key changes, say).</summary>
-    public void DisconnectOtherDevices()
+    // Disconnects every UI that is not on this computer
+    void DisconnectOtherDevices()
     {
         foreach (var client in _clients.Values.Where(c => !c.Local))
         {
@@ -163,88 +81,6 @@ sealed class WebServer : IDisposable
         }
     }
 
-    List<TcpListener> StartListeners(params IPAddress[] addresses)
-    {
-        var listeners = new List<TcpListener>();
-        foreach (var address in addresses)
-        {
-            var listener = new TcpListener(address, _settings.Port);
-            try
-            {
-                listener.Start();
-            }
-            catch (SocketException ex) when (address.AddressFamily == AddressFamily.InterNetworkV6)
-            {
-                // A computer without IPv6. The browser falls back to 127.0.0.1.
-                _logger.LogDebug(ex, "Cannot listen on {Address}", address);
-                continue;
-            }
-
-            listeners.Add(listener);
-            _ = AcceptLoop(listener);
-        }
-
-        return listeners;
-    }
-
-    static void StopListeners(IEnumerable<TcpListener> listeners)
-    {
-        foreach (var listener in listeners)
-        {
-            try
-            {
-                listener.Stop();
-            }
-            catch (SocketException)
-            {
-                // Already stopped
-            }
-        }
-    }
-
-    async Task AcceptLoop(TcpListener listener)
-    {
-        while (!_stopping.IsCancellationRequested)
-        {
-            TcpClient tcpClient;
-            try
-            {
-                tcpClient = await listener.AcceptTcpClientAsync();
-            }
-            catch (Exception) when (_stopping.IsCancellationRequested || !listener.Server.IsBound)
-            {
-                return;
-            }
-            catch (ObjectDisposedException)
-            {
-                // The listener was stopped (to listen on the network instead)
-                return;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Cannot accept a connection");
-                continue;
-            }
-
-            if (!_connections.Wait(0))
-            {
-                tcpClient.Close();
-                continue;
-            }
-
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await HandleConnection(tcpClient);
-                }
-                finally
-                {
-                    _connections.Release();
-                }
-            });
-        }
-    }
 
     async Task HandleConnection(TcpClient tcpClient)
     {
@@ -253,7 +89,7 @@ sealed class WebServer : IDisposable
             var remote = tcpClient.Client.RemoteEndPoint as IPEndPoint;
 
             // Without access from other devices, only this computer is listened to, but check anyway
-            if (!ListeningOnNetwork && remote is not null && !IPAddress.IsLoopback(remote.Address))
+            if (!_listeners.ListeningOnNetwork && remote is not null && !IPAddress.IsLoopback(remote.Address))
             {
                 return;
             }
@@ -683,16 +519,11 @@ sealed class WebServer : IDisposable
     {
         _hub.Broadcast -= OnBroadcast;
         _hub.Send -= OnSend;
+        _remoteAccessChanged.Dispose();
         _stopping.Cancel();
         foreach (var client in _clients.Values)
         {
             client.Abort();
-        }
-
-        lock (_listenersLock)
-        {
-            StopListeners(_listeners);
-            _listeners = [];
         }
     }
 

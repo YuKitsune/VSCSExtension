@@ -1,14 +1,23 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using VSCSExtension.Core.Afk;
+using VSCSExtension.Core.Afk.Messages;
 using VSCSExtension.Core.Alerts;
+using VSCSExtension.Core.Alerts.Messages;
 using VSCSExtension.Core.Audio;
+using VSCSExtension.Core.Audio.Messages;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Coordination.Messages;
 using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Playback;
+using VSCSExtension.Core.Playback.Messages;
 using VSCSExtension.Core.Radar;
+using VSCSExtension.Core.Radar.Messages;
 using VSCSExtension.Core.Radio;
+using VSCSExtension.Core.Radio.Messages;
+using VSCSExtension.Core.Remote.Messages;
 using VSCSExtension.Core.Session;
+using VSCSExtension.Core.Session.Messages;
 
 namespace VSCSExtension.Core.Remote;
 
@@ -278,7 +287,9 @@ public sealed class RemoteHub : IDisposable
     };
 
     readonly CoordinationService _coordination;
+    readonly CallHistory _calls;
     readonly IRadioProvider _radio;
+    readonly PushToTalk _pushToTalk;
     readonly ISessionProvider _session;
     readonly ISelectedPilotProvider _selectedPilot;
     readonly IDesktopWindow? _window;
@@ -286,7 +297,6 @@ public sealed class RemoteHub : IDisposable
     readonly ILineColourProvider? _lineColours;
     readonly IAudioSettings _audio;
     readonly InputLevelMeter _meter;
-    readonly CallHistory _calls;
     readonly PlaybackService _playback;
     readonly AfkService _afk;
     readonly AlertService _alerts;
@@ -296,64 +306,71 @@ public sealed class RemoteHub : IDisposable
     // The last of each event sent regularly, so that it only goes out again when it has changed
     readonly Dictionary<string, string> _lastSent = new(StringComparer.Ordinal);
 
-    // The UIs holding push to talk down. The controller transmits while any does.
-    readonly HashSet<string> _pushToTalkHolders = new(StringComparer.Ordinal);
-    readonly SemaphoreSlim _pushToTalkLock = new(1, 1);
-
     public RemoteHub(
         CoordinationService coordination,
+        CallHistory calls,
         IRadioProvider radio,
+        PushToTalk pushToTalk,
         ISessionProvider session,
         ISelectedPilotProvider selectedPilot,
         IAudioSettings audio,
+        InputLevelMeter meter,
         PlaybackService playback,
         AfkService afk,
         AlertService alerts,
         AudioEffects effects,
         IMessageBus bus,
-        TimeProvider time,
         IDesktopWindow? window = null,
         IRemoteAccess? remoteAccess = null,
         ILineColourProvider? lineColours = null)
     {
         _coordination = coordination;
+        _calls = calls;
         _radio = radio;
+        _pushToTalk = pushToTalk;
         _session = session;
         _selectedPilot = selectedPilot;
         _window = window;
         _remoteAccess = remoteAccess;
         _lineColours = lineColours;
         _audio = audio;
-        _meter = new InputLevelMeter(audio, SendInputLevel);
-        _audio.DevicesChanged += OnDevicesChanged;
-        _audio.KeysChanged += OnKeysChanged;
+        _meter = meter;
         _playback = playback;
         _afk = afk;
         _alerts = alerts;
         _effects = effects;
-        _calls = new CallHistory(time);
-        _calls.Update(_coordination.GetLines());
-        _calls.Changed += OnCallsChanged;
 
-        _coordination.LinesChanged += OnLinesChanged;
-        _radio.StationsChanged += OnStationsChanged;
-        _radio.TransmittingChanged += OnTransmittingChanged;
-        _session.SessionChanged += OnSessionChanged;
-        _selectedPilot.SelectedPilotChanged += OnSelectedPilotChanged;
-        if (_window is not null)
-        {
-            _window.FullscreenChanged += OnFullscreenChanged;
-            _window.AlwaysOnTopChanged += OnAlwaysOnTopChanged;
-            _window.MiniChanged += OnMiniChanged;
-        }
-
-        _playback.StateChanged += OnPlaybackStateChanged;
-        _playback.RecordingsChanged += OnPlaybackRecordingsChanged;
-        _playback.SettingsChanged += OnPlaybackSettingsChanged;
-        _subscriptions = [bus.Subscribe<AfkChanged>(_ => Emit(Events.Afk, _afk.GetState()))];
-        _alerts.BlockedChanged += OnBlockedChanged;
-        _alerts.SettingsChanged += OnAlertSettingsChanged;
-        _effects.SettingsChanged += OnEffectsChanged;
+        // What the UI shows, as it changes. The handlers run on the bus loop, so each event goes out in order.
+        _subscriptions =
+        [
+            bus.Subscribe<SessionChanged>(m => Emit(Events.Session, m.Session)),
+            bus.Subscribe<SelectedPilotChanged>(m => Emit(Events.SelectedPilot, m.Pilot)),
+            bus.Subscribe<LinesChanged>(m =>
+            {
+                Emit(Events.Lines, m.Lines);
+                Emit(Events.Tabs, m.Tabs);
+            }),
+            bus.Subscribe<CallHistoryChanged>(m => Emit(Events.CallHistory, m.Calls)),
+            bus.Subscribe<RadioStationsChanged>(m => Emit(Events.Stations, m.Stations)),
+            bus.Subscribe<OwnTransmissionStarted>(_ => Emit(Events.Transmitting, true)),
+            bus.Subscribe<OwnTransmissionEnded>(_ => Emit(Events.Transmitting, false)),
+            bus.Subscribe<WindowFullscreenChanged>(m => Emit(Events.WindowFullscreen, m.Fullscreen)),
+            bus.Subscribe<WindowAlwaysOnTopChanged>(m => Emit(Events.WindowAlwaysOnTop, m.AlwaysOnTop)),
+            bus.Subscribe<WindowMiniChanged>(m => Emit(Events.WindowMini, m.Mini)),
+            bus.Subscribe<RemoteAccessChanged>(m => Emit(Events.RemoteAccess, m.Info)),
+            bus.Subscribe<AudioKeysChanged>(m => Emit(Events.Keys, m.Keys)),
+            bus.Subscribe<AudioDevicesChanged>(m => Emit(Events.Devices, m.Devices)),
+            bus.Subscribe<InputLevelMeasured>(m => SendTo(m.Clients, Events.InputLevel, m.Level)),
+            bus.Subscribe<EffectsSettingsChanged>(m => Emit(Events.Effects, m.Settings)),
+            // Published about five times a second: sent only when it differs from the last one sent
+            bus.Subscribe<ReplayStateChanged>(m => EmitIfChanged(Events.PlaybackState, m.State)),
+            bus.Subscribe<RecordingsChanged>(m => Emit(Events.PlaybackRecordings, m.Recordings)),
+            bus.Subscribe<PlaybackSettingsChanged>(m => Emit(Events.PlaybackSettings, m.Settings)),
+            bus.Subscribe<AfkChanged>(_ => Emit(Events.Afk, _afk.GetState())),
+            // As for the playback state
+            bus.Subscribe<BlockedChanged>(m => EmitIfChanged(Events.Blocked, m.Blocked)),
+            bus.Subscribe<AlertSettingsChanged>(m => Emit(Events.AlertSettings, m.Settings)),
+        ];
     }
 
     /// <summary>
@@ -424,9 +441,7 @@ public sealed class RemoteHub : IDisposable
                 return GetState();
 
             case Commands.Call:
-                var dialled = GetLineKey(args);
-                _calls.NoteDialled(dialled);
-                await _coordination.Call(dialled, cancellationToken);
+                await _coordination.Call(GetLineKey(args), cancellationToken);
                 return null;
 
             case Commands.Answer:
@@ -457,7 +472,7 @@ public sealed class RemoteHub : IDisposable
                 return null;
 
             case Commands.PushToTalk:
-                await SetPushToTalk(clientId, GetBool(args, "value"), cancellationToken);
+                await _pushToTalk.Set(clientId, GetBool(args, "value"), cancellationToken);
                 return null;
 
             case Commands.RemoveStation:
@@ -496,10 +511,10 @@ public sealed class RemoteHub : IDisposable
                 return null;
 
             case Commands.RemoteAccessDisable:
-                return EmitAndReturn(Events.RemoteAccess, await GetRemoteAccess().Disable(cancellationToken));
+                return await GetRemoteAccess().Disable(cancellationToken);
 
             case Commands.RemoteAccessEnable:
-                return EmitAndReturn(Events.RemoteAccess, await GetRemoteAccess().Enable(cancellationToken));
+                return await GetRemoteAccess().Enable(cancellationToken);
 
             case Commands.AudioGetVolumes:
                 return await _audio.GetVolumes(cancellationToken);
@@ -657,68 +672,12 @@ public sealed class RemoteHub : IDisposable
             ? value.GetBoolean()
             : throw new ArgumentException($"The argument {name} is missing");
 
-    void OnLinesChanged(object? sender, EventArgs e)
-    {
-        var lines = _coordination.GetLines();
-        Emit(Events.Lines, lines);
-        Emit(Events.Tabs, _coordination.GetTabs(lines));
-        _calls.Update(lines);
-    }
-
-    void OnCallsChanged(object? sender, EventArgs e) => Emit(Events.CallHistory, _calls.GetCalls());
-
-    void OnStationsChanged(object? sender, EventArgs e) => Emit(Events.Stations, _radio.GetStations());
-
-    void OnTransmittingChanged(object? sender, EventArgs e) => Emit(Events.Transmitting, _radio.Transmitting);
-
-    void OnSessionChanged(object? sender, EventArgs e) => Emit(Events.Session, _session.GetSession());
-
-    void OnSelectedPilotChanged(object? sender, EventArgs e) => Emit(Events.SelectedPilot, _selectedPilot.GetSelectedPilot());
-
-    void OnFullscreenChanged(bool fullscreen) => Emit(Events.WindowFullscreen, fullscreen);
-
-    void OnAlwaysOnTopChanged(bool alwaysOnTop) => Emit(Events.WindowAlwaysOnTop, alwaysOnTop);
-
-    void OnMiniChanged(bool mini) => Emit(Events.WindowMini, mini);
-
-    void SendInputLevel(IReadOnlyCollection<string> clientIds, double level) =>
-        Send?.Invoke(clientIds, Serialize(new { type = "event", name = Events.InputLevel, payload = level }));
-
-    void OnKeysChanged(object? sender, EventArgs e) => Emit(Events.Keys, _audio.GetKeys());
-
-    async void OnDevicesChanged(object? sender, EventArgs e)
-    {
-        try
-        {
-            Emit(Events.Devices, await _audio.GetDevices(CancellationToken.None));
-        }
-        catch
-        {
-            // The UIs keep the devices they have; they ask again on opening the settings
-        }
-    }
-
     // Tells every UI of a change one made (each settings page follows the others), and returns it as the reply
     T EmitAndReturn<T>(string name, T payload) where T : notnull
     {
         Emit(name, payload);
         return payload;
     }
-
-    // Raised about five times a second: sent only when it differs from the last one sent
-    void OnPlaybackStateChanged(object? sender, EventArgs e) => EmitIfChanged(Events.PlaybackState, _playback.GetState());
-
-    void OnPlaybackRecordingsChanged(object? sender, EventArgs e) => Emit(Events.PlaybackRecordings, _playback.GetRecordings());
-
-    void OnPlaybackSettingsChanged(object? sender, EventArgs e) => Emit(Events.PlaybackSettings, _playback.GetSettings());
-
-
-    // Raised about five times a second, as for the playback state
-    void OnBlockedChanged(object? sender, EventArgs e) => EmitIfChanged(Events.Blocked, _alerts.GetBlocked());
-
-    void OnAlertSettingsChanged(object? sender, EventArgs e) => Emit(Events.AlertSettings, _alerts.GetSettings());
-
-    void OnEffectsChanged(object? sender, EventArgs e) => Emit(Events.Effects, _effects.GetSettings());
 
     void EmitIfChanged(string name, object payload)
     {
@@ -734,72 +693,23 @@ public sealed class RemoteHub : IDisposable
 
     void Emit(string name, object? payload) => Broadcast?.Invoke(Serialize(new { type = "event", name, payload }));
 
+    void SendTo(IReadOnlyCollection<string> clientIds, string name, object payload) =>
+        Send?.Invoke(clientIds, Serialize(new { type = "event", name, payload }));
+
     static string Serialize(object value) => JsonSerializer.Serialize(value, JsonOptions);
 
     /// <summary>
-    /// The UI <paramref name="clientId"/> has gone: it lets go of push to talk, so a dropped tablet cannot leave the
-    /// controller transmitting.
+    /// The UI <paramref name="clientId"/> has gone: its meter stops, and it lets go of push to talk, so a dropped tablet
+    /// cannot leave the controller transmitting.
     /// </summary>
     public Task ClientDisconnected(string clientId)
     {
         _meter.Stop(clientId);
-        return SetPushToTalk(clientId, false, CancellationToken.None);
-    }
-
-    async Task SetPushToTalk(string clientId, bool pressed, CancellationToken cancellationToken)
-    {
-        await _pushToTalkLock.WaitAsync(cancellationToken);
-        try
-        {
-            var wasHeld = _pushToTalkHolders.Count > 0;
-            if (pressed) _pushToTalkHolders.Add(clientId);
-            else _pushToTalkHolders.Remove(clientId);
-
-            var held = _pushToTalkHolders.Count > 0;
-            if (held != wasHeld)
-            {
-                try
-                {
-                    await _radio.SetPushToTalk(held, CancellationToken.None);
-                }
-                catch when (pressed)
-                {
-                    // Not transmitting after all, so the next press tries again
-                    _pushToTalkHolders.Remove(clientId);
-                    throw;
-                }
-            }
-        }
-        finally
-        {
-            _pushToTalkLock.Release();
-        }
+        return _pushToTalk.Release(clientId);
     }
 
     public void Dispose()
     {
-        _coordination.LinesChanged -= OnLinesChanged;
-        _calls.Changed -= OnCallsChanged;
-        _radio.StationsChanged -= OnStationsChanged;
-        _radio.TransmittingChanged -= OnTransmittingChanged;
-        _session.SessionChanged -= OnSessionChanged;
-        _selectedPilot.SelectedPilotChanged -= OnSelectedPilotChanged;
-        _meter.Dispose();
-        _audio.DevicesChanged -= OnDevicesChanged;
-        _audio.KeysChanged -= OnKeysChanged;
-        if (_window is not null)
-        {
-            _window.FullscreenChanged -= OnFullscreenChanged;
-            _window.AlwaysOnTopChanged -= OnAlwaysOnTopChanged;
-            _window.MiniChanged -= OnMiniChanged;
-        }
-
-        _playback.StateChanged -= OnPlaybackStateChanged;
-        _playback.RecordingsChanged -= OnPlaybackRecordingsChanged;
-        _playback.SettingsChanged -= OnPlaybackSettingsChanged;
         foreach (var subscription in _subscriptions) subscription.Dispose();
-        _alerts.BlockedChanged -= OnBlockedChanged;
-        _alerts.SettingsChanged -= OnAlertSettingsChanged;
-        _effects.SettingsChanged -= OnEffectsChanged;
     }
 }

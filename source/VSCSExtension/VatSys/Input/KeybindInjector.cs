@@ -6,7 +6,6 @@ using System;
 using Microsoft.Extensions.Logging;
 using VatSysExtensions.Core;
 using VSCSExtension.Core.Playback.Audio;
-using VSCSExtension.VatSys.Hooks;
 
 namespace VSCSExtension.VatSys.Input;
 

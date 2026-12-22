@@ -2,12 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
+using VSCSExtension.Core.AudioProcessing;
+
+using VSCSExtension.Core.Capture.Messages;
+
 namespace VSCSExtension.Core.Playback.Audio;
 
 /// <summary>
 /// One recording (a transmission, or a line call), held only in memory as Opus frames.
 /// </summary>
-public sealed class Clip
+public sealed class Clip : IOpusFrames
 {
     private readonly object sync = new object(); // the frames are wiped, or one is read, at a time
     private List<byte[]>? frames;
@@ -107,13 +111,4 @@ public sealed class Clip
             frames = null;
         }
     }
-}
-
-public static class AudioFormat
-{
-    public const int SampleRate = 48000;
-    public const int OpusFrameSize = 960; // 20 ms
-
-    /// <summary>Stored audio is scaled down by this much so loud AFV audio doesn't clip in 16-bit.</summary>
-    public const float StorageHeadroom = 8f;
 }

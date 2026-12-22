@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Logging;
 using VatSysExtensions.Core;
 using VSCSExtension.Core.Afk;
-using VSCSExtension.VatSys.Hooks;
 
 namespace VSCSExtension.VatSys;
 

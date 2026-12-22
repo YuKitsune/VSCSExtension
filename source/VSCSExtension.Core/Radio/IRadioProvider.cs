@@ -1,3 +1,5 @@
+using VSCSExtension.Core.Radio.Messages;
+
 namespace VSCSExtension.Core.Radio;
 
 /// <summary>A station that can be added to the VSCS, as offered to the controller.</summary>
@@ -22,29 +24,11 @@ public enum StationSource
 }
 
 /// <summary>
-/// A frequency on the VSCS.
-/// </summary>
-/// <param name="Id">The provider's ID for the frequency. Stable while the frequency is on the VSCS.</param>
-/// <param name="Name">The name to show: the position ID (e.g. "BIK"), or else the frequency's own name.</param>
-/// <param name="Frequency">The frequency in Hz.</param>
-/// <param name="Receive">The controller hears the frequency.</param>
-/// <param name="Transmit">The controller's transmissions go out on the frequency.</param>
-/// <param name="Receiving">Somebody is transmitting on the frequency now.</param>
-/// <param name="ReceivingCallsigns">The callsigns transmitting on the frequency now.</param>
-public sealed record RadioStation(
-    string Id,
-    string Name,
-    uint Frequency,
-    bool Receive,
-    bool Transmit,
-    bool Receiving,
-    IReadOnlyList<string> ReceivingCallsigns);
-
-/// <summary>
 /// The controller's radio: the frequencies on the VSCS, and whether the controller is transmitting.
 /// </summary>
 /// <remarks>
-/// The events can be raised on any thread. The methods can be called on any thread, so a provider must switch to the
+/// A provider publishes <see cref="RadioStationsChanged"/>, <see cref="OwnTransmissionStarted"/> and
+/// <see cref="OwnTransmissionEnded"/>. The methods can be called on any thread, so a provider must switch to the
 /// thread its system needs.
 /// </remarks>
 public interface IRadioProvider
@@ -54,12 +38,6 @@ public interface IRadioProvider
 
     /// <summary>True while the controller is transmitting (PTT is held).</summary>
     bool Transmitting { get; }
-
-    /// <summary>Raised when a frequency is added, removed, or changes.</summary>
-    event EventHandler? StationsChanged;
-
-    /// <summary>Raised when <see cref="Transmitting"/> changes.</summary>
-    event EventHandler? TransmittingChanged;
 
     /// <summary>Turns receiving on or off. Turning it off also turns transmitting off.</summary>
     Task SetReceive(string stationId, bool receive, CancellationToken cancellationToken);
@@ -73,7 +51,7 @@ public interface IRadioProvider
     Task<IReadOnlyList<StationOption>> GetStationOptions(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Adds a station's frequencies to the VSCS. They arrive later, through <see cref="StationsChanged"/>.
+    /// Adds a station's frequencies to the VSCS. They arrive later, through <see cref="RadioStationsChanged"/>.
     /// </summary>
     /// <param name="stationName">The station's name (a callsign, e.g. "SY-N_APP").</param>
     /// <param name="group">Add every frequency of the station's group, not only the station's own.</param>
