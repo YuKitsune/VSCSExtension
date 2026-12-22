@@ -6,8 +6,19 @@ using VSCSExtension.Core.Messaging;
 namespace VSCSExtension.Tests;
 
 /// <summary>
-/// The rules in docs/ARCHITECTURE-PROPOSAL.md, and the conventions that can be checked in code. Rules 3 and 4 are about
-/// the extension, which the tests read from its built assembly (they can't load it: it references vatSys).
+/// The architecture's rules, and the conventions that can be checked in code:
+/// <list type="number">
+/// <item>Core never references vatSys, CefSharp or WinForms.</item>
+/// <item>A Core module depends only on itself, the shared parts (Core's root, Messaging, Pcm), and other modules'
+/// Messages.</item>
+/// <item>Only VSCSExtension.VatSys uses vatSys's types; only its Attachments (and VatSysBridge) AFV's and
+/// Mumble's.</item>
+/// <item>The taps use nothing in Core but the capture contracts.</item>
+/// <item>Messages are sealed or abstract immutable records.</item>
+/// <item>Only RemoteHub (and the composition root) may depend on every module.</item>
+/// </list>
+/// Rules 3 and 4 are about the extension, which the tests read from its built assembly (they can't load it, or build
+/// it: it references vatSys).
 /// </summary>
 /// <remarks>
 /// A rule that the code breaks today lists where. The lists only shrink: once something is fixed it must come off its list,
