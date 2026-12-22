@@ -46,7 +46,7 @@ public class AtisMonitorServiceTests : IDisposable
 
         var monitors = _service.GetMonitors();
         monitors.Select(m => m.Callsign).ShouldBe(["YMML_ATIS", "YMEN_ATIS", "YSSY_ATIS"]);
-        monitors.ShouldAllBe(m => !m.Receive);
+        monitors.ShouldAllBe(m => !m.IsReceiving);
         _published.ShouldHaveSingleItem().Monitors.ShouldBe(monitors);
     }
 
@@ -78,8 +78,8 @@ public class AtisMonitorServiceTests : IDisposable
 
         _atis.ReceiveFrequency.ShouldBe(Sydney.Frequency);
         _atis.Log.ShouldBe(["listen YSSY_ATIS"]);
-        MonitorFor(Sydney).Receive.ShouldBeTrue();
-        MonitorFor(Melbourne).Receive.ShouldBeFalse();
+        MonitorFor(Sydney).IsReceiving.ShouldBeTrue();
+        MonitorFor(Melbourne).IsReceiving.ShouldBeFalse();
     }
 
     [Fact]
@@ -92,8 +92,8 @@ public class AtisMonitorServiceTests : IDisposable
         await _service.Listen("YMML_ATIS", CancellationToken.None);
 
         _atis.ReceiveFrequency.ShouldBe(Melbourne.Frequency);
-        MonitorFor(Melbourne).Receive.ShouldBeTrue();
-        MonitorFor(Sydney).Receive.ShouldBeFalse();
+        MonitorFor(Melbourne).IsReceiving.ShouldBeTrue();
+        MonitorFor(Sydney).IsReceiving.ShouldBeFalse();
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public class AtisMonitorServiceTests : IDisposable
 
         _atis.ReceiveFrequency.ShouldBeNull();
         _atis.Log.ShouldBe(["listen YSSY_ATIS", "stop"]);
-        _service.GetMonitors().ShouldAllBe(m => !m.Receive);
+        _service.GetMonitors().ShouldAllBe(m => !m.IsReceiving);
     }
 
     [Fact]
@@ -135,7 +135,7 @@ public class AtisMonitorServiceTests : IDisposable
 
         _atis.ReceiveFrequency.ShouldBe(Sydney.Frequency);
         _atis.Log.ShouldBe(["listen YSSY_ATIS", "listen YSSY_ATIS"]);
-        MonitorFor(Sydney).Receive.ShouldBeTrue();
+        MonitorFor(Sydney).IsReceiving.ShouldBeTrue();
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public class AtisMonitorServiceTests : IDisposable
         _atis.ReceiveFrequency.ShouldBeNull();
         _atis.Log.ShouldBe(["listen YSSY_ATIS", "stop"]);
         _service.GetMonitors().Select(m => m.Callsign).ShouldBe(["YMML_ATIS"]);
-        _service.GetMonitors().ShouldAllBe(m => !m.Receive);
+        _service.GetMonitors().ShouldAllBe(m => !m.IsReceiving);
 
         // And it does not come back on its own
         _atis.Stations.Add(Sydney);
@@ -193,7 +193,7 @@ public class AtisMonitorServiceTests : IDisposable
 
         Start();
 
-        MonitorFor(Melbourne).Receive.ShouldBeTrue();
+        MonitorFor(Melbourne).IsReceiving.ShouldBeTrue();
         _atis.Log.ShouldBeEmpty();
     }
 

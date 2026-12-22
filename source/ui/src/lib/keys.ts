@@ -69,7 +69,7 @@ export function bindAtisMonitor(monitor: AtisMonitor): KeyBinding {
     return {
         id: `atis/${monitor.callsign}`,
         label: [monitor.aerodrome],
-        color: monitor.receive ? "green" : "gray",
+        color: monitor.isReceiving ? "green" : "gray",
         press: () => void pressAtisMonitor(monitor),
     };
 }

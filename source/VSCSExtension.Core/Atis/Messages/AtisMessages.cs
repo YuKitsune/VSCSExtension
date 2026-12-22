@@ -5,8 +5,8 @@ namespace VSCSExtension.Core.Atis.Messages;
 /// </summary>
 /// <param name="Callsign">Its callsign, as YMML_ATIS. Unique among the monitors.</param>
 /// <param name="Aerodrome">Its aerodrome, as YMML.</param>
-/// <param name="Receive">The ATIS monitor receives it, so the controller hears it. One ATIS at most.</param>
-public sealed record AtisMonitor(string Callsign, string Aerodrome, bool Receive);
+/// <param name="IsReceiving">The ATIS monitor receives it, so the controller hears it. One ATIS at most.</param>
+public sealed record AtisMonitor(string Callsign, string Aerodrome, bool IsReceiving);
 
 /// <summary>
 /// An ATIS came on or went off the air, or the one received changed. Every ATIS the controller can listen to: their own

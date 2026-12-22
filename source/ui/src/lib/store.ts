@@ -150,7 +150,7 @@ export const stopListeningToAtis = () => run(() => transport.invoke("atis_stop_l
 
 /** What pressing a key bound to an ATIS monitor does: listen to its ATIS, or stop listening if it is the one received. */
 export const pressAtisMonitor = (monitor: AtisMonitor) =>
-    monitor.receive ? stopListeningToAtis() : listenToAtis(monitor.callsign);
+    monitor.isReceiving ? stopListeningToAtis() : listenToAtis(monitor.callsign);
 
 type FeatureSettings = {
     playbackSettings: PlaybackSettings;

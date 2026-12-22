@@ -65,10 +65,10 @@ export type SessionInfo = {
  */
 export type AtisMonitor = {
     callsign: string;
-    /** The button's label. */
+    /** Its aerodrome, as YMML. */
     aerodrome: string;
     /** The ATIS monitor receives it, so the controller hears it. One ATIS at most. */
-    receive: boolean;
+    isReceiving: boolean;
 };
 
 /** The pilot selected on the radar. PLAY BACK highlights their calls. */

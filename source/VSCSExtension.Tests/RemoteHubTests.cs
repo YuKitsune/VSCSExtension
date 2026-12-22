@@ -555,11 +555,11 @@ public class RemoteHubTests
         var monitor = state.GetProperty("atisMonitors").EnumerateArray().First();
         monitor.GetProperty("callsign").GetString().ShouldBe("YMML_ATIS");
         monitor.GetProperty("aerodrome").GetString().ShouldBe("YMML");
-        monitor.GetProperty("receive").GetBoolean().ShouldBeFalse();
+        monitor.GetProperty("isReceiving").GetBoolean().ShouldBeFalse();
         received.ShouldBe(126_250_000u);
         _atis.ReceiveFrequency.ShouldBeNull();
         var told = events.Where(e => e.GetProperty("name").GetString() == "atis:monitors")
-            .Select(e => e.GetProperty("payload").EnumerateArray().Where(m => m.GetProperty("receive").GetBoolean())
+            .Select(e => e.GetProperty("payload").EnumerateArray().Where(m => m.GetProperty("isReceiving").GetBoolean())
                 .Select(m => m.GetProperty("callsign").GetString()).ToList())
             .ToList();
         told.ShouldBe([[], ["YSSY_ATIS"], []]);
