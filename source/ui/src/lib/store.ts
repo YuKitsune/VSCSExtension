@@ -144,13 +144,13 @@ export const setMini = (value: boolean) =>
 
 export const setAfk = (value: boolean) => run(() => transport.invoke("afk_set", {value}));
 
-// The ATIS monitor. Each command does one thing: the button chooses which, from whether its ATIS is heard.
+// The ATIS monitor. Each command does one thing: the button chooses which, from whether its ATIS is received.
 export const listenToAtis = (callsign: string) => run(() => transport.invoke("atis_listen", {callsign}));
 export const stopListeningToAtis = () => run(() => transport.invoke("atis_stop_listening"));
 
-/** What pressing an ATIS monitor button does: listen to its ATIS, or stop listening if it is the one heard. */
+/** What pressing an ATIS monitor button does: listen to its ATIS, or stop listening if it is the one received. */
 export const pressAtisMonitor = (monitor: AtisMonitor) =>
-    monitor.heard ? stopListeningToAtis() : listenToAtis(monitor.callsign);
+    monitor.receive ? stopListeningToAtis() : listenToAtis(monitor.callsign);
 
 type FeatureSettings = {
     playbackSettings: PlaybackSettings;

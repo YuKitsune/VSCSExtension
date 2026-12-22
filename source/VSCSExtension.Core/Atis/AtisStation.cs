@@ -25,13 +25,13 @@ public sealed record AtisStation(
 }
 
 /// <summary>
-/// The ATISes the controller can hear, and the one being heard.
+/// The ATISes the controller can hear, and the frequency the ATIS monitor receives.
 /// </summary>
 /// <param name="Stations">The voice ATISes on the air: the controller's own first, then the others within visibility
 /// range.</param>
-/// <param name="Heard">The frequency the ATIS monitor is listening to, in Hz, or null if it is not listening.</param>
-public sealed record AtisState(IReadOnlyList<AtisStation> Stations, uint? Heard)
+/// <param name="ReceiveFrequency">The frequency the ATIS monitor receives, in Hz, or null when its receive is off.</param>
+public sealed record AtisState(IReadOnlyList<AtisStation> Stations, uint? ReceiveFrequency)
 {
-    /// <summary>No ATIS, and nothing heard.</summary>
+    /// <summary>No ATIS, and nothing received.</summary>
     public static AtisState None { get; } = new([], null);
 }

@@ -398,7 +398,7 @@ static class MessageBusExtensions
 sealed class FakeAtisProvider : IAtisProvider
 {
     public List<AtisStation> Stations { get; } = [];
-    public uint? Heard { get; set; }
+    public uint? ReceiveFrequency { get; set; }
     public List<string> Log { get; } = [];
     public bool Fail { get; set; }
     public int Reads { get; private set; }
@@ -408,20 +408,20 @@ sealed class FakeAtisProvider : IAtisProvider
         Reads++;
         return Fail
             ? Task.FromException<AtisState>(new InvalidOperationException("vatSys changed"))
-            : Task.FromResult(new AtisState(Stations.ToList(), Heard));
+            : Task.FromResult(new AtisState(Stations.ToList(), ReceiveFrequency));
     }
 
     public Task Listen(AtisStation station, CancellationToken cancellationToken)
     {
         Log.Add($"listen {station.Callsign}");
-        Heard = station.Frequency;
+        ReceiveFrequency = station.Frequency;
         return Task.CompletedTask;
     }
 
     public Task StopListening(CancellationToken cancellationToken)
     {
         Log.Add("stop");
-        Heard = null;
+        ReceiveFrequency = null;
         return Task.CompletedTask;
     }
 }

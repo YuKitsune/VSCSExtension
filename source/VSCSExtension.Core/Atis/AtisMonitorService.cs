@@ -6,7 +6,7 @@ namespace VSCSExtension.Core.Atis;
 
 /// <summary>
 /// The ATIS monitor: a button for each voice ATIS on the air, which listens to it, for the controller's own ATISes and
-/// the others within visibility range. Only one ATIS is heard at a time, because there is one ATIS monitor. Publishes
+/// the others within visibility range. Only one ATIS is received at a time, because there is one ATIS monitor. Publishes
 /// <see cref="AtisMonitorsChanged"/>.
 /// </summary>
 /// <remarks>
@@ -60,7 +60,7 @@ public sealed class AtisMonitorService : IStartable, IDisposable
         }
     }
 
-    /// <summary>Every ATIS the controller can listen to now, and whether it is heard.</summary>
+    /// <summary>Every ATIS the controller can listen to now, and whether it is received.</summary>
     public IReadOnlyList<AtisMonitor> GetMonitors()
     {
         lock (_gate)
@@ -81,7 +81,7 @@ public sealed class AtisMonitorService : IStartable, IDisposable
             {
                 SetChosen(station.Callsign);
                 await _atis.Listen(station, cancellationToken).ConfigureAwait(false);
-                state = state with { Heard = station.Frequency };
+                state = state with { ReceiveFrequency = station.Frequency };
             }
 
             Publish(state);
@@ -92,7 +92,7 @@ public sealed class AtisMonitorService : IStartable, IDisposable
         }
     }
 
-    /// <summary>Stops listening to the ATIS heard.</summary>
+    /// <summary>Stops listening to the ATIS received.</summary>
     public async Task StopListening(CancellationToken cancellationToken)
     {
         await _step.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -102,7 +102,7 @@ public sealed class AtisMonitorService : IStartable, IDisposable
             var state = await _atis.GetState(cancellationToken).ConfigureAwait(false);
             SetChosen(null);
             await _atis.StopListening(cancellationToken).ConfigureAwait(false);
-            Publish(state with { Heard = null });
+            Publish(state with { ReceiveFrequency = null });
         }
         finally
         {
@@ -139,13 +139,13 @@ public sealed class AtisMonitorService : IStartable, IDisposable
                     // Gone off the air
                     SetChosen(null);
                     await _atis.StopListening(CancellationToken.None).ConfigureAwait(false);
-                    state = state with { Heard = null };
+                    state = state with { ReceiveFrequency = null };
                 }
-                else if (state.Heard != station.Frequency)
+                else if (state.ReceiveFrequency != station.Frequency)
                 {
                     // Something else took the monitor: take it back
                     await _atis.Listen(station, CancellationToken.None).ConfigureAwait(false);
-                    state = state with { Heard = station.Frequency };
+                    state = state with { ReceiveFrequency = station.Frequency };
                 }
             }
 
@@ -231,9 +231,9 @@ public sealed class AtisMonitorService : IStartable, IDisposable
 
     void Publish(AtisState state)
     {
-        var heard = Heard(state, Chosen());
+        var received = Received(state, Chosen());
         var monitors = state.Stations
-            .Select(s => new AtisMonitor(s.Callsign, s.Aerodrome, ReferenceEquals(s, heard)))
+            .Select(s => new AtisMonitor(s.Callsign, s.Aerodrome, ReferenceEquals(s, received)))
             .ToList();
 
         lock (_gate)
@@ -249,11 +249,11 @@ public sealed class AtisMonitorService : IStartable, IDisposable
         _bus.Publish(new AtisMonitorsChanged(monitors));
     }
 
-    // The station heard: the one chosen, or else (when the monitor was turned on elsewhere, such as vatSys's own Monitor
+    // The station received: the one chosen, or else (when the monitor was turned on elsewhere, such as vatSys's own Monitor
     // ATIS key) the first on the monitor's frequency
-    static AtisStation? Heard(AtisState state, string? chosen)
+    static AtisStation? Received(AtisState state, string? chosen)
     {
-        if (state.Heard is not { } frequency)
+        if (state.ReceiveFrequency is not { } frequency)
         {
             return null;
         }

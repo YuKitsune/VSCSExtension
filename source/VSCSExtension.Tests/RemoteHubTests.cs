@@ -548,18 +548,18 @@ public class RemoteHubTests
         var state = (await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}""")).GetProperty("data");
         await Send(hub, """{"type":"invoke","id":"2","cmd":"atis_listen","args":{"callsign":"YSSY_ATIS"}}""");
         _bus.Settle();
-        var heard = _atis.Heard;
+        var received = _atis.ReceiveFrequency;
         await Send(hub, """{"type":"invoke","id":"3","cmd":"atis_stop_listening"}""");
         _bus.Settle();
 
         var monitor = state.GetProperty("atisMonitors").EnumerateArray().First();
         monitor.GetProperty("callsign").GetString().ShouldBe("YMML_ATIS");
         monitor.GetProperty("aerodrome").GetString().ShouldBe("YMML");
-        monitor.GetProperty("heard").GetBoolean().ShouldBeFalse();
-        heard.ShouldBe(126_250_000u);
-        _atis.Heard.ShouldBeNull();
+        monitor.GetProperty("receive").GetBoolean().ShouldBeFalse();
+        received.ShouldBe(126_250_000u);
+        _atis.ReceiveFrequency.ShouldBeNull();
         var told = events.Where(e => e.GetProperty("name").GetString() == "atis:monitors")
-            .Select(e => e.GetProperty("payload").EnumerateArray().Where(m => m.GetProperty("heard").GetBoolean())
+            .Select(e => e.GetProperty("payload").EnumerateArray().Where(m => m.GetProperty("receive").GetBoolean())
                 .Select(m => m.GetProperty("callsign").GetString()).ToList())
             .ToList();
         told.ShouldBe([[], ["YSSY_ATIS"], []]);

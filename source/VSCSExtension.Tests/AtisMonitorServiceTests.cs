@@ -46,7 +46,7 @@ public class AtisMonitorServiceTests : IDisposable
 
         var monitors = _service.GetMonitors();
         monitors.Select(m => m.Callsign).ShouldBe(["YMML_ATIS", "YMEN_ATIS", "YSSY_ATIS"]);
-        monitors.ShouldAllBe(m => !m.Heard);
+        monitors.ShouldAllBe(m => !m.Receive);
         _published.ShouldHaveSingleItem().Monitors.ShouldBe(monitors);
     }
 
@@ -76,14 +76,14 @@ public class AtisMonitorServiceTests : IDisposable
 
         await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
-        _atis.Heard.ShouldBe(Sydney.Frequency);
+        _atis.ReceiveFrequency.ShouldBe(Sydney.Frequency);
         _atis.Log.ShouldBe(["listen YSSY_ATIS"]);
-        MonitorFor(Sydney).Heard.ShouldBeTrue();
-        MonitorFor(Melbourne).Heard.ShouldBeFalse();
+        MonitorFor(Sydney).Receive.ShouldBeTrue();
+        MonitorFor(Melbourne).Receive.ShouldBeFalse();
     }
 
     [Fact]
-    public async Task ListeningToAnother_MovesTheMonitor_SoOnlyOneIsHeard()
+    public async Task ListeningToAnother_MovesTheMonitor_SoOnlyOneIsReceived()
     {
         _atis.Stations.AddRange([Melbourne, Sydney]);
         Start();
@@ -91,13 +91,13 @@ public class AtisMonitorServiceTests : IDisposable
 
         await _service.Listen("YMML_ATIS", CancellationToken.None);
 
-        _atis.Heard.ShouldBe(Melbourne.Frequency);
-        MonitorFor(Melbourne).Heard.ShouldBeTrue();
-        MonitorFor(Sydney).Heard.ShouldBeFalse();
+        _atis.ReceiveFrequency.ShouldBe(Melbourne.Frequency);
+        MonitorFor(Melbourne).Receive.ShouldBeTrue();
+        MonitorFor(Sydney).Receive.ShouldBeFalse();
     }
 
     [Fact]
-    public async Task StopListening_StopsTheAtisHeard()
+    public async Task StopListening_StopsTheAtisReceived()
     {
         _atis.Stations.AddRange([Melbourne, Sydney]);
         Start();
@@ -105,9 +105,9 @@ public class AtisMonitorServiceTests : IDisposable
 
         await _service.StopListening(CancellationToken.None);
 
-        _atis.Heard.ShouldBeNull();
+        _atis.ReceiveFrequency.ShouldBeNull();
         _atis.Log.ShouldBe(["listen YSSY_ATIS", "stop"]);
-        _service.GetMonitors().ShouldAllBe(m => !m.Heard);
+        _service.GetMonitors().ShouldAllBe(m => !m.Receive);
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public class AtisMonitorServiceTests : IDisposable
         await _service.Listen("YBBN_ATIS", CancellationToken.None);
 
         _atis.Log.ShouldBeEmpty();
-        _atis.Heard.ShouldBeNull();
+        _atis.ReceiveFrequency.ShouldBeNull();
     }
 
     [Fact]
@@ -130,12 +130,12 @@ public class AtisMonitorServiceTests : IDisposable
         await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
         // vatSys points the monitor back at the controller's first ATIS when it uploads a new letter
-        _atis.Heard = Melbourne.Frequency;
+        _atis.ReceiveFrequency = Melbourne.Frequency;
         Tick();
 
-        _atis.Heard.ShouldBe(Sydney.Frequency);
+        _atis.ReceiveFrequency.ShouldBe(Sydney.Frequency);
         _atis.Log.ShouldBe(["listen YSSY_ATIS", "listen YSSY_ATIS"]);
-        MonitorFor(Sydney).Heard.ShouldBeTrue();
+        MonitorFor(Sydney).Receive.ShouldBeTrue();
     }
 
     [Fact]
@@ -146,10 +146,10 @@ public class AtisMonitorServiceTests : IDisposable
         await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
         // vatSys clears the monitor when the controller's first ATIS stops
-        _atis.Heard = null;
+        _atis.ReceiveFrequency = null;
         Tick();
 
-        _atis.Heard.ShouldBe(Sydney.Frequency);
+        _atis.ReceiveFrequency.ShouldBe(Sydney.Frequency);
     }
 
     [Fact]
@@ -162,15 +162,15 @@ public class AtisMonitorServiceTests : IDisposable
         _atis.Stations.Remove(Sydney);
         Tick();
 
-        _atis.Heard.ShouldBeNull();
+        _atis.ReceiveFrequency.ShouldBeNull();
         _atis.Log.ShouldBe(["listen YSSY_ATIS", "stop"]);
         _service.GetMonitors().Select(m => m.Callsign).ShouldBe(["YMML_ATIS"]);
-        _service.GetMonitors().ShouldAllBe(m => !m.Heard);
+        _service.GetMonitors().ShouldAllBe(m => !m.Receive);
 
         // And it does not come back on its own
         _atis.Stations.Add(Sydney);
         Tick();
-        _atis.Heard.ShouldBeNull();
+        _atis.ReceiveFrequency.ShouldBeNull();
     }
 
     [Fact]
@@ -185,28 +185,28 @@ public class AtisMonitorServiceTests : IDisposable
     }
 
     [Fact]
-    public void AnAtisHeardThroughTheMonitorTurnedOnElsewhere_ShowsAsHeard()
+    public void AnAtisReceivedThroughTheMonitorTurnedOnElsewhere_ShowsAsReceived()
     {
         // vatSys's own Monitor ATIS key, on the controller's first ATIS
         _atis.Stations.AddRange([Melbourne, Sydney]);
-        _atis.Heard = Melbourne.Frequency;
+        _atis.ReceiveFrequency = Melbourne.Frequency;
 
         Start();
 
-        MonitorFor(Melbourne).Heard.ShouldBeTrue();
+        MonitorFor(Melbourne).Receive.ShouldBeTrue();
         _atis.Log.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task StoppingTheAtisHeardThroughTheMonitorTurnedOnElsewhere_StopsIt()
+    public async Task StoppingTheAtisReceivedThroughTheMonitorTurnedOnElsewhere_StopsIt()
     {
         _atis.Stations.Add(Melbourne);
-        _atis.Heard = Melbourne.Frequency;
+        _atis.ReceiveFrequency = Melbourne.Frequency;
         Start();
 
         await _service.StopListening(CancellationToken.None);
 
-        _atis.Heard.ShouldBeNull();
+        _atis.ReceiveFrequency.ShouldBeNull();
     }
 
     [Fact]
@@ -256,7 +256,7 @@ public class AtisMonitorServiceTests : IDisposable
 
         _service.Dispose();
 
-        _atis.Heard.ShouldBeNull();
+        _atis.ReceiveFrequency.ShouldBeNull();
         _atis.Log.ShouldBe(["listen YSSY_ATIS", "stop"]);
     }
 
@@ -264,12 +264,12 @@ public class AtisMonitorServiceTests : IDisposable
     public void Disposing_WithNoAtisChosen_LeavesTheMonitorAlone()
     {
         _atis.Stations.Add(Melbourne);
-        _atis.Heard = Melbourne.Frequency;
+        _atis.ReceiveFrequency = Melbourne.Frequency;
         Start();
 
         _service.Dispose();
 
-        _atis.Heard.ShouldBe(Melbourne.Frequency);
+        _atis.ReceiveFrequency.ShouldBe(Melbourne.Frequency);
         _atis.Log.ShouldBeEmpty();
     }
 }

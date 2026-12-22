@@ -67,8 +67,8 @@ export type AtisMonitor = {
     callsign: string;
     /** The button's label. */
     aerodrome: string;
-    /** The ATIS monitor is listening to it. Only one ATIS is heard at a time. */
-    heard: boolean;
+    /** The ATIS monitor receives it, so the controller hears it. One ATIS at most. */
+    receive: boolean;
 };
 
 /** The pilot selected on the radar. PLAY BACK highlights their calls. */

@@ -198,7 +198,7 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Listens to an ATIS, instead of any other. Args: <c>{callsign}</c>.</summary>
         public const string AtisListen = "atis_listen";
 
-        /// <summary>Stops listening to the ATIS heard. No args.</summary>
+        /// <summary>Stops listening to the ATIS received. No args.</summary>
         public const string AtisStopListening = "atis_stop_listening";
     }
 

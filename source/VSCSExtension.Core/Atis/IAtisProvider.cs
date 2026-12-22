@@ -12,7 +12,7 @@ public interface IAtisProvider
     /// <summary>The voice ATISes on the air, and the frequency the monitor listens to.</summary>
     Task<AtisState> GetState(CancellationToken cancellationToken);
 
-    /// <summary>Points the monitor at the station, and listens. Whatever it listened to before is no longer heard.</summary>
+    /// <summary>Points the monitor at the station, and listens. Whatever it received before is no longer heard.</summary>
     Task Listen(AtisStation station, CancellationToken cancellationToken);
 
     /// <summary>Stops listening, and leaves the monitor as the system would have it.</summary>
