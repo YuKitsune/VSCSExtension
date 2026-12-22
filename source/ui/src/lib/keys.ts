@@ -20,6 +20,8 @@ export type KeyBinding = {
     color: ButtonColor;
     /** Any colour (#rrggbb) in place of color, such as the vatSys profile's. */
     customColor?: string;
+    /** Any colour (#rrggbb) for the key's inside, framed by its own colour, as highlight does. */
+    customHighlight?: string;
     highlight?: ButtonHighlightColor;
     /** It cannot be pressed now, and shows as unavailable. */
     disabled?: boolean;
@@ -48,13 +50,14 @@ const LINE_CAPTIONS: Record<LineType, string | undefined> = {
  * an idle line, answers an incoming call, and ends an outgoing or connected call.
  */
 export function bindLine(line: CoordinationLine, {blinking, lineColours}: BindingContext): KeyBinding {
-    const {color, highlight, custom} = lineColors(line, blinking, lineColours);
+    const {color, highlight, custom, customHighlight} = lineColors(line, blinking, lineColours);
     return {
         id: `line/${line.key.provider}/${line.key.id}`,
         label: line.label,
         caption: LINE_CAPTIONS[line.type],
         color,
         customColor: custom,
+        customHighlight,
         highlight,
         disabled: !line.available && line.state === "idle",
         press: () => void pressLine(line),

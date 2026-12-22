@@ -6,6 +6,7 @@ import type {CoordinationLine} from "../lib/types.ts";
 import Button from "./Button.tsx";
 import ButtonLabel from "./ButtonLabel.tsx";
 
+// The extension rejects a coldline that rings in with these full (CallScreen.CallQueueSlots)
 const ANSWER_KEY_SLOTS = 5;
 
 /**

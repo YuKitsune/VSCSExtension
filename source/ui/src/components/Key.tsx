@@ -8,11 +8,12 @@ import ButtonLabel from "./ButtonLabel.tsx";
  * anything else a key can be bound to.
  */
 function Key({binding}: {binding: KeyBinding}) {
-    const {label, caption, color, customColor, highlight, disabled, press} = binding;
+    const {label, caption, color, customColor, customHighlight, highlight, disabled, press} = binding;
     return (
         <Button
             color={color}
             customColor={customColor}
+            customHighlight={customHighlight}
             highlight={highlight}
             disabled={disabled}
             className={clsx(

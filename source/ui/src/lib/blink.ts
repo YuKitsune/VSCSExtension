@@ -4,12 +4,12 @@ import {useVscsStore} from "./store.ts";
 const BLINK_INTERVAL_MS = 500;
 
 /**
- * The blink phase shared by every key, so that all the ringing keys blink together, as in VACS. It only runs while a
- * line rings.
+ * The blink phase shared by every key, so that all the ringing and busy keys blink together, as in VACS. It only runs
+ * while a line rings or is busy.
  */
 export function useBlink(): boolean {
     const ringing = useVscsStore(state =>
-        state.lines.some(line => line.state === "incoming" || line.state === "outgoing"),
+        state.lines.some(line => line.state === "incoming" || line.state === "outgoing" || line.busy),
     );
     return useBlinkWhile(ringing);
 }

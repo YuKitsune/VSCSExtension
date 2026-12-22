@@ -83,10 +83,13 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, ILogger<VatSysCoordinat
     {
         return VatSysThread.Run(() =>
         {
-            // vatSys's own VSCS only closes open and outbound lines. An inbound call cannot be refused there either:
-            // it rings until the caller ends it.
+            // vatSys has no way to reject a call: its own VSCS only closes open and outbound lines. Audio.HangUp closes
+            // the line and sends vatSys's landline end whatever the line's state, and the caller's vatSys closes its
+            // line on that. So a ringing coldline is rejected by hanging it up, and a hotline once it has opened by
+            // itself. Closing an inbound line only mutes a voice path that never opened, which needs no Mumble
+            // connection.
             var line = GetLine(lineId);
-            if (line.State is VSCSLineStates.Open or VSCSLineStates.Outbound)
+            if (line.State is VSCSLineStates.Open or VSCSLineStates.Outbound or VSCSLineStates.Inbound)
             {
                 Audio.HangUp(line);
             }

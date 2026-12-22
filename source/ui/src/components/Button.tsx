@@ -37,6 +37,11 @@ export type ButtonProps = {
      * it, so the button looks like the others.
      */
     customColor?: string;
+    /**
+     * Any colour (#rrggbb) for the key's inside, framed by its own colour (color or customColor), as highlight does
+     * with its colours.
+     */
+    customHighlight?: string;
 };
 
 /** The CSS variables that the btn-custom class (styles.css) paints a custom colour with. */
@@ -130,7 +135,7 @@ function Button(props: ButtonProps) {
                           (props.disabled || props.softDisabled) && ForceDisabledButtonColors[props.color],
                       ],
                 props.className,
-                props.highlight !== undefined && "p-1.5",
+                (props.highlight !== undefined || props.customHighlight !== undefined) && "p-1.5",
                 !props.disabled && !props.softDisabled && "active:*:translate-y-px active:*:translate-x-px",
             )}
             style={props.customColor !== undefined ? {...customColorStyle(props.customColor), ...props.style} : props.style}
@@ -141,7 +146,17 @@ function Button(props: ButtonProps) {
             onLostPointerCapture={props.onLostPointerCapture}
             disabled={props.disabled}
         >
-            {props.highlight === undefined ? (
+            {props.customHighlight !== undefined ? (
+                <div
+                    className="w-full h-full text-center flex flex-col items-center justify-center"
+                    style={{
+                        background: props.customHighlight,
+                        color: customColorStyle(props.customHighlight).color,
+                    }}
+                >
+                    {content}
+                </div>
+            ) : props.highlight === undefined ? (
                 content
             ) : (
                 <div

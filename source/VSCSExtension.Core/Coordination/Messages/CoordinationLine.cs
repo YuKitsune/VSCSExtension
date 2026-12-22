@@ -70,6 +70,8 @@ public readonly record struct LineKey(string Provider, string Id)
 /// <param name="State">The state of the line.</param>
 /// <param name="Available">False when the line cannot be called now, for example because nobody is at the other end.</param>
 /// <param name="Facility">The kind of position at the other end, which the direct access filters go by.</param>
+/// <param name="Busy">The line is idle, and the other end rejected the call this controller last made on it, a moment
+/// ago. Coordination sets it; providers leave it false.</param>
 public sealed record CoordinationLine(
     LineKey Key,
     IReadOnlyList<string> Label,
@@ -77,7 +79,8 @@ public sealed record CoordinationLine(
     LineType Type,
     LineState State,
     bool Available,
-    Facility Facility = Facility.Unknown);
+    Facility Facility = Facility.Unknown,
+    bool Busy = false);
 
 /// <summary>
 /// The kind of position at the other end of a line. The direct access filters (ENR, TCU, AD, ATIS) go by it.

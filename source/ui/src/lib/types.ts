@@ -21,6 +21,8 @@ export type CoordinationLine = {
     state: LineState;
     available: boolean;
     facility: Facility;
+    /** Idle, and the call this controller last made on it was rejected at once. */
+    busy: boolean;
 };
 
 export type RadioStation = {

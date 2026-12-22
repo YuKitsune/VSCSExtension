@@ -29,6 +29,9 @@ public interface ICoordinationProvider
     /// <summary>Answers an incoming call on a line.</summary>
     Task Answer(string lineId, CancellationToken cancellationToken);
 
-    /// <summary>Ends the call on a line, or stops calling. Also rejects an incoming call.</summary>
+    /// <summary>
+    /// Ends the call on a line, or stops calling. Also rejects an incoming call, ringing or (a hotline) connected: the
+    /// caller's line closes at once.
+    /// </summary>
     Task HangUp(string lineId, CancellationToken cancellationToken);
 }
