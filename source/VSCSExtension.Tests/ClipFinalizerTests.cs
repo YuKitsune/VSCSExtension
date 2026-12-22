@@ -74,4 +74,69 @@ public sealed class ClipFinalizerTests : IDisposable
 
         _store.Snapshot().Count(c => c.IsCoord).ShouldBe(2);
     }
+
+    // ------------------------------------------------------------------ copies, and silence
+
+    // One receiver's copy of a transmission, at a speech level (real RMS)
+    RawRecording Copy(double level, uint frequencyHz = 118_500_000, string callsign = "QFA1", bool own = false) => new()
+    {
+        Pcm = SyntheticAudio.Stored(SyntheticAudio.Tone(1, amplitude: level * Math.Sqrt(2))),
+        StartUtc = Now.AddSeconds(-1),
+        EndUtc = Now,
+        FrequencyHz = frequencyHz,
+        Callsigns = [callsign],
+        IsOwn = own,
+    };
+
+    [Theory]
+    [InlineData(0.05, 0.2)]
+    [InlineData(0.2, 0.05)]
+    public void OfTwoCopiesOfATransmission_TheLouderIsKept(double first, double second)
+    {
+        _finalizer.Add(Copy(first));
+        _finalizer.Add(Copy(second));
+        WaitForLineCall();
+
+        _store.Snapshot().Where(c => !c.IsCoord).ShouldHaveSingleItem().SpeechLevel.ShouldBe(0.2, 0.01);
+    }
+
+    [Fact]
+    public void TransmissionsByDifferentStations_OrOnDifferentFrequencies_AreNotCopies()
+    {
+        _finalizer.Add(Copy(0.1));
+        _finalizer.Add(Copy(0.1, callsign: "VOZ2"));
+        _finalizer.Add(Copy(0.1, frequencyHz: 124_400_000));
+        WaitForLineCall();
+
+        _store.Snapshot().Count(c => !c.IsCoord).ShouldBe(3);
+    }
+
+    [Fact]
+    public void ASilentTransmission_IsDropped_ButTheControllersOwnIsKept()
+    {
+        _finalizer.Add(Copy(0.001));
+        _finalizer.Add(Copy(0.001, callsign: "ML-BIK_CTR", own: true));
+        WaitForLineCall();
+
+        _store.Snapshot().Where(c => !c.IsCoord).ShouldHaveSingleItem().IsOwn.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ASilentLineCall_IsKept_WithNoAudio()
+    {
+        _finalizer.Add(new RawRecording
+        {
+            StartUtc = Now.AddSeconds(-5),
+            EndUtc = Now,
+            Participants = [new CallParticipant("SAN")],
+            Line = "Hotline",
+            IsSilent = true,
+        });
+        WaitForLineCall();
+
+        var call = _store.Snapshot().Single(c => c.Participants.Contains(new CallParticipant("SAN")));
+        call.IsSilent.ShouldBeTrue();
+        call.Line.ShouldBe("Hotline");
+        call.FrameCount.ShouldBe(0);
+    }
 }
