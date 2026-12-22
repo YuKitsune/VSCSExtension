@@ -51,6 +51,30 @@ public sealed class CaptureProcessorTests
     }
 
     [Fact]
+    public void AnAtis_IsNotATransmission()
+    {
+        Speakers(Rx1, "YSSY_ATIS");
+        _capture.Play((Rx1, Tone(1)));
+        Speakers(Rx1);
+        _capture.Play((Rx1, Silence(0.5)));
+
+        _capture.Recordings.ShouldBeEmpty();
+        _capture.Published.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void AStationHeardWithAnAtis_IsATransmission_WithoutTheAtis()
+    {
+        Speakers(Rx1, "YSSY_ATIS", "QFA1");
+        _capture.Play((Rx1, Tone(1)));
+        Speakers(Rx1);
+        _capture.Play((Rx1, Silence(0.5)));
+
+        _capture.Recordings.ShouldHaveSingleItem().Participants
+            .ShouldBe([new FrequencyParticipant("QFA1", null, Frequency)]);
+    }
+
+    [Fact]
     public void ATransmissionHeardByTwoReceivers_IsPublishedOnce_TheLouderCopy()
     {
         Speakers(Rx1, "QFA1");
@@ -239,6 +263,15 @@ public sealed class BlockingCaptureTests
 
         _blocking.ShouldBe([new BlockingStarted(Frequency, "QFA1"), new BlockingEnded(Frequency)]);
         _capture.Recordings.ShouldHaveSingleItem().BlockedWhileTransmitting.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void AnAtisHeardOverTheControllersTransmission_DoesNotBlock()
+    {
+        Speakers(Rx1, whileTransmitting: true, "YSSY_ATIS");
+        Speakers(Rx1, whileTransmitting: true);
+
+        _blocking.ShouldBeEmpty();
     }
 
     [Fact]

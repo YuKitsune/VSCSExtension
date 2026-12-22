@@ -1,8 +1,9 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Shouldly;
-using VSCSExtension.Core.Atis;
+using VSCSExtension.Core.Coordination.Atis;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Coordination.Messages;
 
 namespace VSCSExtension.Tests;
 
@@ -14,13 +15,17 @@ public class AtisMonitorServiceTests : IDisposable
 
     readonly FakeAtisProvider _atis = new();
     readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 21, 4, 0, 0, TimeSpan.Zero));
+    readonly ImmediateMessageBus _bus = new();
     readonly AtisMonitorService _service;
     int _changes;
 
     public AtisMonitorServiceTests()
     {
-        _service = new AtisMonitorService(_atis, _time, NullLogger<AtisMonitorService>.Instance);
-        _service.LinesChanged += (_, _) => _changes++;
+        _service = new AtisMonitorService(_atis, _bus, _time, NullLogger<AtisMonitorService>.Instance);
+        _bus.Subscribe<ProviderLinesChanged>(m =>
+        {
+            if (m.ProviderId == AtisMonitorService.ProviderId) _changes++;
+        });
     }
 
     public void Dispose() => _service.Dispose();
@@ -215,7 +220,7 @@ public class AtisMonitorServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task LinesChanged_IsRaisedOnlyWhenTheKeysChange()
+    public async Task ProviderLinesChanged_IsPublishedOnlyWhenTheKeysChange()
     {
         _atis.Stations.Add(Sydney);
         Start();

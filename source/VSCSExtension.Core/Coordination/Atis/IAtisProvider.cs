@@ -1,4 +1,4 @@
-namespace VSCSExtension.Core.Atis;
+namespace VSCSExtension.Core.Coordination.Atis;
 
 /// <summary>
 /// The ATISes on the air, and the one ATIS monitor that listens to them: a receive-only radio on an ATIS's frequency, at

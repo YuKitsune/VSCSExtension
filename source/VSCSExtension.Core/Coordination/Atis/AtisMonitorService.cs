@@ -1,12 +1,13 @@
 using Microsoft.Extensions.Logging;
-using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Coordination.Messages;
+using VSCSExtension.Core.Messaging;
 
-namespace VSCSExtension.Core.Atis;
+namespace VSCSExtension.Core.Coordination.Atis;
 
 /// <summary>
 /// A key for each voice ATIS on the air, which listens to it: the controller's own and the others within visibility
 /// range. Only one ATIS is heard at a time, because there is one ATIS monitor. Pressing the key of the ATIS heard stops
-/// it.
+/// it. Publishes <see cref="ProviderLinesChanged"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -20,7 +21,7 @@ namespace VSCSExtension.Core.Atis;
 /// fails, the keys go and it stops trying until the extension restarts, so the same fault does not repeat every tick.
 /// </para>
 /// </remarks>
-public sealed class AtisMonitorService : ICoordinationProvider, IDisposable
+public sealed class AtisMonitorService : ICoordinationProvider, IStartable, IDisposable
 {
     /// <summary>The provider's ID, in the keys' <see cref="LineKey"/>.</summary>
     public const string ProviderId = "atis";
@@ -28,35 +29,40 @@ public sealed class AtisMonitorService : ICoordinationProvider, IDisposable
     static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(250);
 
     readonly IAtisProvider _atis;
+    readonly IMessageBus _bus;
     readonly TimeProvider _time;
     readonly ILogger _logger;
 
     // One step (a tick or a key press) at a time: each reads the ATISes, then changes the monitor
     readonly SemaphoreSlim _step = new(1, 1);
+
+    // The fields below, from any thread
     readonly object _gate = new();
     ITimer? _timer;
-
-    // The callsign of the ATIS chosen with the keys, or null. Changed only during a step.
-    volatile string? _chosen;
-    volatile bool _failed;
-    volatile bool _disposed;
-
-    // Read from any thread, under _gate
+    string? _chosen; // The callsign of the ATIS chosen with the keys, or null. Changed only during a step, or by Dispose.
+    bool _failed;
+    bool _disposed;
     IReadOnlyList<CoordinationLine> _lines = [];
 
-    public AtisMonitorService(IAtisProvider atis, TimeProvider time, ILogger<AtisMonitorService> logger)
+    public AtisMonitorService(IAtisProvider atis, IMessageBus bus, TimeProvider time, ILogger<AtisMonitorService> logger)
     {
         _atis = atis;
+        _bus = bus;
         _time = time;
         _logger = logger;
     }
 
     public string Id => ProviderId;
 
-    public event EventHandler? LinesChanged;
-
     /// <summary>Starts following the ATISes.</summary>
-    public void Start() => _timer ??= _time.CreateTimer(_ => _ = Tick(), null, TimeSpan.Zero, TickInterval);
+    public void Start()
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _timer ??= _time.CreateTimer(_ => _ = Tick(), null, TimeSpan.Zero, TickInterval);
+        }
+    }
 
     public IReadOnlyList<CoordinationLine> GetLines()
     {
@@ -80,7 +86,7 @@ public sealed class AtisMonitorService : ICoordinationProvider, IDisposable
         await _step.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_failed || _disposed)
+            if (!Running())
             {
                 throw new InvalidOperationException("The ATIS monitor is not available");
             }
@@ -88,13 +94,13 @@ public sealed class AtisMonitorService : ICoordinationProvider, IDisposable
             var state = await _atis.GetState(cancellationToken).ConfigureAwait(false);
             if (callsign is null)
             {
-                _chosen = null;
+                SetChosen(null);
                 await _atis.StopListening(cancellationToken).ConfigureAwait(false);
                 state = state with { Heard = null };
             }
             else if (Find(state, callsign) is { } station)
             {
-                _chosen = station.Callsign;
+                SetChosen(station.Callsign);
                 await _atis.Listen(station, cancellationToken).ConfigureAwait(false);
                 state = state with { Heard = station.Frequency };
             }
@@ -117,24 +123,24 @@ public sealed class AtisMonitorService : ICoordinationProvider, IDisposable
 
         try
         {
-            if (_failed || _disposed)
+            if (!Running())
             {
                 return;
             }
 
             var state = await _atis.GetState(CancellationToken.None).ConfigureAwait(false);
-            if (_disposed)
+            if (!Running())
             {
                 return;
             }
 
-            if (_chosen is { } chosen)
+            if (Chosen() is { } chosen)
             {
                 var station = Find(state, chosen);
                 if (station is null)
                 {
                     // Gone off the air
-                    _chosen = null;
+                    SetChosen(null);
                     await _atis.StopListening(CancellationToken.None).ConfigureAwait(false);
                     state = state with { Heard = null };
                 }
@@ -158,16 +164,45 @@ public sealed class AtisMonitorService : ICoordinationProvider, IDisposable
         }
     }
 
+    bool Running()
+    {
+        lock (_gate)
+        {
+            return !_failed && !_disposed;
+        }
+    }
+
+    string? Chosen()
+    {
+        lock (_gate)
+        {
+            return _chosen;
+        }
+    }
+
+    void SetChosen(string? callsign)
+    {
+        lock (_gate)
+        {
+            _chosen = callsign;
+        }
+    }
+
     // Turns the keys off until the extension restarts, and says why once
     void Fail(Exception ex)
     {
-        _failed = true;
-        _timer?.Dispose();
-        _logger.LogError(ex, "The ATIS monitor keys are off until vatSys restarts");
-
-        if (_chosen is not null)
+        string? chosen;
+        lock (_gate)
         {
+            _failed = true;
+            _timer?.Dispose();
+            chosen = _chosen;
             _chosen = null;
+        }
+
+        _logger.LogError(ex, "The ATIS monitor keys are off until vatSys restarts");
+        if (chosen is not null)
+        {
             _ = StopQuietly();
         }
 
@@ -191,7 +226,7 @@ public sealed class AtisMonitorService : ICoordinationProvider, IDisposable
 
     void Publish(AtisState state)
     {
-        var heard = Heard(state);
+        var heard = Heard(state, Chosen());
         var lines = state.Stations.Select(s => ToLine(s, ReferenceEquals(s, heard))).ToList();
 
         lock (_gate)
@@ -204,19 +239,19 @@ public sealed class AtisMonitorService : ICoordinationProvider, IDisposable
             _lines = lines;
         }
 
-        LinesChanged?.Invoke(this, EventArgs.Empty);
+        _bus.Publish(new ProviderLinesChanged(ProviderId));
     }
 
     // The station heard: the one chosen, or else (when the monitor was turned on elsewhere, such as vatSys's own Monitor
     // ATIS key) the first on the monitor's frequency
-    AtisStation? Heard(AtisState state)
+    static AtisStation? Heard(AtisState state, string? chosen)
     {
         if (state.Heard is not { } frequency)
         {
             return null;
         }
 
-        if (_chosen is { } chosen && Find(state, chosen) is { } station && station.Frequency == frequency)
+        if (chosen is not null && Find(state, chosen) is { } station && station.Frequency == frequency)
         {
             return station;
         }
@@ -256,16 +291,22 @@ public sealed class AtisMonitorService : ICoordinationProvider, IDisposable
     /// <summary>Stops following the ATISes, and stops listening to the ATIS chosen here.</summary>
     public void Dispose()
     {
-        if (_disposed)
+        string? chosen;
+        lock (_gate)
         {
-            return;
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _timer?.Dispose();
+            chosen = _chosen;
+            _chosen = null;
         }
 
-        _disposed = true;
-        _timer?.Dispose();
-        if (_chosen is not null)
+        if (chosen is not null)
         {
-            _chosen = null;
             _ = StopQuietly();
         }
     }

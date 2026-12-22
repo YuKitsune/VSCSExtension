@@ -439,4 +439,91 @@ internal static class VatSysBridge
         var map = task.GetType().GetProperty("Result").GetValue(task);
         return map == null ? null : (string)InputMapSerialize.Invoke(map, null);
     }
+
+    // Optional: vatSys's one ATIS monitor (Audio.VSCSATISMonitor), for the ATIS monitor keys. vatSys only ever sets it up
+    // for the controller's first ATIS, so it is pointed at another as vatSys does in AFV.AddOrUpdateBot: a new monitor at
+    // the ATIS, with one transceiver 100 m above the ground. If any of this changes, there are no ATIS monitor keys.
+    private const double AtisMonitorHeightAglM = 100; // As vatSys's monitor, and the ATIS's own voice
+    private static readonly FieldInfo NetworkAtis = typeof(vatsys.Network).GetField("Atis", Inst | Stat)!;
+    private static readonly Type AtisConnectionType = VatSysAssembly.GetType("vatsys.AtisConnection")!;
+    private static readonly PropertyInfo AtisConnectionCallsign = AtisConnectionType?.GetProperty("Callsign", Inst)!;
+    private static readonly PropertyInfo AtisConnectionConnected = AtisConnectionType?.GetProperty("Connected", Inst)!;
+    private static readonly PropertyInfo AtisConnectionPosition = AtisConnectionType?.GetProperty("Position", Inst)!;
+    private static readonly FieldInfo AtisConnectionFrequency = AtisConnectionType?.GetField("frequency", Inst)!;
+    private static readonly FieldInfo AfvBotCallsigns = typeof(vatsys.AFV).GetField("atisBotCallsigns", Inst | Stat)!;
+    private static readonly MethodInfo AtisMonitorSetter = typeof(vatsys.Audio).GetProperty("VSCSATISMonitor", Stat)?.GetSetMethod(true)!;
+    private static readonly ConstructorInfo FrequencyConstructor = typeof(vatsys.VSCSFrequency)
+        .GetConstructor(Inst, null, [typeof(string), typeof(uint)], null)!;
+    private static readonly PropertyInfo FrequencyStationTransceivers = typeof(vatsys.VSCSFrequency).GetProperty("StationTransceivers", Inst)!;
+    private static readonly MethodInfo AfvUpdateFrequencies = typeof(vatsys.AFV).GetMethod("UpdateFrequencies", Stat, null, Type.EmptyTypes, null)!;
+
+    /// <summary>Returns null when the ATIS monitor keys can work with this vatSys, otherwise what is missing.</summary>
+    public static string? ValidateAtisMonitor()
+    {
+        var missing = new List<string>();
+        if (NetworkInstance == null) missing.Add("Network.Instance");
+        if (NetworkAtis == null || !NetworkAtis.FieldType.IsArray) missing.Add("Network.Atis");
+        if (AtisConnectionCallsign?.PropertyType != typeof(string)) missing.Add("AtisConnection.Callsign");
+        if (AtisConnectionConnected?.PropertyType != typeof(bool)) missing.Add("AtisConnection.Connected");
+        if (AtisConnectionPosition?.PropertyType != typeof(vatsys.Coordinate)) missing.Add("AtisConnection.Position");
+        if (AtisConnectionFrequency?.FieldType != typeof(int)) missing.Add("AtisConnection.frequency");
+        if (AfvInstance == null) missing.Add("AFV.instance");
+        if (AfvBotCallsigns?.FieldType != typeof(string[])) missing.Add("AFV.atisBotCallsigns");
+        if (AtisMonitorSetter == null) missing.Add("Audio.VSCSATISMonitor");
+        if (FrequencyConstructor == null) missing.Add("VSCSFrequency(string, uint)");
+        if (FrequencyStationTransceivers?.PropertyType != typeof(List<GeoVR.Shared.StationTransceiverDto>)
+            || FrequencyStationTransceivers.GetSetMethod(true) == null) missing.Add("VSCSFrequency.StationTransceivers");
+        if (AfvUpdateFrequencies == null) missing.Add("AFV.UpdateFrequencies");
+        return missing.Count == 0 ? null : string.Join(", ", missing);
+    }
+
+    /// <summary>One of the controller's ATIS connections to the network.</summary>
+    internal sealed record AtisConnection(string Callsign, bool Connected, vatsys.Coordinate? Position, int Frequency);
+
+    /// <summary>The controller's ATIS connections (Network.Atis), by index; null where there is none. UI thread only.</summary>
+    public static IReadOnlyList<AtisConnection?> GetAtisConnections()
+    {
+        var network = NetworkInstance.GetValue(null);
+        if (network == null || NetworkAtis.GetValue(network) is not Array array) return [];
+
+        var connections = new List<AtisConnection?>(array.Length);
+        foreach (var connection in array)
+        {
+            connections.Add(connection == null || AtisConnectionCallsign.GetValue(connection) is not string callsign
+                ? null
+                : new AtisConnection(
+                    callsign,
+                    (bool)AtisConnectionConnected.GetValue(connection),
+                    AtisConnectionPosition.GetValue(connection) as vatsys.Coordinate,
+                    (int)AtisConnectionFrequency.GetValue(connection)));
+        }
+        return connections;
+    }
+
+    /// <summary>
+    /// The callsigns of the controller's ATISes whose voice is on Audio for VATSIM (AFV.atisBotCallsigns), by index; null
+    /// where none is. UI thread only.
+    /// </summary>
+    public static IReadOnlyList<string?> GetAtisBotCallsigns()
+    {
+        var afv = AfvInstance.GetValue(null);
+        return afv != null && AfvBotCallsigns.GetValue(afv) is string[] callsigns ? callsigns.ToArray() : [];
+    }
+
+    /// <summary>A monitor for an ATIS, not listening: one transceiver at the ATIS, as vatSys makes its own.</summary>
+    public static vatsys.VSCSFrequency NewAtisMonitor(string callsign, uint frequency, double latitude, double longitude)
+    {
+        var monitor = (vatsys.VSCSFrequency)FrequencyConstructor.Invoke([callsign + " ATIS", frequency]);
+        FrequencyStationTransceivers.SetValue(monitor, new List<GeoVR.Shared.StationTransceiverDto>
+        {
+            new() { HeightAglM = AtisMonitorHeightAglM, LatDeg = latitude, LonDeg = longitude }
+        });
+        return monitor;
+    }
+
+    /// <summary>Sets vatSys's ATIS monitor, which hooks vatSys's handler for its Receive. UI thread only.</summary>
+    public static void SetAtisMonitor(vatsys.VSCSFrequency? monitor) => AtisMonitorSetter.Invoke(null, [monitor]);
+
+    /// <summary>Has vatSys send Audio for VATSIM its radios again. UI thread only.</summary>
+    public static void UpdateAfvFrequencies() => AfvUpdateFrequencies.Invoke(null, null);
 }

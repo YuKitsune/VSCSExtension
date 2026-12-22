@@ -70,7 +70,7 @@ public sealed class CaptureProcessor : ICaptureWriter
                     OnAudio(audio);
                     break;
                 case SpeakersChanged speakers:
-                    Receiver(speakers.Source).Speakers(speakers.Callsigns, speakers.FrequencyHz, speakers.WhileTransmitting, e.AtUtc);
+                    Receiver(speakers.Source).Speakers(WithoutAtises(speakers.Callsigns), speakers.FrequencyHz, speakers.WhileTransmitting, e.AtUtc);
                     break;
                 case GateChanged gate when gate.Source.Kind == SourceKind.OwnFrequency:
                     _ownFrequency.Gate(gate.Open);
@@ -93,6 +93,19 @@ public sealed class CaptureProcessor : ICaptureWriter
         {
             _logger.LogWarning("capture failed: {Error}", ex.GetType().Name);
         }
+    }
+
+    // An ATIS (its voice, an Audio for VATSIM bot, has the ATIS's callsign) is not a transmission: it is never recorded,
+    // and never blocks. The ATIS monitor keys can listen to an ATIS all the time, through a receiver of its own.
+    static IReadOnlyList<string> WithoutAtises(IReadOnlyList<string> callsigns) =>
+        callsigns.Any(IsAtis) ? callsigns.Where(c => !IsAtis(c)).ToList() : callsigns;
+
+    // As YSSY_ATIS: the suffix after the last underscore (or the last hyphen, if there is no underscore) is ATIS
+    static bool IsAtis(string callsign)
+    {
+        var text = callsign.Trim();
+        return text.EndsWith("_ATIS", StringComparison.OrdinalIgnoreCase)
+               || (text.IndexOf('_') < 0 && text.EndsWith("-ATIS", StringComparison.OrdinalIgnoreCase));
     }
 
     void OnAudio(AudioCaptured audio)

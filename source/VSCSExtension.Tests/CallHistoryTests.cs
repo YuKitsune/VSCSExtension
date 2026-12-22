@@ -86,12 +86,13 @@ public class CallHistoryTests
         static CoordinationLine Atis(LineState state) =>
             new(new LineKey("atis", "YSSY_ATIS"), ["YSSY"], "YSSY_ATIS", LineType.AtisMonitor, state, true, Facility.Atis);
 
-        _history.NoteDialled(new LineKey("atis", "YSSY_ATIS"));
-        _history.Update([Atis(LineState.Idle)]);
-        _history.Update([Atis(LineState.Connected)]);
-        _history.Update([Atis(LineState.Idle)]);
-        _history.Update([]);
+        _bus.Publish(new LineDialled(new LineKey("atis", "YSSY_ATIS")));
+        Lines([Atis(LineState.Idle)]);
+        Lines([Atis(LineState.Connected)]);
+        Lines([Atis(LineState.Idle)]);
+        Lines([]);
 
         _history.GetCalls().ShouldBeEmpty();
+        _published.ShouldBeEmpty();
     }
 }
