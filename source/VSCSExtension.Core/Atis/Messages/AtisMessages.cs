@@ -13,3 +13,9 @@ public sealed record AtisMonitor(string Callsign, string Aerodrome, bool IsRecei
 /// first, then the others within visibility range.
 /// </summary>
 public sealed record AtisMonitorsChanged(IReadOnlyList<AtisMonitor> Monitors);
+
+/// <summary>
+/// The ATISes on the air, or the ATIS monitor, may have changed. Published by the <see cref="IAtisProvider"/>, as its system
+/// tells it; the ATIS monitor reads them again, and publishes <see cref="AtisMonitorsChanged"/> if they did.
+/// </summary>
+public sealed record AtisStateChanged;

@@ -62,7 +62,7 @@ public class RemoteHubTests
             NullLogger<AlertService>.Instance);
         var effects = new AudioEffects(new FakeSettingsProvider<EffectsSettings>(), _bus, _time,
             NullLogger<AudioEffects>.Instance);
-        var atis = _atisMonitor = new AtisMonitorService(_atis, _bus, _time, NullLogger<AtisMonitorService>.Instance);
+        var atis = _atisMonitor = new AtisMonitorService(_atis, _bus, NullLogger<AtisMonitorService>.Instance);
         return new RemoteHub(coordination, calls, _radio, new PushToTalk(_radio), _session, _selectedPilot, audio,
             new InputLevelMeter(audio, _bus), playback, afk, alerts, effects, atis, _bus, window, remoteAccess, lineColours);
     }
@@ -542,7 +542,6 @@ public class RemoteHubTests
         var events = new List<JsonElement>();
         hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement.Clone());
         _atisMonitor!.Start();
-        _time.Advance(TimeSpan.FromMilliseconds(250));
         _bus.Settle();
 
         var state = (await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}""")).GetProperty("data");

@@ -1,9 +1,12 @@
 using Microsoft.Extensions.Logging;
 using vatsys;
 using VatSysExtensions.Core;
+using VSCSExtension.Core;
 using VSCSExtension.Core.Atis;
+using VSCSExtension.Core.Atis.Messages;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Coordination.Messages;
+using VSCSExtension.Core.Messaging;
 
 namespace VSCSExtension.VatSys;
 
@@ -24,19 +27,30 @@ namespace VSCSExtension.VatSys;
 /// does it by reflection (<see cref="VatSysBridge.NewAtisMonitor"/>), as the ATIS plugin's own monitor keys do. If this
 /// vatSys does not have what is needed, it says so once, and there are no ATIS monitor keys.
 /// </para>
+/// <para>
+/// Publishes <see cref="AtisStateChanged"/> when vatSys says the controllers on the network, the controller's ATIS
+/// connections or the monitor's receive changed. vatSys says nothing when it swaps in a new monitor, which it does each
+/// time the controller's first ATIS updates, so while this has pointed the monitor at an ATIS it looks for a swap every
+/// 250 ms; the check stops when it stops listening.
+/// </para>
 /// </remarks>
-sealed class VatSysAtisProvider : IAtisProvider
+sealed class VatSysAtisProvider : IAtisProvider, IStartable, IDisposable
 {
+    readonly IMessageBus _bus;
     readonly bool _supported;
+    readonly System.Windows.Forms.Timer _swapCheck = new() { Interval = 250 };
 
     // UI thread only: the monitor this made, which goes back to vatSys's own when it stops listening; where each ATIS
     // transmits from, by callsign; and the aerodromes' places, which do not move
     VSCSFrequency? _made;
+    VSCSFrequency? _watched; // The monitor whose receive this follows, as of the last GetState
+    bool _started;
     readonly Dictionary<string, Coordinate> _places = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, Coordinate> _aerodromes = new(StringComparer.OrdinalIgnoreCase);
 
-    public VatSysAtisProvider(ILogger<VatSysAtisProvider> logger, IErrorWindow errorWindow)
+    public VatSysAtisProvider(IMessageBus bus, ILogger<VatSysAtisProvider> logger, IErrorWindow errorWindow)
     {
+        _bus = bus;
         var missing = VatSysBridge.ValidateAtisMonitor();
         if (missing is null)
         {
@@ -46,6 +60,79 @@ sealed class VatSysAtisProvider : IAtisProvider
         {
             errorWindow.ShowError(logger,
                 $"The ATIS monitor keys cannot work with vatSys {VatSysBridge.VatSysVersion} ({missing}).");
+        }
+    }
+
+    /// <summary>Starts following vatSys. Call on vatSys's UI thread.</summary>
+    public void Start()
+    {
+        if (!_supported || _started)
+            return;
+
+        _started = true;
+        Network.OnlineATCChanged += OnOnlineAtcChanged;
+        Network.ATISConnected += OnChanged;
+        Network.ATISDisconnected += OnChanged;
+        Network.Connected += OnChanged;
+        Network.Disconnected += OnChanged;
+        _swapCheck.Tick += OnSwapCheck;
+        Watch(Audio.VSCSATISMonitor);
+    }
+
+    void Stop()
+    {
+        if (!_started)
+            return;
+
+        _started = false;
+        Network.OnlineATCChanged -= OnOnlineAtcChanged;
+        Network.ATISConnected -= OnChanged;
+        Network.ATISDisconnected -= OnChanged;
+        Network.Connected -= OnChanged;
+        Network.Disconnected -= OnChanged;
+        _swapCheck.Tick -= OnSwapCheck;
+        _swapCheck.Stop();
+        Watch(null);
+    }
+
+    public void Dispose()
+    {
+        VatSysThread.Run(() =>
+        {
+            Stop();
+            _swapCheck.Dispose();
+        });
+    }
+
+    void OnChanged(object? sender, EventArgs e) => _bus.Publish(new AtisStateChanged());
+
+    void OnOnlineAtcChanged(object? sender, Network.ATCUpdateEventArgs e) => _bus.Publish(new AtisStateChanged());
+
+    // vatSys swapped in a new monitor: what this listens to, or whether it receives, may have changed
+    void OnSwapCheck(object? sender, EventArgs e)
+    {
+        if (!ReferenceEquals(Audio.VSCSATISMonitor, _watched))
+        {
+            Watch(Audio.VSCSATISMonitor);
+            _bus.Publish(new AtisStateChanged());
+        }
+    }
+
+    // UI thread only: follows the receive of the monitor vatSys has now
+    void Watch(VSCSFrequency? monitor)
+    {
+        if (ReferenceEquals(monitor, _watched))
+            return;
+
+        if (_watched is not null)
+        {
+            _watched.ReceiveChanged -= OnChanged;
+        }
+
+        _watched = monitor;
+        if (monitor is not null && _started)
+        {
+            monitor.ReceiveChanged += OnChanged;
         }
     }
 
@@ -86,6 +173,7 @@ sealed class VatSysAtisProvider : IAtisProvider
         stations.AddRange(others.OrderBy(s => s.Callsign, StringComparer.Ordinal));
 
         var monitor = Audio.VSCSATISMonitor;
+        Watch(monitor);
         return new AtisState(stations, monitor is { Receive: true } ? monitor.Frequency : null);
     });
 
@@ -175,6 +263,7 @@ sealed class VatSysAtisProvider : IAtisProvider
                 current.Receive = true;
             }
 
+            _swapCheck.Start();
             return;
         }
 
@@ -184,7 +273,9 @@ sealed class VatSysAtisProvider : IAtisProvider
         // Assigning it hooks vatSys's handler that tells Audio for VATSIM, so Receive is turned on only after
         VatSysBridge.SetAtisMonitor(monitor);
         _made = monitor;
+        Watch(monitor);
         monitor.Receive = true;
+        _swapCheck.Start();
     });
 
     public Task StopListening(CancellationToken cancellationToken) => VatSysThread.Run(() =>
@@ -207,6 +298,8 @@ sealed class VatSysAtisProvider : IAtisProvider
         }
 
         _made = null;
+        _swapCheck.Stop();
+        Watch(Audio.VSCSATISMonitor);
     });
 
     // The monitor vatSys sets up for the controller's first ATIS, not listening, or null if its voice is not on the air

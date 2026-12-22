@@ -7,7 +7,7 @@ namespace VSCSExtension.Core.Atis;
 /// <summary>
 /// The ATIS monitor: the voice ATISes on the air (the controller's own, then the others within visibility range), and
 /// listening to any one of them. Only one ATIS is received at a time, because there is one ATIS monitor. Publishes
-/// <see cref="AtisMonitorsChanged"/>.
+/// <see cref="AtisMonitorsChanged"/>, following the provider's <see cref="AtisStateChanged"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -15,50 +15,40 @@ namespace VSCSExtension.Core.Atis;
 /// lines and the frequencies.
 /// </para>
 /// <para>
-/// Every 250 ms the monitor is made to listen to the ATIS chosen, whatever happened in between: in vatSys, each new
-/// version of the controller's first ATIS points the monitor back at that one. When the ATIS chosen goes off the air,
-/// the monitor stops listening. Until an ATIS is chosen here, the monitor is left as it is. If following the ATISes
-/// fails, the ATISes go and it stops trying until the extension restarts, so the same fault does not repeat every
-/// tick.
+/// Each time the ATISes or the monitor change, the monitor is made to listen to the ATIS chosen again, whatever happened:
+/// in vatSys, each new version of the controller's first ATIS points the monitor back at that one. When the ATIS chosen
+/// goes off the air, the monitor stops listening. Until an ATIS is chosen here, the monitor is left as it is. If
+/// following the ATISes fails, the ATISes go and it stops following them until the extension restarts, so the same fault
+/// does not repeat.
 /// </para>
 /// </remarks>
 public sealed class AtisMonitorService : IStartable, IDisposable
 {
-    static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(250);
-
     readonly IAtisProvider _atis;
     readonly IMessageBus _bus;
-    readonly TimeProvider _time;
     readonly ILogger _logger;
+    readonly IDisposable _subscription;
 
-    // One step (a tick or a command) at a time: each reads the ATISes, then changes the monitor
+    // One step (a change followed, or a command) at a time: each reads the ATISes, then changes the monitor
     readonly SemaphoreSlim _step = new(1, 1);
 
     // The fields below, from any thread
     readonly object _gate = new();
-    ITimer? _timer;
     string? _chosen; // The callsign of the ATIS chosen here, or null. Changed only during a step, or by Dispose.
     bool _failed;
     bool _disposed;
     IReadOnlyList<AtisMonitor> _monitors = [];
 
-    public AtisMonitorService(IAtisProvider atis, IMessageBus bus, TimeProvider time, ILogger<AtisMonitorService> logger)
+    public AtisMonitorService(IAtisProvider atis, IMessageBus bus, ILogger<AtisMonitorService> logger)
     {
         _atis = atis;
         _bus = bus;
-        _time = time;
         _logger = logger;
+        _subscription = bus.Subscribe<AtisStateChanged>(changed => _ = Follow());
     }
 
-    /// <summary>Starts following the ATISes.</summary>
-    public void Start()
-    {
-        lock (_gate)
-        {
-            if (_disposed) return;
-            _timer ??= _time.CreateTimer(_ => _ = Tick(), null, TimeSpan.Zero, TickInterval);
-        }
-    }
+    /// <summary>Reads the ATISes on the air, then follows them as the provider says they change.</summary>
+    public void Start() => _ = Follow();
 
     /// <summary>Every ATIS the controller can listen to now, and whether it is received.</summary>
     public IReadOnlyList<AtisMonitor> GetMonitors()
@@ -110,14 +100,10 @@ public sealed class AtisMonitorService : IStartable, IDisposable
         }
     }
 
-    async Task Tick()
+    // Reads the ATISes again, and keeps the monitor on the ATIS chosen
+    async Task Follow()
     {
-        // A command is changing the monitor: it publishes what it did
-        if (!await _step.WaitAsync(0).ConfigureAwait(false))
-        {
-            return;
-        }
-
+        await _step.WaitAsync().ConfigureAwait(false);
         try
         {
             if (!Running())
@@ -200,7 +186,6 @@ public sealed class AtisMonitorService : IStartable, IDisposable
         lock (_gate)
         {
             _failed = true;
-            _timer?.Dispose();
             chosen = _chosen;
             _chosen = null;
         }
@@ -269,6 +254,7 @@ public sealed class AtisMonitorService : IStartable, IDisposable
     /// <summary>Stops following the ATISes, and stops listening to the ATIS chosen here.</summary>
     public void Dispose()
     {
+        _subscription.Dispose();
         string? chosen;
         lock (_gate)
         {
@@ -278,7 +264,6 @@ public sealed class AtisMonitorService : IStartable, IDisposable
             }
 
             _disposed = true;
-            _timer?.Dispose();
             chosen = _chosen;
             _chosen = null;
         }

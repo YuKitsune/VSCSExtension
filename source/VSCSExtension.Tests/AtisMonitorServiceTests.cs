@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Time.Testing;
 using Shouldly;
 using VSCSExtension.Core.Atis;
 using VSCSExtension.Core.Atis.Messages;
@@ -13,14 +12,13 @@ public class AtisMonitorServiceTests : IDisposable
     static readonly AtisStation Sydney = new("YSSY_ATIS", 126_250_000);
 
     readonly FakeAtisProvider _atis = new();
-    readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 21, 4, 0, 0, TimeSpan.Zero));
     readonly ImmediateMessageBus _bus = new();
     readonly AtisMonitorService _service;
     readonly List<AtisMonitorsChanged> _published = [];
 
     public AtisMonitorServiceTests()
     {
-        _service = new AtisMonitorService(_atis, _bus, _time, NullLogger<AtisMonitorService>.Instance);
+        _service = new AtisMonitorService(_atis, _bus, NullLogger<AtisMonitorService>.Instance);
         _bus.Subscribe<AtisMonitorsChanged>(_published.Add);
     }
 
@@ -29,10 +27,10 @@ public class AtisMonitorServiceTests : IDisposable
     void Start()
     {
         _service.Start();
-        Tick();
     }
 
-    void Tick() => _time.Advance(TimeSpan.FromMilliseconds(250));
+    // The provider says the ATISes or the monitor may have changed
+    void Changed() => _bus.Publish(new AtisStateChanged());
 
     AtisMonitor MonitorFor(AtisStation station) =>
         _service.GetMonitors().Single(m => m.Callsign == station.Callsign);
@@ -131,7 +129,7 @@ public class AtisMonitorServiceTests : IDisposable
 
         // vatSys points the monitor back at the controller's first ATIS when it uploads a new letter
         _atis.ReceiveFrequency = Melbourne.Frequency;
-        Tick();
+        Changed();
 
         _atis.ReceiveFrequency.ShouldBe(Sydney.Frequency);
         _atis.Log.ShouldBe(["listen YSSY_ATIS", "listen YSSY_ATIS"]);
@@ -147,7 +145,7 @@ public class AtisMonitorServiceTests : IDisposable
 
         // vatSys clears the monitor when the controller's first ATIS stops
         _atis.ReceiveFrequency = null;
-        Tick();
+        Changed();
 
         _atis.ReceiveFrequency.ShouldBe(Sydney.Frequency);
     }
@@ -160,7 +158,7 @@ public class AtisMonitorServiceTests : IDisposable
         await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
         _atis.Stations.Remove(Sydney);
-        Tick();
+        Changed();
 
         _atis.ReceiveFrequency.ShouldBeNull();
         _atis.Log.ShouldBe(["listen YSSY_ATIS", "stop"]);
@@ -169,7 +167,7 @@ public class AtisMonitorServiceTests : IDisposable
 
         // And it does not come back on its own
         _atis.Stations.Add(Sydney);
-        Tick();
+        Changed();
         _atis.ReceiveFrequency.ShouldBeNull();
     }
 
@@ -178,8 +176,8 @@ public class AtisMonitorServiceTests : IDisposable
     {
         _atis.Stations.AddRange([Melbourne, Sydney]);
         Start();
-        Tick();
-        Tick();
+        Changed();
+        Changed();
 
         _atis.Log.ShouldBeEmpty();
     }
@@ -216,8 +214,8 @@ public class AtisMonitorServiceTests : IDisposable
         Start();
         _published.Count.ShouldBe(1);
 
-        Tick();
-        Tick();
+        Changed();
+        Changed();
         _published.Count.ShouldBe(1);
 
         await _service.Listen("YSSY_ATIS", CancellationToken.None);
@@ -225,7 +223,7 @@ public class AtisMonitorServiceTests : IDisposable
 
         // Another ATIS on the air adds it to the list
         _atis.Stations.Add(Melbourne);
-        Tick();
+        Changed();
         _published.Count.ShouldBe(3);
     }
 
@@ -236,13 +234,13 @@ public class AtisMonitorServiceTests : IDisposable
         Start();
 
         _atis.Failing = true;
-        Tick();
+        Changed();
         _service.GetMonitors().ShouldBeEmpty();
 
         _atis.Failing = false;
         var reads = _atis.Reads;
-        Tick();
-        Tick();
+        Changed();
+        Changed();
         _atis.Reads.ShouldBe(reads);
         _service.GetMonitors().ShouldBeEmpty();
     }

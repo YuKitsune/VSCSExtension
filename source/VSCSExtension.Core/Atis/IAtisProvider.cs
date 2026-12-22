@@ -5,7 +5,8 @@ namespace VSCSExtension.Core.Atis;
 /// its aerodrome. In vatSys, the monitor is the one its VSCS's Monitor ATIS key uses.
 /// </summary>
 /// <remarks>
-/// The methods can be called on any thread, so a provider must switch to the thread its system needs.
+/// A provider publishes <see cref="Messages.AtisStateChanged"/> when the ATISes on the air or the monitor may have changed,
+/// from any thread. The methods can be called on any thread, so a provider must switch to the thread its system needs.
 /// </remarks>
 public interface IAtisProvider
 {
