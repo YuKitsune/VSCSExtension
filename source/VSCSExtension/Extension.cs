@@ -54,6 +54,7 @@ public class Extension : IExtension
     ExtensionSettings _settings = null!;
     VscsWindowController _windowController = null!;
     VscsBrowserWindow? _window;
+    ILogger _windowLogger = null!;
     FrequencyChatWindow? _chatWindow;
     ToolStripMenuItem? _extensionMenuItem;
     ToolStripMenuItem? _builtInMenuItem;
@@ -123,6 +124,7 @@ public class Extension : IExtension
         VatSysThread.Initialize();
         _errorWindow = serviceProvider.GetRequiredService<IErrorWindow>();
         var logger = serviceProvider.GetRequiredService<ILogger<Extension>>();
+        _windowLogger = serviceProvider.GetRequiredService<ILogger<VscsBrowserWindow>>();
         var settings = serviceProvider.GetRequiredService<ExtensionSettings>();
         _settings = settings;
         _windowController = serviceProvider.GetRequiredService<VscsWindowController>();
@@ -317,7 +319,7 @@ public class Extension : IExtension
         }
 
         // ?desktop tells the UI that the window does the zooming, so it does not zoom itself as in a browser
-        _window = new VscsBrowserWindow(_webServer.LocalUrl + "?desktop", _settings);
+        _window = new VscsBrowserWindow(_webServer.LocalUrl + "?desktop", _settings, _windowLogger);
         _window.FormClosed += (_, _) =>
         {
             _window = null;

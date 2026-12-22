@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Windows.Forms;
 using CefSharp;
 using CefSharp.WinForms;
+using Microsoft.Extensions.Logging;
 using vatsys;
 using VSCSExtension.Core.Remote;
 
@@ -29,7 +30,29 @@ sealed class VscsBrowserWindow : BaseForm
     const double MinZoom = 0.25;
     const double MaxZoom = 2.0;
 
-    readonly ChromiumWebBrowser _browser;
+    // On the first vatSys start after a new build was installed, the window has stayed white: no page, no connection to
+    // the extension, and nothing in Chromium's log. Nobody has caught why yet. So the window does not trust a load to
+    // work: it checks every few seconds that the page is showing, loads the page again if it has not shown for a while,
+    // and starts a new browser if Chromium never made the first one.
+    const int PageCheckIntervalMs = 2000;
+    static readonly TimeSpan PageShowTimeout = TimeSpan.FromSeconds(10);
+    static readonly TimeSpan BrowserStartTimeout = TimeSpan.FromSeconds(15);
+    static readonly TimeSpan PageCheckScriptTimeout = TimeSpan.FromSeconds(3);
+
+    // The UI draws into #root as soon as its script runs, before it has connected (main.tsx)
+    const string PageShownScript =
+        "(function () { var root = document.getElementById('root'); return !!root && root.childElementCount > 0; })()";
+
+    readonly string _url;
+    readonly ILogger _logger;
+    readonly System.Windows.Forms.Timer _pageCheckTimer;
+
+    // Since the current browser was made, or since the page last loaded or stopped showing
+    readonly System.Diagnostics.Stopwatch _sincePageLoad = new();
+    ChromiumWebBrowser _browser;
+    bool _browserStarted;
+    bool _pageShown;
+    bool _checkingPage;
     readonly ExtensionSettings _settings;
     bool _closeAllowed;
     Rectangle _boundsBeforeFullscreen;
@@ -37,8 +60,10 @@ sealed class VscsBrowserWindow : BaseForm
     Rectangle _boundsBeforeMini;
     double _zoomBeforeMini;
 
-    public VscsBrowserWindow(string url, ExtensionSettings settings)
+    public VscsBrowserWindow(string url, ExtensionSettings settings, ILogger logger)
     {
+        _url = url;
+        _logger = logger;
         _settings = settings;
         _settings.Zoom = Clamp(_settings.Zoom);
 
@@ -54,7 +79,17 @@ sealed class VscsBrowserWindow : BaseForm
         HideOnClose = false;
         Resizeable = true;
 
-        _browser = new ChromiumWebBrowser(url)
+        _browser = CreateBrowser();
+        Controls.Add(_browser);
+
+        _pageCheckTimer = new System.Windows.Forms.Timer { Interval = PageCheckIntervalMs };
+        _pageCheckTimer.Tick += PageCheckTimer_Tick;
+        _pageCheckTimer.Start();
+    }
+
+    ChromiumWebBrowser CreateBrowser()
+    {
+        var browser = new ChromiumWebBrowser(_url)
         {
             Dock = DockStyle.Fill,
             KeyboardHandler = new FullscreenKeyboardHandler(this),
@@ -62,8 +97,8 @@ sealed class VscsBrowserWindow : BaseForm
         };
 
         // Chromium keeps the zoom for the page's host, but only once the browser exists, and a reload can reset it
-        _browser.IsBrowserInitializedChanged += (_, _) => ApplyZoom();
-        _browser.FrameLoadEnd += (_, e) =>
+        browser.IsBrowserInitializedChanged += (_, _) => ApplyZoom();
+        browser.FrameLoadEnd += (_, e) =>
         {
             if (e.Frame.IsMain)
             {
@@ -71,7 +106,136 @@ sealed class VscsBrowserWindow : BaseForm
             }
         };
 
+        // Raised on Chromium's thread. The page check loads the page again.
+        browser.LoadError += (_, e) =>
+        {
+            if (e.Frame.IsMain && e.ErrorCode != CefErrorCode.Aborted)
+            {
+                _logger.LogWarning(
+                    "VSCS window: cannot load {Url}: {Error} ({Code})", e.FailedUrl, e.ErrorText, e.ErrorCode);
+            }
+        };
+
+        // Chromium makes its browser once the control has a window, so time the start from then
+        browser.HandleCreated += (_, _) => _sincePageLoad.Restart();
+        _browserStarted = false;
+        _pageShown = false;
+        return browser;
+    }
+
+    async void PageCheckTimer_Tick(object? sender, EventArgs e)
+    {
+        if (_checkingPage || IsDisposed || !_browser.IsHandleCreated)
+        {
+            return;
+        }
+
+        _checkingPage = true;
+        try
+        {
+            await CheckPage();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "VSCS window: cannot check the page");
+        }
+        finally
+        {
+            _checkingPage = false;
+        }
+    }
+
+    async Task CheckPage()
+    {
+        if (!_browser.IsBrowserInitialized)
+        {
+            if (_sincePageLoad.Elapsed >= BrowserStartTimeout)
+            {
+                _logger.LogWarning(
+                    "VSCS window: Chromium did not start the browser within {Seconds} s, so starting a new one",
+                    BrowserStartTimeout.TotalSeconds);
+                ReplaceBrowser();
+            }
+
+            return;
+        }
+
+        if (!_browserStarted)
+        {
+            _browserStarted = true;
+            _logger.LogInformation(
+                "VSCS window: browser started after {Seconds:0.0} s, loading {Url}",
+                _sincePageLoad.Elapsed.TotalSeconds,
+                _url);
+        }
+
+        var browser = _browser;
+        var shown = await IsPageShown(browser);
+        if (IsDisposed || browser != _browser)
+        {
+            return;
+        }
+
+        if (shown)
+        {
+            if (!_pageShown)
+            {
+                _pageShown = true;
+                _logger.LogInformation(
+                    "VSCS window: the page is showing, {Seconds:0.0} s after it was loaded",
+                    _sincePageLoad.Elapsed.TotalSeconds);
+            }
+
+            return;
+        }
+
+        if (_pageShown)
+        {
+            // It showed, and no longer does: the page is reloading, or Chromium's page process ended. Give it the
+            // same time as a new load.
+            _pageShown = false;
+            _sincePageLoad.Restart();
+            _logger.LogWarning("VSCS window: the page stopped showing");
+            return;
+        }
+
+        if (_sincePageLoad.Elapsed >= PageShowTimeout)
+        {
+            _logger.LogWarning(
+                "VSCS window: the page did not show within {Seconds} s, so loading it again",
+                PageShowTimeout.TotalSeconds);
+            _sincePageLoad.Restart();
+            _browser.Load(_url);
+        }
+    }
+
+    static async Task<bool> IsPageShown(ChromiumWebBrowser browser)
+    {
+        if (!browser.CanExecuteJavascriptInMainFrame)
+        {
+            return false;
+        }
+
+        try
+        {
+            var response = await browser.EvaluateScriptAsync(PageShownScript, PageCheckScriptTimeout, false);
+            return response.Success && response.Result is true;
+        }
+        catch (Exception)
+        {
+            // The page did not answer in time, or has no script context yet. If that lasts, the page is loaded again,
+            // and that is logged.
+            return false;
+        }
+    }
+
+    void ReplaceBrowser()
+    {
+        var old = _browser;
+        _browser = CreateBrowser();
         Controls.Add(_browser);
+        Controls.Remove(old);
+        old.Dispose();
     }
 
     /// <summary>Closes the window. The only way to close it, other than vatSys exiting.</summary>
@@ -330,6 +494,7 @@ sealed class VscsBrowserWindow : BaseForm
     {
         if (disposing)
         {
+            _pageCheckTimer.Dispose();
             _browser.Dispose();
         }
 

@@ -172,6 +172,10 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
 
 - **Chromium 94.** vatSys ships CefSharp 94, so the UI is built for `chrome94`, and uses Tailwind CSS 3 (Tailwind 4
   needs Chrome 111 or later).
+- **A load that never shows.** On the first vatSys start after a build was installed, the VSCS window has stayed
+  white: no page, no connection, and nothing in Chromium's log. The cause is not known. So `VscsBrowserWindow` checks
+  every 2 s that the page has drawn into `#root`. If it has not shown for 10 s, the window loads it again; if Chromium
+  has not made the browser within 15 s, the window makes a new one. Each step is logged with a `VSCS window:` prefix.
 - **vatSys's UI thread.** vatSys raises its events there, and its lines, frequencies, and windows must only be used
   from there. `VatSysThread` marshals the commands that arrive on the web server's threads.
 - **Internals.** Everything is vatSys's public plugin API, except hiding the VSCS window (`MMI.VSCSWindow`, found by
