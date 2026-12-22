@@ -557,6 +557,12 @@ Each step builds and ships on its own, and the behaviour stays the same.
    window's logic to Core.
 9. **The UI, optionally:** generated types, and the store split by feature.
 
+   Done in step 9, without the generated types. Each feature's state is in `ui/src/lib/features/`: its slice of
+   the state, what it is while not linked, and how it follows the extension's events (by name). `store.ts` puts them
+   together, so the 30-case switch is gone, and keeps the commands, as a feature file that imported the store would
+   make a cycle. Generating the TypeScript types needs a tool (TypeGen, or Tapper) in the build, which is a decision
+   of its own; `types.ts` is still written by hand.
+
 ## Decisions
 
 | # | Decision |
