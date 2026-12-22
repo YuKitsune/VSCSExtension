@@ -23,6 +23,9 @@ export type CoordinationLine = {
     facility: Facility;
 };
 
+/** Guard (121.500) and Unicom (122.800): offered under Other when adding a frequency. */
+export type SpecialFrequency = "guard" | "unicom";
+
 export type RadioStation = {
     id: string;
     name: string;
@@ -32,6 +35,8 @@ export type RadioStation = {
     transmit: boolean;
     receiving: boolean;
     receivingCallsigns: string[];
+    /** Guard or Unicom; null (or missing, from an older extension) for one of the controller's own frequencies. */
+    special?: SpecialFrequency | null;
 };
 
 /** A line's key on a direct access tab, at its cell (from 0 at the top left). */
@@ -102,6 +107,7 @@ export type Command =
     | "radio_add"
     | "radio_remove"
     | "radio_ptt"
+    | "radio_hold_tx"
     | "audio_set_mute_input"
     | "audio_set_speaker_tones"
     | "window_zoom"
@@ -220,8 +226,8 @@ export type StationOption = {
     positionId: string | null;
     /** Its frequency in Hz, if it is known. */
     frequency: number | null;
-    /** Where it comes from: the controller's own position, or the profile's other sectors. */
-    source: "ownPosition" | "profile";
+    /** Where it comes from: the controller's own position, the profile's other sectors, or other (Guard and Unicom). */
+    source: "ownPosition" | "profile" | "other";
 };
 
 /** A call in the history, as the telephone page's call list shows it. */

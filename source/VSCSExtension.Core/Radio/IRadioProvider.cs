@@ -20,20 +20,31 @@ public enum StationSource
     OwnPosition,
 
     /// <summary>The profile: another sector in its Sectors.xml.</summary>
-    Profile
+    Profile,
+
+    /// <summary>Guard and Unicom (<see cref="SpecialFrequency"/>), added by their names.</summary>
+    Other
 }
 
 /// <summary>
 /// The controller's radio: the frequencies on the VSCS, and whether the controller is transmitting.
 /// </summary>
 /// <remarks>
+/// <para>
 /// A provider publishes <see cref="RadioStationsChanged"/>, <see cref="OwnTransmissionStarted"/> and
 /// <see cref="OwnTransmissionEnded"/>. The methods can be called on any thread, so a provider must switch to the
 /// thread its system needs.
+/// </para>
+/// <para>
+/// Guard and Unicom (<see cref="SpecialFrequency"/>) are offered for adding (<see cref="StationSource.Other"/>), and are
+/// added by their names. Added, they have their fixed IDs (<see cref="SpecialFrequencies.Id"/>), need the transceiver
+/// sites of at least one of the controller's own frequencies, and go with the last of them. Otherwise they are
+/// frequencies like the others.
+/// </para>
 /// </remarks>
 public interface IRadioProvider
 {
-    /// <summary>The frequencies on the VSCS now.</summary>
+    /// <summary>The frequencies on the VSCS now, in its order.</summary>
     IReadOnlyList<RadioStation> GetStations();
 
     /// <summary>True while the controller is transmitting (PTT is held).</summary>
@@ -53,7 +64,7 @@ public interface IRadioProvider
     /// <summary>
     /// Adds a station's frequencies to the VSCS. They arrive later, through <see cref="RadioStationsChanged"/>.
     /// </summary>
-    /// <param name="stationName">The station's name (a callsign, e.g. "SY-N_APP").</param>
+    /// <param name="stationName">The station's name (a callsign, e.g. "SY-N_APP"), or GUARD or UNICOM.</param>
     /// <param name="group">Add every frequency of the station's group, not only the station's own.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     Task AddStation(string stationName, bool group, CancellationToken cancellationToken);
@@ -64,6 +75,20 @@ public interface IRadioProvider
     /// </summary>
     Task SetPushToTalk(bool pressed, CancellationToken cancellationToken);
 
-    /// <summary>Removes a frequency from the VSCS. It goes, through <see cref="StationsChanged"/>.</summary>
+    /// <summary>
+    /// Transmits on one frequency alone until <see cref="ReleaseTransmit"/>: its TX on, TX off on every other, and the
+    /// radio keyed. See <see cref="Radio.HoldTransmit"/> for the rules.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Another is held, or the controller cannot transmit or is
+    /// transmitting already. Nothing changed.</exception>
+    Task HoldTransmit(string stationId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Ends <see cref="HoldTransmit"/>: lets go of the radio, and gives back the TX the controller had when the
+    /// transmission is over. Nothing happens if none is held.
+    /// </summary>
+    Task ReleaseTransmit(CancellationToken cancellationToken);
+
+    /// <summary>Removes a frequency from the VSCS. It goes, through <see cref="RadioStationsChanged"/>.</summary>
     Task RemoveStation(string stationId, CancellationToken cancellationToken);
 }

@@ -64,8 +64,10 @@ public sealed class RadioMessageService : IDisposable
         {
             lock (_sync)
             {
-                // The frequencies with RX on, in the order of the VSCS: "Radio Messages - 118.500 / 124.200"
-                var frequencies = _stations.Where(s => s.Receive).Select(s => FrequencyFormat.Megahertz(s.Frequency))
+                // The frequencies with RX on, in the order of the VSCS: "Radio Messages - 118.500 / 124.200". Not Guard
+                // or Unicom: text sent on them goes out on the controller's own frequency (their alias).
+                var frequencies = _stations.Where(s => s.Receive && s.Special is null)
+                    .Select(s => FrequencyFormat.Megahertz(s.Frequency))
                     .Distinct().ToList();
                 var title = frequencies.Count > 0 ? $"{Title} - {string.Join(" / ", frequencies)}" : Title;
                 var addressee = _dismissed || !_session.Connected ? null : _selected;

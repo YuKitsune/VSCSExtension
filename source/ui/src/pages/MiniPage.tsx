@@ -3,8 +3,10 @@ import {useRef} from "react";
 import maximize from "../assets/maximize-2.svg";
 import Button from "../components/Button.tsx";
 import {useBlockedFlash} from "../lib/blink.ts";
-import {setMini, setReceive, setTransmit, useVscsStore} from "../lib/store.ts";
-import {type CoordinationLine, type LineKey, sameLine} from "../lib/types.ts";
+import {ownStations} from "../lib/features/radio.ts";
+import {setMini, setReceive, useVscsStore} from "../lib/store.ts";
+import {useTxKey} from "../lib/tx-key.ts";
+import {type CoordinationLine, type LineKey, type RadioStation, sameLine} from "../lib/types.ts";
 import Key from "../components/Key.tsx";
 import {bindLine, useBindingContext} from "../lib/keys.ts";
 
@@ -55,14 +57,14 @@ function useCallLine(lines: CoordinationLine[]): CoordinationLine | undefined {
     return line;
 }
 
-// The frequency the last transmission was received on, else the first one with RX on, else the first one: its name and
-// frequency, with its Rx and Tx keys under them, as on its frequency object
+// The frequency the last transmission was received on, else the first one with RX on, else the controller's own first
+// (not Guard or Unicom): its name and frequency, with its Rx and Tx keys under them, as on its frequency object
 function MiniFrequency() {
     const station = useVscsStore(
         state =>
             state.stations.find(s => s.id === state.lastReceived) ??
             state.stations.find(s => s.receive) ??
-            state.stations[0],
+            ownStations(state.stations)[0],
     );
     const transmitting = useVscsStore(state => state.transmitting);
     const observer = useVscsStore(state => state.session.connected && !state.session.canTransmit);
@@ -102,18 +104,27 @@ function MiniFrequency() {
             >
                 Rx
             </Button>
-            <Button
-                color={station.transmit ? (txActive ? "cornflower" : "emerald") : "gray"}
-                className={clsx(
-                    "h-full w-full !outline-0 !rounded-none !rounded-br-md flex justify-center items-center text-sm",
-                    observer && "text-gray-500",
-                )}
-                disabled={observer}
-                onClick={() => void setTransmit(station, !station.transmit)}
-            >
-                Tx
-            </Button>
+            <MiniTxKey station={station} txActive={txActive} observer={observer} />
         </div>
+    );
+}
+
+// As the frequency object's: a click turns TX on or off, and holding it transmits on the frequency alone
+function MiniTxKey({station, txActive, observer}: {station: RadioStation; txActive: boolean; observer: boolean}) {
+    const tx = useTxKey(station, !observer);
+
+    return (
+        <Button
+            color={tx.held && !txActive ? "blue" : station.transmit ? (txActive ? "cornflower" : "emerald") : "gray"}
+            className={clsx(
+                "h-full w-full !outline-0 !rounded-none !rounded-br-md flex justify-center items-center text-sm touch-none select-none",
+                observer && "text-gray-500",
+            )}
+            disabled={observer}
+            {...tx.handlers}
+        >
+            Tx
+        </Button>
     );
 }
 

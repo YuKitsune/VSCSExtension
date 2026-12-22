@@ -128,6 +128,27 @@ sealed class FakeRadioProvider : IRadioProvider
         return Task.CompletedTask;
     }
 
+    /// <summary>Every hold (the station's ID) and release ("release") of a Tx key, in order.</summary>
+    public List<string> Holds { get; } = [];
+
+    /// <summary>When set, holding a Tx key fails with this.</summary>
+    public Exception? HoldFails { get; set; }
+
+    public Task HoldTransmit(string stationId, CancellationToken cancellationToken)
+    {
+        if (HoldFails is not null)
+            return Task.FromException(HoldFails);
+
+        Holds.Add(stationId);
+        return Task.CompletedTask;
+    }
+
+    public Task ReleaseTransmit(CancellationToken cancellationToken)
+    {
+        Holds.Add("release");
+        return Task.CompletedTask;
+    }
+
     public Task RemoveStation(string stationId, CancellationToken cancellationToken)
     {
         Stations.RemoveAll(s => s.Id == stationId);

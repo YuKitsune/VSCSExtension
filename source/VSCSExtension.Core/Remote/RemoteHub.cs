@@ -73,6 +73,13 @@ public sealed class RemoteHub : IDisposable
         /// </summary>
         public const string PushToTalk = "radio_ptt";
 
+        /// <summary>
+        /// Holds a frequency's Tx key, or lets go of it, for this UI. Args: <c>{id, value}</c>. While held, the controller
+        /// transmits on that frequency alone (<see cref="IRadioProvider.HoldTransmit"/>). One is held at a time, only
+        /// the UI holding it lets go, and a UI that disconnects lets go.
+        /// </summary>
+        public const string HoldTransmit = "radio_hold_tx";
+
         /// <summary>Removes a frequency. Args: <c>{id}</c>.</summary>
         public const string RemoveStation = "radio_remove";
 
@@ -302,6 +309,7 @@ public sealed class RemoteHub : IDisposable
     readonly CallHistory _calls;
     readonly IRadioProvider _radio;
     readonly PushToTalk _pushToTalk;
+    readonly TransmitHolds _transmitHolds;
     readonly ISessionProvider _session;
     readonly ISelectedPilotProvider _selectedPilot;
     readonly IDesktopWindow? _window;
@@ -324,6 +332,7 @@ public sealed class RemoteHub : IDisposable
         CallHistory calls,
         IRadioProvider radio,
         PushToTalk pushToTalk,
+        TransmitHolds transmitHolds,
         ISessionProvider session,
         ISelectedPilotProvider selectedPilot,
         IAudioSettings audio,
@@ -342,6 +351,7 @@ public sealed class RemoteHub : IDisposable
         _calls = calls;
         _radio = radio;
         _pushToTalk = pushToTalk;
+        _transmitHolds = transmitHolds;
         _session = session;
         _selectedPilot = selectedPilot;
         _window = window;
@@ -489,6 +499,14 @@ public sealed class RemoteHub : IDisposable
 
             case Commands.PushToTalk:
                 await _pushToTalk.Set(clientId, GetBool(args, "value"), cancellationToken);
+                return null;
+
+            case Commands.HoldTransmit when GetBool(args, "value"):
+                await _transmitHolds.Hold(clientId, GetString(args, "id"), cancellationToken);
+                return null;
+
+            case Commands.HoldTransmit:
+                await _transmitHolds.Release(clientId);
                 return null;
 
             case Commands.RemoveStation:
@@ -724,13 +742,20 @@ public sealed class RemoteHub : IDisposable
     static string Serialize(object value) => JsonSerializer.Serialize(value, JsonOptions);
 
     /// <summary>
-    /// The UI <paramref name="clientId"/> has gone: its meter stops, and it lets go of push to talk, so a dropped tablet
-    /// cannot leave the controller transmitting.
+    /// The UI <paramref name="clientId"/> has gone: its meter stops, and it lets go of push to talk and of a Tx key it
+    /// held, so a dropped tablet cannot leave the controller transmitting.
     /// </summary>
-    public Task ClientDisconnected(string clientId)
+    public async Task ClientDisconnected(string clientId)
     {
         _meter.Stop(clientId);
-        return _pushToTalk.Release(clientId);
+        try
+        {
+            await _pushToTalk.Release(clientId);
+        }
+        finally
+        {
+            await _transmitHolds.Release(clientId);
+        }
     }
 
     public void Dispose()
