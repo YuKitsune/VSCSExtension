@@ -6,6 +6,7 @@ using Shouldly;
 using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Atis;
+using VSCSExtension.Core.Atis.Messages;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Coordination.Messages;
@@ -541,7 +542,7 @@ public class RemoteHubTests
         using var hub = CreateHub();
         var events = new List<JsonElement>();
         hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement.Clone());
-        _atisMonitor!.Start();
+        _bus.Publish(new AtisStateChanged(_atis.Stations.ToList(), _atis.ReceiveFrequency));
         _bus.Settle();
 
         var state = (await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}""")).GetProperty("data");

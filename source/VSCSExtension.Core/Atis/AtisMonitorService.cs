@@ -6,8 +6,8 @@ namespace VSCSExtension.Core.Atis;
 
 /// <summary>
 /// The ATIS monitor: the voice ATISes on the air (the controller's own, then the others within visibility range), and
-/// listening to any one of them. Only one ATIS is received at a time, because there is one ATIS monitor. Publishes
-/// <see cref="AtisMonitorsChanged"/>, following the provider's <see cref="AtisStateChanged"/>.
+/// listening to any one of them. Only one ATIS is received at a time, because there is one ATIS monitor. Follows the
+/// provider's <see cref="AtisStateChanged"/>, and publishes <see cref="AtisMonitorsChanged"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -15,28 +15,25 @@ namespace VSCSExtension.Core.Atis;
 /// lines and the frequencies.
 /// </para>
 /// <para>
-/// Each time the ATISes or the monitor change, the monitor is made to listen to the ATIS chosen again, whatever happened:
+/// When the ATIS chosen here is on the air but the monitor receives something else, the monitor is pointed back at it:
 /// in vatSys, each new version of the controller's first ATIS points the monitor back at that one. When the ATIS chosen
-/// goes off the air, the monitor stops listening. Until an ATIS is chosen here, the monitor is left as it is. If
-/// following the ATISes fails, the ATISes go and it stops following them until the extension restarts, so the same fault
-/// does not repeat.
+/// goes off the air, the monitor stops listening. Until an ATIS is chosen here, the monitor is left as it is.
 /// </para>
 /// </remarks>
-public sealed class AtisMonitorService : IStartable, IDisposable
+public sealed class AtisMonitorService : IDisposable
 {
     readonly IAtisProvider _atis;
     readonly IMessageBus _bus;
     readonly ILogger _logger;
     readonly IDisposable _subscription;
 
-    // One step (a change followed, or a command) at a time: each reads the ATISes, then changes the monitor
+    // One change to the monitor at a time
     readonly SemaphoreSlim _step = new(1, 1);
 
     // The fields below, from any thread
     readonly object _gate = new();
-    string? _chosen; // The callsign of the ATIS chosen here, or null. Changed only during a step, or by Dispose.
-    bool _failed;
-    bool _disposed;
+    AtisStateChanged _state = new([], null); // As the provider last said, with what this has done since
+    string? _chosen; // The callsign of the ATIS chosen here, or null
     IReadOnlyList<AtisMonitor> _monitors = [];
 
     public AtisMonitorService(IAtisProvider atis, IMessageBus bus, ILogger<AtisMonitorService> logger)
@@ -44,11 +41,8 @@ public sealed class AtisMonitorService : IStartable, IDisposable
         _atis = atis;
         _bus = bus;
         _logger = logger;
-        _subscription = bus.Subscribe<AtisStateChanged>(changed => _ = Follow());
+        _subscription = bus.Subscribe<AtisStateChanged>(changed => _ = OnStateChanged(changed));
     }
-
-    /// <summary>Reads the ATISes on the air, then follows them as the provider says they change.</summary>
-    public void Start() => _ = Follow();
 
     /// <summary>Every ATIS the controller can listen to now, and whether it is received.</summary>
     public IReadOnlyList<AtisMonitor> GetMonitors()
@@ -65,16 +59,16 @@ public sealed class AtisMonitorService : IStartable, IDisposable
         await _step.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            ThrowIfNotRunning();
-            var state = await _atis.GetState(cancellationToken).ConfigureAwait(false);
-            if (Find(state, callsign) is { } station)
+            if (Find(State(), callsign) is not { } station)
+                return;
+
+            lock (_gate)
             {
-                SetChosen(station.Callsign);
-                await _atis.Listen(station, cancellationToken).ConfigureAwait(false);
-                state = state with { ReceiveFrequency = station.Frequency };
+                _chosen = station.Callsign;
             }
 
-            Publish(state);
+            await _atis.Listen(station, cancellationToken).ConfigureAwait(false);
+            Update(state => state with { ReceiveFrequency = station.Frequency });
         }
         finally
         {
@@ -88,11 +82,13 @@ public sealed class AtisMonitorService : IStartable, IDisposable
         await _step.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            ThrowIfNotRunning();
-            var state = await _atis.GetState(cancellationToken).ConfigureAwait(false);
-            SetChosen(null);
+            lock (_gate)
+            {
+                _chosen = null;
+            }
+
             await _atis.StopListening(cancellationToken).ConfigureAwait(false);
-            Publish(state with { ReceiveFrequency = null });
+            Update(state => state with { ReceiveFrequency = null });
         }
         finally
         {
@@ -100,46 +96,44 @@ public sealed class AtisMonitorService : IStartable, IDisposable
         }
     }
 
-    // Reads the ATISes again, and keeps the monitor on the ATIS chosen
-    async Task Follow()
+    // Keeps the monitor on the ATIS chosen, as the ATISes and the monitor change
+    async Task OnStateChanged(AtisStateChanged changed)
     {
         await _step.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (!Running())
+            Update(_ => changed);
+
+            string? chosen;
+            lock (_gate)
             {
+                chosen = _chosen;
+            }
+
+            if (chosen is null)
                 return;
-            }
 
-            var state = await _atis.GetState(CancellationToken.None).ConfigureAwait(false);
-            if (!Running())
+            if (Find(changed, chosen) is not { } station)
             {
-                return;
-            }
+                // Gone off the air
+                lock (_gate)
+                {
+                    _chosen = null;
+                }
 
-            if (Chosen() is { } chosen)
+                await _atis.StopListening(CancellationToken.None).ConfigureAwait(false);
+                Update(state => state with { ReceiveFrequency = null });
+            }
+            else if (changed.ReceiveFrequency != station.Frequency)
             {
-                var station = Find(state, chosen);
-                if (station is null)
-                {
-                    // Gone off the air
-                    SetChosen(null);
-                    await _atis.StopListening(CancellationToken.None).ConfigureAwait(false);
-                    state = state with { ReceiveFrequency = null };
-                }
-                else if (state.ReceiveFrequency != station.Frequency)
-                {
-                    // Something else took the monitor: take it back
-                    await _atis.Listen(station, CancellationToken.None).ConfigureAwait(false);
-                    state = state with { ReceiveFrequency = station.Frequency };
-                }
+                // Something else took the monitor: take it back
+                await _atis.Listen(station, CancellationToken.None).ConfigureAwait(false);
+                Update(state => state with { ReceiveFrequency = station.Frequency });
             }
-
-            Publish(state);
         }
         catch (Exception ex)
         {
-            Fail(ex);
+            _logger.LogError(ex, "Could not keep the ATIS monitor on the ATIS chosen");
         }
         finally
         {
@@ -147,86 +141,30 @@ public sealed class AtisMonitorService : IStartable, IDisposable
         }
     }
 
-    bool Running()
+    AtisStateChanged State()
     {
         lock (_gate)
         {
-            return !_failed && !_disposed;
+            return _state;
         }
     }
 
-    void ThrowIfNotRunning()
-    {
-        if (!Running())
-        {
-            throw new InvalidOperationException("The ATIS monitor is not available");
-        }
-    }
-
-    string? Chosen()
-    {
-        lock (_gate)
-        {
-            return _chosen;
-        }
-    }
-
-    void SetChosen(string? callsign)
-    {
-        lock (_gate)
-        {
-            _chosen = callsign;
-        }
-    }
-
-    // Turns the ATIS monitor off until the extension restarts, and says why once
-    void Fail(Exception ex)
-    {
-        string? chosen;
-        lock (_gate)
-        {
-            _failed = true;
-            chosen = _chosen;
-            _chosen = null;
-        }
-
-        _logger.LogError(ex, "The ATIS monitor is off until vatSys restarts");
-        if (chosen is not null)
-        {
-            _ = StopQuietly();
-        }
-
-        Publish(AtisState.None);
-    }
-
-    async Task StopQuietly()
-    {
-        try
-        {
-            await _atis.StopListening(CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Could not stop the ATIS monitor");
-        }
-    }
-
-    static AtisStation? Find(AtisState state, string callsign) =>
+    static AtisStation? Find(AtisStateChanged state, string callsign) =>
         state.Stations.FirstOrDefault(s => string.Equals(s.Callsign, callsign, StringComparison.OrdinalIgnoreCase));
 
-    void Publish(AtisState state)
+    // Changes the state, and publishes the monitors if they changed
+    void Update(Func<AtisStateChanged, AtisStateChanged> change)
     {
-        var received = Received(state, Chosen());
-        var monitors = state.Stations
-            .Select(s => new AtisMonitor(s.Callsign, s.Aerodrome, ReferenceEquals(s, received)))
-            .ToList();
-
+        IReadOnlyList<AtisMonitor> monitors;
         lock (_gate)
         {
+            _state = change(_state);
+            var received = Received(_state, _chosen);
+            monitors = _state.Stations
+                .Select(s => new AtisMonitor(s.Callsign, s.Aerodrome, ReferenceEquals(s, received)))
+                .ToList();
             if (monitors.SequenceEqual(_monitors))
-            {
                 return;
-            }
 
             _monitors = monitors;
         }
@@ -236,17 +174,13 @@ public sealed class AtisMonitorService : IStartable, IDisposable
 
     // The station received: the one chosen, or else (when the monitor was turned on elsewhere, such as vatSys's own Monitor
     // ATIS key) the first on the monitor's frequency
-    static AtisStation? Received(AtisState state, string? chosen)
+    static AtisStation? Received(AtisStateChanged state, string? chosen)
     {
         if (state.ReceiveFrequency is not { } frequency)
-        {
             return null;
-        }
 
         if (chosen is not null && Find(state, chosen) is { } station && station.Frequency == frequency)
-        {
             return station;
-        }
 
         return state.Stations.FirstOrDefault(s => s.Frequency == frequency);
     }
@@ -258,19 +192,26 @@ public sealed class AtisMonitorService : IStartable, IDisposable
         string? chosen;
         lock (_gate)
         {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _disposed = true;
             chosen = _chosen;
             _chosen = null;
         }
 
         if (chosen is not null)
         {
-            _ = StopQuietly();
+            _ = StopListening();
+        }
+    }
+
+    // Stops listening, and logs rather than throws if it cannot
+    async Task StopListening()
+    {
+        try
+        {
+            await _atis.StopListening(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not stop the ATIS monitor");
         }
     }
 }

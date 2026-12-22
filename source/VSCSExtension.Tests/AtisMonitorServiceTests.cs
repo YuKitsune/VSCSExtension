@@ -24,13 +24,8 @@ public class AtisMonitorServiceTests : IDisposable
 
     public void Dispose() => _service.Dispose();
 
-    void Start()
-    {
-        _service.Start();
-    }
-
-    // The provider says the ATISes or the monitor may have changed
-    void Changed() => _bus.Publish(new AtisStateChanged());
+    // The provider says what the ATISes and the monitor are now
+    void Changed() => _bus.Publish(new AtisStateChanged(_atis.Stations.ToList(), _atis.ReceiveFrequency));
 
     AtisMonitor MonitorFor(AtisStation station) =>
         _service.GetMonitors().Single(m => m.Callsign == station.Callsign);
@@ -40,7 +35,7 @@ public class AtisMonitorServiceTests : IDisposable
     {
         _atis.Stations.AddRange([Melbourne, Essendon, Sydney]);
 
-        Start();
+        Changed();
 
         var monitors = _service.GetMonitors();
         monitors.Select(m => m.Callsign).ShouldBe(["YMML_ATIS", "YMEN_ATIS", "YSSY_ATIS"]);
@@ -53,7 +48,7 @@ public class AtisMonitorServiceTests : IDisposable
     {
         _atis.Stations.Add(Melbourne);
 
-        Start();
+        Changed();
 
         MonitorFor(Melbourne).Aerodrome.ShouldBe("YMML");
     }
@@ -61,7 +56,7 @@ public class AtisMonitorServiceTests : IDisposable
     [Fact]
     public void NoAtisOnTheAir_NoneListed()
     {
-        Start();
+        Changed();
 
         _service.GetMonitors().ShouldBeEmpty();
     }
@@ -70,7 +65,7 @@ public class AtisMonitorServiceTests : IDisposable
     public async Task Listen_ListensToTheAtis()
     {
         _atis.Stations.AddRange([Melbourne, Sydney]);
-        Start();
+        Changed();
 
         await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
@@ -84,7 +79,7 @@ public class AtisMonitorServiceTests : IDisposable
     public async Task ListeningToAnother_MovesTheMonitor_SoOnlyOneIsReceived()
     {
         _atis.Stations.AddRange([Melbourne, Sydney]);
-        Start();
+        Changed();
         await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
         await _service.Listen("YMML_ATIS", CancellationToken.None);
@@ -98,7 +93,7 @@ public class AtisMonitorServiceTests : IDisposable
     public async Task StopListening_StopsTheAtisReceived()
     {
         _atis.Stations.AddRange([Melbourne, Sydney]);
-        Start();
+        Changed();
         await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
         await _service.StopListening(CancellationToken.None);
@@ -112,7 +107,7 @@ public class AtisMonitorServiceTests : IDisposable
     public async Task ListeningToAnAtisNoLongerOnTheAir_IsIgnored()
     {
         _atis.Stations.Add(Sydney);
-        Start();
+        Changed();
 
         await _service.Listen("YBBN_ATIS", CancellationToken.None);
 
@@ -124,7 +119,7 @@ public class AtisMonitorServiceTests : IDisposable
     public async Task TheAtisChosen_IsTakenBack_WhenSomethingElseTakesTheMonitor()
     {
         _atis.Stations.AddRange([Melbourne, Sydney]);
-        Start();
+        Changed();
         await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
         // vatSys points the monitor back at the controller's first ATIS when it uploads a new letter
@@ -140,7 +135,7 @@ public class AtisMonitorServiceTests : IDisposable
     public async Task TheAtisChosen_IsTakenBack_WhenTheMonitorIsCleared()
     {
         _atis.Stations.AddRange([Melbourne, Sydney]);
-        Start();
+        Changed();
         await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
         // vatSys clears the monitor when the controller's first ATIS stops
@@ -154,7 +149,7 @@ public class AtisMonitorServiceTests : IDisposable
     public async Task WhenTheAtisChosenGoesOffTheAir_ListeningStops_AndItGoesFromTheList()
     {
         _atis.Stations.AddRange([Melbourne, Sydney]);
-        Start();
+        Changed();
         await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
         _atis.Stations.Remove(Sydney);
@@ -175,7 +170,7 @@ public class AtisMonitorServiceTests : IDisposable
     public void UntilAnAtisIsChosen_TheMonitorIsLeftAlone()
     {
         _atis.Stations.AddRange([Melbourne, Sydney]);
-        Start();
+        Changed();
         Changed();
         Changed();
 
@@ -189,7 +184,7 @@ public class AtisMonitorServiceTests : IDisposable
         _atis.Stations.AddRange([Melbourne, Sydney]);
         _atis.ReceiveFrequency = Melbourne.Frequency;
 
-        Start();
+        Changed();
 
         MonitorFor(Melbourne).IsReceiving.ShouldBeTrue();
         _atis.Log.ShouldBeEmpty();
@@ -200,7 +195,7 @@ public class AtisMonitorServiceTests : IDisposable
     {
         _atis.Stations.Add(Melbourne);
         _atis.ReceiveFrequency = Melbourne.Frequency;
-        Start();
+        Changed();
 
         await _service.StopListening(CancellationToken.None);
 
@@ -211,7 +206,7 @@ public class AtisMonitorServiceTests : IDisposable
     public async Task AtisMonitorsChanged_IsPublishedOnlyWhenTheMonitorsChange()
     {
         _atis.Stations.Add(Sydney);
-        Start();
+        Changed();
         _published.Count.ShouldBe(1);
 
         Changed();
@@ -228,28 +223,28 @@ public class AtisMonitorServiceTests : IDisposable
     }
 
     [Fact]
-    public void WhenFollowingTheAtisesFails_TheAtisesGo_AndItStopsTrying()
+    public async Task WhenTakingTheMonitorBackFails_ItKeepsFollowing()
     {
-        _atis.Stations.Add(Sydney);
-        Start();
+        _atis.Stations.AddRange([Melbourne, Sydney]);
+        Changed();
+        await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
         _atis.Failing = true;
+        _atis.ReceiveFrequency = Melbourne.Frequency;
         Changed();
-        _service.GetMonitors().ShouldBeEmpty();
+        MonitorFor(Melbourne).IsReceiving.ShouldBeTrue();
 
         _atis.Failing = false;
-        var reads = _atis.Reads;
         Changed();
-        Changed();
-        _atis.Reads.ShouldBe(reads);
-        _service.GetMonitors().ShouldBeEmpty();
+        _atis.ReceiveFrequency.ShouldBe(Sydney.Frequency);
+        MonitorFor(Sydney).IsReceiving.ShouldBeTrue();
     }
 
     [Fact]
     public async Task Disposing_StopsListeningToTheAtisChosen()
     {
         _atis.Stations.Add(Sydney);
-        Start();
+        Changed();
         await _service.Listen("YSSY_ATIS", CancellationToken.None);
 
         _service.Dispose();
@@ -263,7 +258,7 @@ public class AtisMonitorServiceTests : IDisposable
     {
         _atis.Stations.Add(Melbourne);
         _atis.ReceiveFrequency = Melbourne.Frequency;
-        Start();
+        Changed();
 
         _service.Dispose();
 

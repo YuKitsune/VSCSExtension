@@ -4,6 +4,7 @@ using VSCSExtension.Core;
 using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Atis;
+using VSCSExtension.Core.Atis.Messages;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Audio.Messages;
 using VSCSExtension.Core.Coordination;
@@ -401,18 +402,12 @@ sealed class FakeAtisProvider : IAtisProvider
     public uint? ReceiveFrequency { get; set; }
     public List<string> Log { get; } = [];
     public bool Failing { get; set; }
-    public int Reads { get; private set; }
-
-    public Task<AtisState> GetState(CancellationToken cancellationToken)
-    {
-        Reads++;
-        return Failing
-            ? Task.FromException<AtisState>(new InvalidOperationException("vatSys changed"))
-            : Task.FromResult(new AtisState(Stations.ToList(), ReceiveFrequency));
-    }
 
     public Task Listen(AtisStation station, CancellationToken cancellationToken)
     {
+        if (Failing)
+            return Task.FromException(new InvalidOperationException("vatSys changed"));
+
         Log.Add($"listen {station.Callsign}");
         ReceiveFrequency = station.Frequency;
         return Task.CompletedTask;

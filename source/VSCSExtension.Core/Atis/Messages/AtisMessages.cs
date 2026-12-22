@@ -15,7 +15,10 @@ public sealed record AtisMonitor(string Callsign, string Aerodrome, bool IsRecei
 public sealed record AtisMonitorsChanged(IReadOnlyList<AtisMonitor> Monitors);
 
 /// <summary>
-/// The ATISes on the air, or the ATIS monitor, may have changed. Published by the <see cref="IAtisProvider"/>, as its system
-/// tells it; the ATIS monitor reads them again, and publishes <see cref="AtisMonitorsChanged"/> if they did.
+/// The ATISes on the air, or what the ATIS monitor receives, changed. Published by the <see cref="IAtisProvider"/> as its
+/// system tells it, and once when it starts.
 /// </summary>
-public sealed record AtisStateChanged;
+/// <param name="Stations">The voice ATISes on the air: the controller's own first, then the others within visibility
+/// range.</param>
+/// <param name="ReceiveFrequency">The frequency the ATIS monitor receives, in Hz, or null when its receive is off.</param>
+public sealed record AtisStateChanged(IReadOnlyList<AtisStation> Stations, uint? ReceiveFrequency);

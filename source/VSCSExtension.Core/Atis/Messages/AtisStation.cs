@@ -1,4 +1,4 @@
-namespace VSCSExtension.Core.Atis;
+namespace VSCSExtension.Core.Atis.Messages;
 
 /// <summary>
 /// A voice ATIS on the air, which the ATIS monitor can listen to.
@@ -16,16 +16,4 @@ public sealed record AtisStation(string Callsign, uint Frequency)
             return (separator > 0 ? Callsign.Substring(0, separator) : Callsign).ToUpperInvariant();
         }
     }
-}
-
-/// <summary>
-/// The ATISes the controller can hear, and the frequency the ATIS monitor receives.
-/// </summary>
-/// <param name="Stations">The voice ATISes on the air: the controller's own first, then the others within visibility
-/// range.</param>
-/// <param name="ReceiveFrequency">The frequency the ATIS monitor receives, in Hz, or null when its receive is off.</param>
-public sealed record AtisState(IReadOnlyList<AtisStation> Stations, uint? ReceiveFrequency)
-{
-    /// <summary>No ATIS, and nothing received.</summary>
-    public static AtisState None { get; } = new([], null);
 }
