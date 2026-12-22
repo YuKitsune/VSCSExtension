@@ -1,6 +1,7 @@
 using System.Reflection;
 using Microsoft.Extensions.Logging;
 using vatsys;
+using VSCSExtension.Core;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Radio;
@@ -12,7 +13,8 @@ namespace VSCSExtension.VatSys;
 /// vatSys's VSCS frequencies, through vatSys's public plugin API. Publishes <see cref="RadioStationsChanged"/>,
 /// <see cref="OwnTransmissionStarted"/> and <see cref="OwnTransmissionEnded"/>.
 /// </summary>
-sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> logger) : IRadioProvider, IDisposable
+sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> logger)
+    : IRadioProvider, IStartable, IDisposable
 {
     readonly object _gate = new();
 

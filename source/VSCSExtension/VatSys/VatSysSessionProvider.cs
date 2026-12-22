@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using vatsys;
+using VSCSExtension.Core;
 using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Session;
 using VSCSExtension.Core.Session.Messages;
@@ -10,7 +11,8 @@ namespace VSCSExtension.VatSys;
 /// The controller's connection to VATSIM, from vatSys. Publishes <see cref="SessionChanged"/>,
 /// <see cref="NetworkDisconnected"/> and <see cref="AfvDisconnected"/> when vatSys disconnects.
 /// </summary>
-sealed class VatSysSessionProvider(IMessageBus bus, ILogger<VatSysSessionProvider> logger) : ISessionProvider, IDisposable
+sealed class VatSysSessionProvider(IMessageBus bus, ILogger<VatSysSessionProvider> logger) 
+    : ISessionProvider, IStartable, IDisposable
 {
     readonly object _gate = new();
     SessionInfo _session = new(false, null);

@@ -1,6 +1,7 @@
 using System.Reflection;
 using Microsoft.Extensions.Logging;
 using vatsys;
+using VSCSExtension.Core;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Coordination.Messages;
 using VSCSExtension.Core.Messaging;
@@ -11,7 +12,8 @@ namespace VSCSExtension.VatSys;
 /// vatSys's own hotlines, coldlines, and monitor lines, through vatSys's public plugin API.
 /// vatSys sets up these calls and carries their audio itself. Publishes <see cref="ProviderLinesChanged"/>.
 /// </summary>
-sealed class VatSysCoordinationProvider(IMessageBus bus, ILogger<VatSysCoordinationProvider> logger) : ICoordinationProvider, IDisposable
+sealed class VatSysCoordinationProvider(IMessageBus bus, ILogger<VatSysCoordinationProvider> logger) 
+    : ICoordinationProvider, IStartable, IDisposable
 {
     public const string ProviderId = "vatsys";
 

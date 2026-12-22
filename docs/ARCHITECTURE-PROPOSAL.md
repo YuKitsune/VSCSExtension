@@ -445,7 +445,7 @@ What changes:
     and the UI wants both at once.
   - The window's three changes are three messages, one per UI event.
   - There is no `AudioVolumesChanged`: vatSys doesn't say when its volumes change. As today, a command that changes
-    an audio setting or remote access tells every UI itself (`EmitAndReturn`).
+    an audio setting tells every UI itself (`EmitAndReturn`). (Remote access did too, until step 8.)
   - `IAudioSettings.InputLevel` stays a C# event. It is the microphone's level, many times a second, and the meter
     follows it only while a UI shows the meter. What the meter publishes (`InputLevelMeasured`) goes on the bus.
   - `FrequencyFormat` moved to Core's shared root, so Alerts no longer needs Radio.
@@ -484,6 +484,24 @@ What changes:
 - **`FrequencyChatWindow`** gets its frequencies and session from state messages, and sends through an
   `IFrequencyText` adapter, so its logic (addressing, enabling) can move to Core and be tested.
 - **The `RemoteAccess` ↔ `WebServer` cycle goes:** `WebServer` follows `RemoteAccessChanged`.
+
+Done in step 8, like so:
+- Each module has an `AddX()` in its folder (`AddCoordination`, `AddRadio`, `AddCapture`, `AddPlayback`,
+  `AddAlerts`, `AddAfk`, `AddAudioActivity`, `AddAudio`, `AddRemoteHub`), which registers its services with
+  `AddModule<T>()`. `StartModules()` creates every module in the order registered, then starts those that are
+  `IStartable`. Creating them all first is what made `Extension`'s list of subscribers to resolve early unnecessary:
+  the bus drops a message that nothing subscribes to. The adapters register with `AddModule` too, after the modules.
+  The container disposes them in reverse, which is how they stop, as before.
+- `VatSysAudio` (a startable) does what `Extension.StartAudio` did: the Say Again guard, the attachments, the media
+  effects, the handoff monitor and the replay keybinds.
+- `WindowManager` is the windows and the menu items, started with the web server's URL after the web server starts.
+- `FrequencyChat` (Radio) keeps the title, whether the controller may send, and the addressee, and publishes
+  `FrequencyChatChanged`. The window tells it which aircraft is selected, and shows the messages, which vatSys keeps.
+  `VatSysFrequencyText` sends as vatSys's VSCS did. `FrequencyFormat` now formats in the invariant culture, so the
+  title reads "118.500" on a machine whose decimal separator is a comma, as the UI does.
+- `WebListeners` is the listening (local, and on the network), and has no dependencies. `RemoteAccess` uses it to
+  listen on the network, and publishes `RemoteAccessChanged`. `WebServer` uses it to accept, and disconnects the other
+  devices when remote access changes. `RemoteHub` forwards `RemoteAccessChanged` to every UI.
 
 ## Rules (enforced by tests)
 

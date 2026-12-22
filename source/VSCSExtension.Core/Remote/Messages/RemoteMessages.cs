@@ -8,3 +8,6 @@ public sealed record WindowMiniChanged(bool Mini);
 
 /// <summary>The VSCS window is now kept above other windows, or no longer.</summary>
 public sealed record WindowAlwaysOnTopChanged(bool AlwaysOnTop);
+
+/// <summary>Access from other devices was turned on (with a new access key) or off.</summary>
+public sealed record RemoteAccessChanged(RemoteAccessInfo Info);

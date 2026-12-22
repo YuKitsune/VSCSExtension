@@ -357,6 +357,7 @@ public sealed class RemoteHub : IDisposable
             bus.Subscribe<WindowFullscreenChanged>(m => Emit(Events.WindowFullscreen, m.Fullscreen)),
             bus.Subscribe<WindowAlwaysOnTopChanged>(m => Emit(Events.WindowAlwaysOnTop, m.AlwaysOnTop)),
             bus.Subscribe<WindowMiniChanged>(m => Emit(Events.WindowMini, m.Mini)),
+            bus.Subscribe<RemoteAccessChanged>(m => Emit(Events.RemoteAccess, m.Info)),
             bus.Subscribe<AudioKeysChanged>(m => Emit(Events.Keys, m.Keys)),
             bus.Subscribe<AudioDevicesChanged>(m => Emit(Events.Devices, m.Devices)),
             bus.Subscribe<InputLevelMeasured>(m => SendTo(m.Clients, Events.InputLevel, m.Level)),
@@ -510,10 +511,10 @@ public sealed class RemoteHub : IDisposable
                 return null;
 
             case Commands.RemoteAccessDisable:
-                return EmitAndReturn(Events.RemoteAccess, await GetRemoteAccess().Disable(cancellationToken));
+                return await GetRemoteAccess().Disable(cancellationToken);
 
             case Commands.RemoteAccessEnable:
-                return EmitAndReturn(Events.RemoteAccess, await GetRemoteAccess().Enable(cancellationToken));
+                return await GetRemoteAccess().Enable(cancellationToken);
 
             case Commands.AudioGetVolumes:
                 return await _audio.GetVolumes(cancellationToken);

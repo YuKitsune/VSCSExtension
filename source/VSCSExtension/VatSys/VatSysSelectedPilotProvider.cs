@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using vatsys;
+using VSCSExtension.Core;
 using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Radar;
 using VSCSExtension.Core.Radar.Messages;
@@ -10,7 +11,7 @@ namespace VSCSExtension.VatSys;
 /// The pilot of the track selected on vatSys's radar, or its ground radar. Publishes <see cref="SelectedPilotChanged"/>.
 /// </summary>
 sealed class VatSysSelectedPilotProvider(IMessageBus bus, ILogger<VatSysSelectedPilotProvider> logger)
-    : ISelectedPilotProvider, IDisposable
+    : ISelectedPilotProvider, IStartable, IDisposable
 {
     readonly object _gate = new();
     SelectedPilot? _pilot;

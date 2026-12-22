@@ -16,7 +16,7 @@ namespace VSCSExtension.Core.Afk;
 /// Always off when vatSys starts.
 /// </summary>
 /// <remarks>Thread-safe: the UIs' commands arrive on the web server's threads.</remarks>
-public sealed class AfkService : IDisposable
+public sealed class AfkService : IStartable, IDisposable
 {
     static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(200);
 

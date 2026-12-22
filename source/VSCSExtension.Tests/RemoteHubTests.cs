@@ -48,6 +48,7 @@ public class RemoteHubTests
         audio ??= new FakeAudioSettings();
         if (audio is FakeAudioSettings fakeAudio) fakeAudio.Bus = _bus;
         if (window is FakeDesktopWindow fakeWindow) fakeWindow.Bus = _bus;
+        if (remoteAccess is FakeRemoteAccess fakeRemoteAccess) fakeRemoteAccess.Bus = _bus;
 
         var coordination = new CoordinationService([_vatSys], _bus);
         var calls = new CallHistory(_time, _bus);
@@ -257,13 +258,20 @@ public class RemoteHubTests
     {
         var remoteAccess = new FakeRemoteAccess();
         using var hub = CreateHub(remoteAccess: remoteAccess);
+        var events = new List<JsonElement>();
+        hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement.Clone());
 
         await Send(hub, """{"type":"invoke","id":"1","cmd":"remote_access_enable"}""");
         var disabled = await Send(hub, """{"type":"invoke","id":"2","cmd":"remote_access_disable"}""");
         var enabled = await Send(hub, """{"type":"invoke","id":"3","cmd":"remote_access_enable"}""");
+        _bus.Settle();
 
         disabled.GetProperty("data").GetProperty("enabled").GetBoolean().ShouldBeFalse();
         enabled.GetProperty("data").GetProperty("urls")[0].GetString().ShouldBe("http://192.168.1.2:9610/?key=k2");
+        // Every UI hears of each change, once
+        events.Where(e => e.GetProperty("name").GetString() == "remote_access")
+            .Select(e => e.GetProperty("payload").GetProperty("enabled").GetBoolean())
+            .ShouldBe([true, false, true]);
     }
 
     [Fact]

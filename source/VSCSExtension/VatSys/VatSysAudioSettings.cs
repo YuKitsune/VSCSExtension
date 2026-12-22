@@ -2,6 +2,7 @@ using System.Collections;
 using System.Reflection;
 using vatsys;
 using Microsoft.Extensions.Logging;
+using VSCSExtension.Core;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Audio.Messages;
 using VSCSExtension.Core.Messaging;
@@ -18,7 +19,8 @@ namespace VSCSExtension.VatSys;
 /// they are not available. Use through <see cref="VatSysThread"/>. Publishes <see cref="AudioKeysChanged"/> and
 /// <see cref="AudioDevicesChanged"/> as they change in vatSys.
 /// </remarks>
-sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> logger) : IAudioSettings, IDisposable
+sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> logger)
+    : IAudioSettings, IStartable, IDisposable
 {
     const BindingFlags AnyInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 

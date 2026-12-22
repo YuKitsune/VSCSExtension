@@ -22,7 +22,7 @@ namespace VSCSExtension.Core.Playback;
 /// <para>Privacy: recordings are only ever kept in memory, for at most 5 minutes (transmissions) or 10 minutes (line
 /// calls). They are wiped on disconnect and when this is disposed. Nothing about them is logged.</para>
 /// </remarks>
-public sealed class PlaybackService : IDisposable
+public sealed class PlaybackService : IStartable, IDisposable
 {
     static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(200);
 

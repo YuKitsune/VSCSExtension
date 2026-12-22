@@ -18,28 +18,14 @@ namespace VSCSExtension.Windows;
 /// title shows the frequencies the controller receives on.
 /// </summary>
 /// <remarks>
-/// vatSys sends and receives the messages: the window sends as vatSys's VSCS did, on the frequencies transmitting.
+/// vatSys sends and receives the messages. What the window shows, and sending, are <see cref="FrequencyChat"/>'s; the
+/// window shows the messages, and tells it which aircraft is selected.
 /// The window cannot be closed, as the VSCS cannot. Use on vatSys's UI thread.
 /// </remarks>
 sealed class FrequencyChatWindow : BaseForm
 {
-    const string Title = "Frequency Chat";
-
-    // vatSys's VSCS sent through this: the frequencies, to (empty), the message, wants a response, responding to, close
-    // request, direct text. Direct text keeps vatSys from opening its current messages window for the controller's own
-    // message. Not public, so it is looked up.
-    static readonly MethodInfo? SendRadioMessageMethod = typeof(Network).GetMethod(
-        "SendRadioMessage",
-        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
-        null,
-        [typeof(IList<int>), typeof(string), typeof(string), typeof(bool), typeof(RadioMessage), typeof(bool), typeof(bool)],
-        null);
-
-    static readonly FieldInfo? NetworkInstanceField =
-        typeof(Network).GetField("Instance", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
-
-    readonly IRadioProvider _radio;
-    readonly IDisposable _stations;
+    readonly FrequencyChat _chat;
+    readonly IDisposable _changed;
     readonly InsetPanel _historyPanel;
     readonly ChatHistoryBox _history;
     readonly ScrollBar _scrollBar;
@@ -51,18 +37,12 @@ sealed class FrequencyChatWindow : BaseForm
     // The track whose selection changed last: on the radar, or on the ground (ASMGCS)
     bool _groundSelectedLast;
 
-    // The controller middle-clicked the callsign away, or vatSys disconnected: none until the selection changes
-    bool _callsignDismissed;
-
-    // The callsign shown, which messages are addressed to, or null
-    string? _addressee;
-
-    public FrequencyChatWindow(IRadioProvider radio, IMessageBus bus)
+    public FrequencyChatWindow(FrequencyChat chat, IMessageBus bus)
     {
-        _radio = radio;
+        _chat = chat;
         var font = MMI.eurofont_winsml;
 
-        Text = Title;
+        Text = FrequencyChat.Title;
         StartPosition = FormStartPosition.Manual;
         ClientSize = new Size(414, 137);
         MinimumSize = new Size(331, 125);
@@ -125,8 +105,8 @@ sealed class FrequencyChatWindow : BaseForm
         {
             if (e.Button == MouseButtons.Middle)
             {
-                _callsignDismissed = true;
-                UpdateCallsign();
+                _chat.Dismiss();
+                ShowState(_chat.State);
             }
         };
 
@@ -186,18 +166,14 @@ sealed class FrequencyChatWindow : BaseForm
             Append(message);
         }
 
-        UpdateCallsign();
-        UpdateCanSend();
-        UpdateTitle();
+        _chat.Select(SelectedCallsign());
+        ShowState(_chat.State);
         ConfigureScrollBar();
 
-        _stations = bus.Subscribe<RadioStationsChanged>(_ => RunOnWindowThread(UpdateTitle));
+        _changed = bus.Subscribe<FrequencyChatChanged>(m => RunOnWindowThread(() => ShowState(m.State)));
         Network.NewRadioMessage += OnNewRadioMessage;
         MMI.SelectedTrackChanged += OnSelectedTrackChanged;
         MMI.SelectedGroundTrackChanged += OnSelectedGroundTrackChanged;
-        Network.Connected += OnConnectionChanged;
-        Network.ValidATCChanged += OnValidAtcChanged;
-        Network.Disconnected += OnConnectionChanged;
     }
 
     /// <summary>Closes the window. The only way to close it, other than vatSys exiting.</summary>
@@ -230,13 +206,10 @@ sealed class FrequencyChatWindow : BaseForm
     {
         if (disposing)
         {
-            _stations.Dispose();
+            _changed.Dispose();
             Network.NewRadioMessage -= OnNewRadioMessage;
             MMI.SelectedTrackChanged -= OnSelectedTrackChanged;
             MMI.SelectedGroundTrackChanged -= OnSelectedGroundTrackChanged;
-            Network.Connected -= OnConnectionChanged;
-            Network.Disconnected -= OnConnectionChanged;
-            Network.ValidATCChanged -= OnValidAtcChanged;
         }
 
         base.Dispose(disposing);
@@ -246,33 +219,14 @@ sealed class FrequencyChatWindow : BaseForm
     {
         try
         {
-            var text = _message.Text.Trim();
-            if (text.Length == 0 || !Network.ValidATC)
+            if (_chat.Send(_message.Text))
             {
-                return;
+                _message.Text = "";
             }
-
-            // As vatSys's VSCS: on every frequency transmitting
-            var frequencies = Audio.VSCSFrequencies.Where(f => f.Transmit).Select(f => f.GetFSDFrequency()).ToList();
-            if (frequencies.Count == 0)
-            {
-                Errors.Add(new Exception("Cannot broadcast text. Not transmitting on any frequencies"), "VSCS");
-                return;
-            }
-
-            if (SendRadioMessageMethod is null || NetworkInstanceField?.GetValue(null) is not Network network)
-            {
-                Errors.Add(new Exception("Cannot send text on the frequencies in this version of vatSys"), "VSCS");
-                return;
-            }
-
-            var message = FrequencyText.AddressTo(text, _addressee);
-            SendRadioMessageMethod.Invoke(network, [frequencies, "", message, false, null, false, true]);
-            _message.Text = "";
         }
         catch (Exception ex)
         {
-            Errors.Add(new Exception($"Cannot send text on the frequencies: {(ex as TargetInvocationException)?.InnerException?.Message ?? ex.Message}"), "VSCS");
+            Errors.Add(new Exception(ex.Message), "VSCS");
         }
     }
 
@@ -308,8 +262,8 @@ sealed class FrequencyChatWindow : BaseForm
         RunOnWindowThread(() =>
         {
             _groundSelectedLast = false;
-            _callsignDismissed = false;
-            UpdateCallsign();
+            _chat.Select(SelectedCallsign());
+            ShowState(_chat.State);
         });
     }
 
@@ -318,46 +272,9 @@ sealed class FrequencyChatWindow : BaseForm
         RunOnWindowThread(() =>
         {
             _groundSelectedLast = true;
-            _callsignDismissed = false;
-            UpdateCallsign();
+            _chat.Select(SelectedCallsign());
+            ShowState(_chat.State);
         });
-    }
-
-    // A track still selected when vatSys connects or disconnects is not an aircraft to talk to
-    void OnConnectionChanged(object? sender, EventArgs e)
-    {
-        RunOnWindowThread(() =>
-        {
-            _callsignDismissed = true;
-            UpdateCallsign();
-        });
-    }
-
-    // The frequencies with RX on, in the order of the VSCS: "Frequency Chat - 118.500 / 124.200"
-    void UpdateTitle()
-    {
-        var frequencies = _radio.GetStations()
-            .Where(s => s.Receive)
-            .Select(s => (s.Frequency / 1_000_000.0).ToString("0.000", CultureInfo.InvariantCulture))
-            .Distinct()
-            .ToList();
-        var title = frequencies.Count > 0 ? $"{Title} - {string.Join(" / ", frequencies)}" : Title;
-        if (Text != title)
-        {
-            Text = title;
-        }
-    }
-
-    void OnValidAtcChanged(object? sender, EventArgs e)
-    {
-        RunOnWindowThread(UpdateCanSend);
-    }
-
-    // As vatSys's VSCS: only a controller may send. Observers see the messages.
-    void UpdateCanSend()
-    {
-        _message.Enabled = Network.ValidATC;
-        _send.Enabled = Network.ValidATC;
     }
 
     void RunOnWindowThread(Action action)
@@ -393,16 +310,26 @@ sealed class FrequencyChatWindow : BaseForm
         }
     }
 
-    // The selected aircraft: the track selected last, or the other if that one is deselected. The callsign is as wide
-    // as it needs, and the message field takes the rest; without one, the field takes it all.
-    void UpdateCallsign()
-    {
-        var track = _groundSelectedLast
+    // The selected aircraft: the track selected last, or the other if that one is deselected
+    string? SelectedCallsign() =>
+        CallsignOf(_groundSelectedLast
             ? MMI.SelectedGroundTrack ?? MMI.SelectedTrack
-            : MMI.SelectedTrack ?? MMI.SelectedGroundTrack;
-        var callsign = _callsignDismissed || !Network.IsConnected ? null : CallsignOf(track);
+            : MMI.SelectedTrack ?? MMI.SelectedGroundTrack);
 
-        _addressee = callsign;
+    // The title, whether the controller may send (as vatSys's VSCS: only a controller may; observers see the
+    // messages), and who to. The callsign is as wide as it needs, and the message field takes the rest; without one,
+    // the field takes it all.
+    void ShowState(FrequencyChatState state)
+    {
+        if (Text != state.Title)
+        {
+            Text = state.Title;
+        }
+
+        _message.Enabled = state.CanSend;
+        _send.Enabled = state.CanSend;
+
+        var callsign = state.Addressee;
         _callsign.Text = callsign ?? "";
         _callsign.Visible = callsign is not null;
         _callsign.Width = callsign is null ? 0 : TextRenderer.MeasureText(callsign, _callsign.Font).Width + 4;

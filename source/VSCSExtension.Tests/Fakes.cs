@@ -259,6 +259,9 @@ sealed class FakeDesktopWindow : IDesktopWindow
 
 sealed class FakeRemoteAccess : IRemoteAccess
 {
+    /// <summary>Where the changes are published, as the real remote access does.</summary>
+    public IMessageBus? Bus { get; set; }
+
     public bool Enabled { get; private set; }
 
     public int Key { get; private set; }
@@ -270,15 +273,16 @@ sealed class FakeRemoteAccess : IRemoteAccess
     {
         Key++;
         Enabled = true;
+        Bus?.Publish(new RemoteAccessChanged(GetInfo()));
         return Task.FromResult(GetInfo());
     }
 
     public Task<RemoteAccessInfo> Disable(CancellationToken cancellationToken)
     {
         Enabled = false;
+        Bus?.Publish(new RemoteAccessChanged(GetInfo()));
         return Task.FromResult(GetInfo());
     }
-
 }
 
 sealed class FakeLineColourProvider(LineColours? colours) : ILineColourProvider

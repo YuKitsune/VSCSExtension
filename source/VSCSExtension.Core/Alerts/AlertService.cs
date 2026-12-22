@@ -26,7 +26,7 @@ public sealed record AlertsSnapshot(BlockedState Blocked, AlertSettings Settings
 /// shows of handoffs (<see cref="HandoffsSeen"/>, <see cref="HandoffRefused"/>), and plays the tones for them. Publishes
 /// <see cref="BlockedChanged"/> and <see cref="AlertSettingsChanged"/>. Thread-safe.
 /// </remarks>
-public sealed class AlertService : IDisposable
+public sealed class AlertService : IStartable, IDisposable
 {
     static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(200);
 
