@@ -8,9 +8,9 @@ namespace VSCSExtension.Tests;
 
 public class AtisMonitorServiceTests : IDisposable
 {
-    static readonly AtisStation Melbourne = new("YMML_ATIS", 118_550_000, -37.67, 144.84);
-    static readonly AtisStation Essendon = new("YMEN_ATIS", 119_800_000, -37.73, 144.90);
-    static readonly AtisStation Sydney = new("YSSY_ATIS", 126_250_000, -33.95, 151.18);
+    static readonly AtisStation Melbourne = new("YMML_ATIS", 118_550_000);
+    static readonly AtisStation Essendon = new("YMEN_ATIS", 119_800_000);
+    static readonly AtisStation Sydney = new("YSSY_ATIS", 126_250_000);
 
     readonly FakeAtisProvider _atis = new();
     readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 21, 4, 0, 0, TimeSpan.Zero));

@@ -535,8 +535,8 @@ public class RemoteHubTests
     public async Task AtisMonitors_AreInTheState_AreListenedTo_AndToldToEveryUi()
     {
         _atis.Stations.AddRange([
-            new AtisStation("YMML_ATIS", 118_550_000, -37.67, 144.84),
-            new AtisStation("YSSY_ATIS", 126_250_000, -33.95, 151.18),
+            new AtisStation("YMML_ATIS", 118_550_000),
+            new AtisStation("YSSY_ATIS", 126_250_000),
         ]);
         using var hub = CreateHub();
         var events = new List<JsonElement>();

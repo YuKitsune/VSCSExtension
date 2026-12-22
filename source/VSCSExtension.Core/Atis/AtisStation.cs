@@ -5,13 +5,7 @@ namespace VSCSExtension.Core.Atis;
 /// </summary>
 /// <param name="Callsign">Its callsign, as YMML_ATIS. Unique among the stations.</param>
 /// <param name="Frequency">Its frequency, in Hz, as Audio for VATSIM has it (118100000).</param>
-/// <param name="Latitude">Where it transmits from, in degrees: its aerodrome.</param>
-/// <param name="Longitude">Where it transmits from, in degrees.</param>
-public sealed record AtisStation(
-    string Callsign,
-    uint Frequency,
-    double Latitude,
-    double Longitude)
+public sealed record AtisStation(string Callsign, uint Frequency)
 {
     /// <summary>The aerodrome: the callsign before its underscore (YMML).</summary>
     public string Aerodrome
