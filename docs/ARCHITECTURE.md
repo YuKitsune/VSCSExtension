@@ -233,21 +233,20 @@ radio panel beside the keys has a single Radio tab for now.
 
 ## ATIS monitor
 
-A key for each voice ATIS on the air listens to it, one at a time: the controller's own ATISes (up to four) in the
-hotline colour, and every other ATIS within visibility range in the coldline colour, both from the profile. The ATIS
-heard takes the open colour (open hotline or open coldline). Pressing another key moves the monitor to that ATIS;
-pressing the one heard stops it. vatSys's own Monitor ATIS key can only ever play the controller's first ATIS.
+A key for each voice ATIS on the air listens to it, one at a time: the controller's own ATISes (up to four), then every
+other ATIS within visibility range. The keys all look the same: the aerodrome on grey, and green while the ATIS is heard,
+as the monitor lines. Pressing another key moves the monitor to that ATIS; pressing the one heard stops it. vatSys's own
+Monitor ATIS key can only ever play the controller's first ATIS.
 
-- **Core** (`Core/Atis`): `AtisMonitorService` is an `ICoordinationProvider` whose lines are `LineType.AtisMonitor`
-  (ID: the ATIS's callsign; label: the aerodrome, and the letter for the controller's own; `own` for the controller's;
-  facility `atis`), connected while heard. `Call` listens, `HangUp` stops, `Answer` does nothing. They are not calls:
-  `CallHistory` leaves them out, the END key (`HangUpAll`) leaves an ATIS heard, and the UI keeps them out of the call
-  queue and the mini key. Every 250 ms it reads the ATISes (`IAtisProvider`) and makes the monitor listen to the ATIS
-  chosen, whatever happened in between; when that ATIS goes off the air, listening stops. Until a key is pressed, the
-  monitor is left as it is (an ATIS heard through vatSys's own key shows as heard). If following the ATISes fails, the
-  keys go until vatSys restarts, and the error is logged once.
+- **Core** (`Core/Atis`): `AtisMonitorService` is an `ICoordinationProvider` whose lines are `LineType.AtisMonitor` (ID:
+  the ATIS's callsign; label: the aerodrome; facility `atis`), connected while heard. `Call` listens, `HangUp` stops,
+  `Answer` does nothing. They are not calls: `CallHistory` leaves them out, the END key (`HangUpAll`) leaves an ATIS
+  heard, and the UI keeps them out of the call queue and the mini key. Every 250 ms it reads the ATISes
+  (`IAtisProvider`) and makes the monitor listen to the ATIS chosen, whatever happened in between; when that ATIS goes
+  off the air, listening stops. Until a key is pressed, the monitor is left as it is (an ATIS heard through vatSys's own
+  key shows as heard). If following the ATISes fails, the keys go until vatSys restarts, and the error is logged once.
 - **vatSys** (`VatSys/VatSysAtisProvider`): the controller's own ATISes are those whose voice is uploaded to Audio for
-  VATSIM (`AFV.atisBotCallsigns`), with the frequency, place and letter of their network connections (`Network.Atis`,
+  VATSIM (`AFV.atisBotCallsigns`), with the frequency and place of their network connections (`Network.Atis`,
   `AtisConnection`). The others are the `_ATIS` callsigns of `Network.GetOnlineATCs`, which vatSys has only for those
   within visibility range, on their first frequency (`AtisFrequencies.FromNetwork`). Each is heard from its aerodrome
   (`Airspace2.GetAirport`), where the ATIS plugin puts its voice, else from where it is on the network. There is one

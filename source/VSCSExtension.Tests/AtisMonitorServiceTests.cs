@@ -8,9 +8,9 @@ namespace VSCSExtension.Tests;
 
 public class AtisMonitorServiceTests : IDisposable
 {
-    static readonly AtisStation Melbourne = new("YMML_ATIS", 118_550_000, -37.67, 144.84, Own: true, 'K');
-    static readonly AtisStation Essendon = new("YMEN_ATIS", 119_800_000, -37.73, 144.90, Own: true, 'B');
-    static readonly AtisStation Sydney = new("YSSY_ATIS", 126_250_000, -33.95, 151.18, Own: false);
+    static readonly AtisStation Melbourne = new("YMML_ATIS", 118_550_000, -37.67, 144.84);
+    static readonly AtisStation Essendon = new("YMEN_ATIS", 119_800_000, -37.73, 144.90);
+    static readonly AtisStation Sydney = new("YSSY_ATIS", 126_250_000, -33.95, 151.18);
 
     readonly FakeAtisProvider _atis = new();
     readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 21, 4, 0, 0, TimeSpan.Zero));
@@ -54,20 +54,15 @@ public class AtisMonitorServiceTests : IDisposable
     }
 
     [Fact]
-    public void TheControllersOwnAtis_IsMarkedOwn_AndShowsItsLetter()
+    public void AKey_ShowsOnlyTheAerodrome()
     {
-        _atis.Stations.AddRange([Melbourne, Sydney]);
+        _atis.Stations.Add(Melbourne);
 
         Start();
 
-        var own = LineFor(Melbourne);
-        own.Own.ShouldBeTrue();
-        own.Label.ShouldBe(["YMML", "K"]);
-        own.Callsign.ShouldBe("YMML_ATIS");
-
-        var other = LineFor(Sydney);
-        other.Own.ShouldBeFalse();
-        other.Label.ShouldBe(["YSSY"]);
+        var line = LineFor(Melbourne);
+        line.Label.ShouldBe(["YMML"]);
+        line.Callsign.ShouldBe("YMML_ATIS");
     }
 
     [Fact]
@@ -233,8 +228,8 @@ public class AtisMonitorServiceTests : IDisposable
         await _service.Call("YSSY_ATIS", CancellationToken.None);
         _changes.ShouldBe(2);
 
-        // A new letter changes the key
-        _atis.Stations[0] = Sydney with { Letter = 'C' };
+        // Another ATIS on the air adds a key
+        _atis.Stations.Add(Melbourne);
         Tick();
         _changes.ShouldBe(3);
     }

@@ -224,16 +224,15 @@ public sealed class AtisMonitorService : ICoordinationProvider, IDisposable
         return state.Stations.FirstOrDefault(s => s.Frequency == frequency);
     }
 
-    // The key shows the aerodrome, and the controller's own ATIS's letter under it
+    // The key shows only the aerodrome
     static CoordinationLine ToLine(AtisStation station, bool heard) => new(
         new LineKey(ProviderId, station.Callsign),
-        station.Letter is { } letter ? [station.Aerodrome, letter.ToString()] : [station.Aerodrome],
+        [station.Aerodrome],
         station.Callsign,
         LineType.AtisMonitor,
         heard ? LineState.Connected : LineState.Idle,
         Available: true,
-        Facility.Atis,
-        station.Own);
+        Facility.Atis);
 
     static bool Same(IReadOnlyList<CoordinationLine> a, IReadOnlyList<CoordinationLine> b)
     {

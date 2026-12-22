@@ -76,7 +76,6 @@ public readonly record struct LineKey(string Provider, string Id)
 /// <param name="State">The state of the line.</param>
 /// <param name="Available">False when the line cannot be called now, for example because nobody is at the other end.</param>
 /// <param name="Facility">The kind of position at the other end, which the direct access filters go by.</param>
-/// <param name="Own">The other end is this controller's own, as their own ATIS is.</param>
 public sealed record CoordinationLine(
     LineKey Key,
     IReadOnlyList<string> Label,
@@ -84,5 +83,4 @@ public sealed record CoordinationLine(
     LineType Type,
     LineState State,
     bool Available,
-    Facility Facility = Facility.Unknown,
-    bool Own = false);
+    Facility Facility = Facility.Unknown);

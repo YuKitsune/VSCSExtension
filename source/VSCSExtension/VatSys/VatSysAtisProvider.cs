@@ -15,7 +15,7 @@ namespace VSCSExtension.VatSys;
 /// <remarks>
 /// <para>
 /// The controller's own ATISes are those whose voice vatSys has uploaded to Audio for VATSIM (its ATIS bots), with the
-/// frequency, place and letter of the ATIS's network connection. The others are the ATIS callsigns among the controllers
+/// frequency and place of the ATIS's network connection. The others are the ATIS callsigns among the controllers
 /// vatSys sees on the network, which are those within visibility range. Each is heard from its aerodrome, where the
 /// ATIS plugin, like vatSys, puts its voice.
 /// </para>
@@ -87,7 +87,7 @@ sealed class VatSysAtisProvider : IAtisProvider
             if (Place(callsign, atc.Position) is not { } place)
                 continue;
 
-            others.Add(new AtisStation(callsign.ToUpperInvariant(), frequency, place.Latitude, place.Longitude, Own: false));
+            others.Add(new AtisStation(callsign.ToUpperInvariant(), frequency, place.Latitude, place.Longitude));
         }
 
         stations.AddRange(others.OrderBy(s => s.Callsign, StringComparer.Ordinal));
@@ -138,8 +138,7 @@ sealed class VatSysAtisProvider : IAtisProvider
         if (Place(callsign!, connection?.Position ?? atc?.Position) is not { } place)
             return null;
 
-        char? letter = connection is not null && char.IsLetter(connection.Letter) ? char.ToUpperInvariant(connection.Letter) : null;
-        return new AtisStation(callsign!.ToUpperInvariant(), frequency.Value, place.Latitude, place.Longitude, Own: true, letter);
+        return new AtisStation(callsign!.ToUpperInvariant(), frequency.Value, place.Latitude, place.Longitude);
     }
 
     // Where an ATIS transmits from: its aerodrome, else where it says it is on the network
@@ -237,7 +236,6 @@ sealed class VatSysAtisProvider : IAtisProvider
         static readonly PropertyInfo? ConnectionCallsign = ConnectionType?.GetProperty("Callsign", Any);
         static readonly PropertyInfo? ConnectionConnected = ConnectionType?.GetProperty("Connected", Any);
         static readonly PropertyInfo? ConnectionPosition = ConnectionType?.GetProperty("Position", Any);
-        static readonly PropertyInfo? ConnectionLetter = ConnectionType?.GetProperty("AtisLetter", Any);
         static readonly FieldInfo? ConnectionFrequency = ConnectionType?.GetField("frequency", Any);
 
         // The callsigns of the ATISes whose voice is uploaded, by index (null when none): AFV.instance.atisBotCallsigns
@@ -265,7 +263,6 @@ sealed class VatSysAtisProvider : IAtisProvider
             Check(ConnectionCallsign?.PropertyType == typeof(string), "AtisConnection.Callsign");
             Check(ConnectionConnected?.PropertyType == typeof(bool), "AtisConnection.Connected");
             Check(ConnectionPosition?.PropertyType == typeof(Coordinate), "AtisConnection.Position");
-            Check(ConnectionLetter?.PropertyType == typeof(char), "AtisConnection.AtisLetter");
             Check(ConnectionFrequency?.FieldType == typeof(int), "AtisConnection.frequency");
             Check(AfvInstance is not null, "AFV.instance");
             Check(AfvBotCallsigns?.FieldType == typeof(string[]), "AFV.atisBotCallsigns");
@@ -278,7 +275,7 @@ sealed class VatSysAtisProvider : IAtisProvider
         }
 
         /// <summary>One of the controller's ATIS connections to the network.</summary>
-        public sealed record AtisConnection(string Callsign, bool Connected, Coordinate? Position, char Letter, int Frequency);
+        public sealed record AtisConnection(string Callsign, bool Connected, Coordinate? Position, int Frequency);
 
         /// <summary>The controller's ATIS connections, by index; null where there is none.</summary>
         public static IReadOnlyList<AtisConnection?> AtisConnections()
@@ -296,7 +293,6 @@ sealed class VatSysAtisProvider : IAtisProvider
                         callsign,
                         (bool)ConnectionConnected!.GetValue(connection),
                         ConnectionPosition!.GetValue(connection) as Coordinate,
-                        (char)ConnectionLetter!.GetValue(connection),
                         (int)ConnectionFrequency!.GetValue(connection)));
             }
 
