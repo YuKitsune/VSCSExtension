@@ -1,5 +1,6 @@
 using Shouldly;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Coordination.Messages;
 
 namespace VSCSExtension.Tests;
 
@@ -73,20 +74,44 @@ public class CoordinationServiceTests
     }
 
     [Fact]
-    public void LinesChanged_IsRaised_WhenAnyProviderChanges()
+    public void LinesChanged_IsPublished_WithEveryProvidersLines_WhenAnyChanges()
     {
-        var vatSys = new FakeCoordinationProvider("vatsys");
-        var custom = new FakeCoordinationProvider("custom");
-        using var service = new CoordinationService([vatSys, custom], new ImmediateMessageBus());
-        var raised = 0;
-        service.LinesChanged += (_, _) => raised++;
+        var bus = new ImmediateMessageBus();
+        var vatSys = new FakeCoordinationProvider("vatsys") { Bus = bus };
+        var custom = new FakeCoordinationProvider("custom") { Bus = bus };
+        vatSys.AddLine("SDY");
+        custom.AddLine("BYP");
+        using var service = new CoordinationService([vatSys, custom], bus);
+        var published = new List<LinesChanged>();
+        using var subscription = bus.Subscribe<LinesChanged>(published.Add);
 
         vatSys.RaiseLinesChanged();
         custom.RaiseLinesChanged();
+        new FakeCoordinationProvider("unknown") { Bus = bus }.RaiseLinesChanged();
 
-        raised.ShouldBe(2);
+        published.Count.ShouldBe(2);
+        published[^1].Lines.Select(l => l.Key.Id).ShouldBe(["SDY", "BYP"]);
+        published[^1].Tabs.ShouldNotBeEmpty();
     }
 
+    [Fact]
+    public async Task Calling_PublishesTheLineDialled_BeforeTheProviderCalls()
+    {
+        var bus = new ImmediateMessageBus();
+        var vatSys = new FakeCoordinationProvider("vatsys");
+        using var service = new CoordinationService([vatSys], bus);
+        var callsWhenDialled = -1;
+        using var subscription = bus.Subscribe<LineDialled>(m =>
+        {
+            m.Line.ShouldBe(new LineKey("vatsys", "SDY"));
+            callsWhenDialled = vatSys.Calls.Count;
+        });
+
+        await service.Call(new LineKey("vatsys", "SDY"), CancellationToken.None);
+
+        callsWhenDialled.ShouldBe(0);
+        vatSys.Calls.ShouldBe(["call SDY"]);
+    }
     [Fact]
     public void Constructor_RejectsTwoProvidersWithTheSameId()
     {

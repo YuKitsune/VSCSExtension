@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using VSCSExtension.Core.Audio.Messages;
 using VSCSExtension.Core.Activity.Messages;
 using VSCSExtension.Core.Alerts.Messages;
 using VSCSExtension.Core.Messaging;
@@ -11,7 +12,8 @@ namespace VSCSExtension.Core.Audio;
 /// <remarks>
 /// The radio is busy while there is any <see cref="AudioActivity"/>: a frequency receiving, the controller transmitting, a
 /// line open, a replay playing (not paused), or a tone playing. The extension gives it Windows' media controls
-/// (<see cref="EnableMediaPause"/>) and Discord's volume (<see cref="EnableDiscordDuck"/>). Thread-safe.
+/// (<see cref="EnableMediaPause"/>) and Discord's volume (<see cref="EnableDiscordDuck"/>). Publishes
+/// <see cref="EffectsSettingsChanged"/>. Thread-safe.
 /// </remarks>
 public sealed class AudioEffects : IEffectsState, IDisposable
 {
@@ -58,9 +60,6 @@ public sealed class AudioEffects : IEffectsState, IDisposable
             lock (_sync) return _settings;
         }
     }
-
-    /// <summary>Raised when the settings change. Can be raised on any thread.</summary>
-    public event EventHandler? SettingsChanged;
 
     /// <summary>
     /// Pause Media: other apps' media pauses while the radio is busy. The effects own <paramref name="media"/>, and
@@ -117,11 +116,12 @@ public sealed class AudioEffects : IEffectsState, IDisposable
             // An easter egg: 1 in 1000 times, turning Duck Discord on quacks
             quack = applied.DuckDiscord && !_settings.DuckDiscord && _quackDice.Next(1000) == 0;
             _settings = applied;
+            // Under the lock, so the settings are published in the order they changed
+            _bus.Publish(new EffectsSettingsChanged(applied.Clone()));
         }
         _store.Save(applied);
 
         if (quack) _bus.Publish(new PlayAlertTone(AlertTone.Quack));
-        SettingsChanged?.Invoke(this, EventArgs.Empty);
         return applied.Clone();
     }
 

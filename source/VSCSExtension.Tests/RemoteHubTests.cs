@@ -7,11 +7,14 @@ using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Coordination.Messages;
 using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Playback;
 using VSCSExtension.Core.Playback.Audio;
 using VSCSExtension.Core.Radar;
+using VSCSExtension.Core.Radar.Messages;
 using VSCSExtension.Core.Radio;
+using VSCSExtension.Core.Radio.Messages;
 using VSCSExtension.Core.Remote;
 using VSCSExtension.Core.Session.Messages;
 
@@ -30,22 +33,33 @@ public class RemoteHubTests
     readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 21, 4, 0, 0, TimeSpan.Zero));
     PlaybackService? _playback;
 
+    public RemoteHubTests()
+    {
+        // The fakes publish as the real providers do
+        _vatSys.Bus = _radio.Bus = _session.Bus = _selectedPilot.Bus = _bus;
+    }
+
     RemoteHub CreateHub(
         IAudioSettings? audio = null,
         IDesktopWindow? window = null,
         IRemoteAccess? remoteAccess = null,
         ILineColourProvider? lineColours = null)
     {
+        audio ??= new FakeAudioSettings();
+        if (audio is FakeAudioSettings fakeAudio) fakeAudio.Bus = _bus;
+        if (window is FakeDesktopWindow fakeWindow) fakeWindow.Bus = _bus;
+
         var coordination = new CoordinationService([_vatSys], _bus);
+        var calls = new CallHistory(_time, _bus);
         var afk = new AfkService(_requestBreak, _bus, _time, NullLogger<AfkService>.Instance);
         var playback = _playback = new PlaybackService(new FakeSettingsProvider<PlaybackSettings>(), _bus, _time,
             NullLogger<PlaybackService>.Instance);
-        var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(), new FakeAlertOutput(), _radio, _bus, _time,
+        var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(), new FakeAlertOutput(), _bus, _time,
             NullLogger<AlertService>.Instance);
         var effects = new AudioEffects(new FakeSettingsProvider<EffectsSettings>(), _bus, _time,
             NullLogger<AudioEffects>.Instance);
-        return new RemoteHub(coordination, _radio, _session, _selectedPilot, audio ?? new FakeAudioSettings(), playback, afk,
-            alerts, effects, _bus, _time, window, remoteAccess, lineColours);
+        return new RemoteHub(coordination, calls, _radio, new PushToTalk(_radio), _session, _selectedPilot, audio,
+            new InputLevelMeter(audio, _bus), playback, afk, alerts, effects, _bus, window, remoteAccess, lineColours);
     }
 
     static async Task<JsonElement> Send(RemoteHub hub, string message)
@@ -71,6 +85,7 @@ public class RemoteHubTests
         _vatSys.AddLine("BN-ISA_CTR", LineState.Incoming, LineType.Hotline);
         _radio.Stations.Add(new RadioStation("1", "ML-BIK_CTR", 132_200_000, true, true, false, []));
         _radio.Transmitting = true;
+        _radio.RaiseTransmittingChanged();
         using var hub = CreateHub();
 
         var reply = await Send(hub, """{"type":"invoke","id":"7","cmd":"state_get"}""");
@@ -148,12 +163,19 @@ public class RemoteHubTests
         _radio.RaiseStationsChanged();
         _radio.RaiseTransmittingChanged();
         _session.RaiseSessionChanged();
+        _bus.Settle();
 
-        events.Select(e => e.GetProperty("name").GetString()).ShouldBe(
-            ["coordination:lines", "coordination:tabs", "radio:stations", "radio:transmitting", "session"]);
+        // The lines take two hops (the provider, then Coordination), so they may come after the others; the tabs
+        // always follow the lines
+        var names = events.Select(e => e.GetProperty("name").GetString()).ToList();
+        // The connected line is a call, too
+        names.ShouldBe(
+            ["coordination:lines", "coordination:tabs", "calls:history", "radio:stations", "radio:transmitting", "session"],
+            ignoreOrder: true);
+        names.IndexOf("coordination:tabs").ShouldBe(names.IndexOf("coordination:lines") + 1);
         events.ShouldAllBe(e => e.GetProperty("type").GetString() == "event");
-        events[0].GetProperty("payload")[0].GetProperty("state").GetString().ShouldBe("connected");
-        var tab = events[1].GetProperty("payload")[0];
+        events[names.IndexOf("coordination:lines")].GetProperty("payload")[0].GetProperty("state").GetString().ShouldBe("connected");
+        var tab = events[names.IndexOf("coordination:tabs")].GetProperty("payload")[0];
         tab.GetProperty("label").GetString().ShouldBe("COORD");
         tab.GetProperty("keys")[0].GetProperty("line").GetProperty("id").GetString().ShouldBe("a");
         tab.GetProperty("keys")[0].GetProperty("row").GetInt32().ShouldBe(0);
@@ -168,6 +190,7 @@ public class RemoteHubTests
 
         hub.Dispose();
         _vatSys.RaiseLinesChanged();
+        _bus.Settle();
 
         broadcasts.ShouldBe(0);
     }
@@ -198,6 +221,7 @@ public class RemoteHubTests
         hub.Broadcast += sent.Add;
 
         window.RaiseFullscreenChanged(true);
+        _bus.Settle();
 
         var message = JsonDocument.Parse(sent.ShouldHaveSingleItem()).RootElement;
         message.GetProperty("name").GetString().ShouldBe("window:fullscreen");
@@ -308,7 +332,7 @@ public class RemoteHubTests
 
         await Send(hub, """{"type":"invoke","id":"1","cmd":"audio_set_volume","args":{"kind":"radio","value":0.75}}""");
         audio.ChangeDevices(audio.Devices with { Output = "speakers" });
-        await Task.Yield();
+        _bus.Settle();
 
         var volumes = events.Single(e => e.GetProperty("name").GetString() == "audio:volumes");
         volumes.GetProperty("payload").GetProperty("radio").GetDouble().ShouldBe(0.75);
@@ -343,6 +367,7 @@ public class RemoteHubTests
         var muted = await Send(hub, """{"type":"invoke","id":"2","cmd":"audio_set_mute_input","args":{"value":true}}""");
         var tones = await Send(hub, """{"type":"invoke","id":"3","cmd":"audio_set_speaker_tones","args":{"value":true}}""");
         audio.ChangeKeys(new AudioKeys(false, true));
+        _bus.Settle();
 
         state.GetProperty("data").GetProperty("audioKeys").GetProperty("muteInput").GetBoolean().ShouldBeFalse();
         muted.GetProperty("data").GetProperty("muteInput").GetBoolean().ShouldBeTrue();
@@ -362,6 +387,7 @@ public class RemoteHubTests
         hub.Broadcast += events.Add;
 
         var reply = await Send(hub, """{"type":"invoke","id":"1","cmd":"window_set_always_on_top","args":{"value":true}}""");
+        _bus.Settle();
 
         window.AlwaysOnTop.ShouldBeTrue();
         reply.GetProperty("data").GetBoolean().ShouldBeTrue();
@@ -378,6 +404,7 @@ public class RemoteHubTests
 
         var on = await Send(hub, """{"type":"invoke","id":"1","cmd":"window_set_mini","args":{"value":true}}""");
         var get = await Send(hub, """{"type":"invoke","id":"2","cmd":"window_get_mini"}""");
+        _bus.Settle();
 
         window.Mini.ShouldBeTrue();
         on.GetProperty("data").GetBoolean().ShouldBeTrue();
@@ -465,8 +492,10 @@ public class RemoteHubTests
         await Send(hub, """{"type":"invoke","id":"1","cmd":"coordination_call","args":{"provider":"vatsys","id":"SDY"}}""");
         _vatSys.Lines[0] = _vatSys.Lines[0] with { State = LineState.Outgoing };
         _vatSys.RaiseLinesChanged();
+        _bus.Settle();
         var state = await Send(hub, """{"type":"invoke","id":"2","cmd":"state_get"}""");
         await Send(hub, """{"type":"invoke","id":"3","cmd":"calls_clear"}""");
+        _bus.Settle();
 
         var call = state.GetProperty("data").GetProperty("calls").EnumerateArray().ShouldHaveSingleItem();
         call.GetProperty("direction").GetString().ShouldBe("outgoing");
@@ -523,6 +552,7 @@ public class RemoteHubTests
 
         var state = await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}""");
         _selectedPilot.Select(null);
+        _bus.Settle();
 
         state.GetProperty("data").GetProperty("selectedPilot").GetProperty("callsign").GetString().ShouldBe("QFA1");
         var changed = events.ShouldHaveSingleItem();
@@ -590,6 +620,7 @@ public class RemoteHubTests
     {
         using var hub = CreateHub();
         _radio.Transmitting = true;
+        _radio.RaiseTransmittingChanged();
         _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
         _bus.Settle();
 
@@ -620,12 +651,14 @@ public class RemoteHubTests
     {
         using var hub = CreateHub();
         _radio.Transmitting = true;
+        _radio.RaiseTransmittingChanged();
 
         _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
         _bus.Settle();
         var whileTransmitting = await Blocked(hub);
         _radio.Transmitting = false;
         _radio.RaiseTransmittingChanged();
+        _bus.Settle();
         _time.Advance(TimeSpan.FromSeconds(5));
         var afterLettingGo = await Blocked(hub);
         _time.Advance(TimeSpan.FromSeconds(2));
@@ -665,9 +698,10 @@ public class RemoteHubTests
     public async Task BlockedTone_PlaysAtItsTime(BlockedTone tone, bool whileTransmitting, bool atRelease)
     {
         var output = new FakeAlertOutput();
-        using var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(new() { BlockedTone = tone }), output, _radio,
+        using var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(new() { BlockedTone = tone }), output,
             _bus, _time, NullLogger<AlertService>.Instance);
         _radio.Transmitting = true;
+        _radio.RaiseTransmittingChanged();
 
         _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
         _bus.Settle();
@@ -687,7 +721,7 @@ public class RemoteHubTests
     {
         var output = new FakeAlertOutput();
         using var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(new() { BlockedTone = BlockedTone.During }),
-            output, _radio, _bus, _time, NullLogger<AlertService>.Instance);
+            output, _bus, _time, NullLogger<AlertService>.Instance);
         _radio.Transmitting = true;
         _radio.RaiseTransmittingChanged();
 
@@ -711,7 +745,7 @@ public class RemoteHubTests
     [Fact]
     public void TheFrequenciesBlocked_AreThoseAReceiverStillHearsBlocking()
     {
-        using var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(), new FakeAlertOutput(), _radio, _bus,
+        using var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(), new FakeAlertOutput(), _bus,
             _time, NullLogger<AlertService>.Instance);
 
         _bus.Publish(new BlockingStarted(124_200_000, "VOZ2"));
@@ -735,7 +769,6 @@ public class RemoteHubTests
         using var alerts = new AlertService(
             new FakeSettingsProvider<AlertSettings>(new() { ShowBlocked = false }),
             new FakeAlertOutput(),
-            _radio,
             _bus,
             _time,
             NullLogger<AlertService>.Instance);

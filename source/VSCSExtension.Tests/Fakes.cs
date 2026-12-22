@@ -4,12 +4,18 @@ using VSCSExtension.Core;
 using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
+using VSCSExtension.Core.Audio.Messages;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Coordination.Messages;
 using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Radar;
+using VSCSExtension.Core.Radar.Messages;
 using VSCSExtension.Core.Radio;
+using VSCSExtension.Core.Radio.Messages;
 using VSCSExtension.Core.Remote;
+using VSCSExtension.Core.Remote.Messages;
 using VSCSExtension.Core.Session;
+using VSCSExtension.Core.Session.Messages;
 
 namespace VSCSExtension.Tests;
 
@@ -36,7 +42,8 @@ sealed class FakeCoordinationProvider(string id) : ICoordinationProvider
     public IReadOnlyList<CoordinationLine> GetLines() =>
         Fail ? throw new InvalidOperationException("Provider failed") : Lines.ToList();
 
-    public event EventHandler? LinesChanged;
+    /// <summary>Where the lines changing are published, as a real provider does.</summary>
+    public IMessageBus? Bus { get; set; }
 
     public CoordinationLine AddLine(string lineId, LineState state = LineState.Idle, LineType type = LineType.Coldline)
     {
@@ -45,7 +52,7 @@ sealed class FakeCoordinationProvider(string id) : ICoordinationProvider
         return line;
     }
 
-    public void RaiseLinesChanged() => LinesChanged?.Invoke(this, EventArgs.Empty);
+    public void RaiseLinesChanged() => Bus?.Publish(new ProviderLinesChanged(Id));
 
     public Task Call(string lineId, CancellationToken cancellationToken)
     {
@@ -74,13 +81,16 @@ sealed class FakeRadioProvider : IRadioProvider
 
     public bool Transmitting { get; set; }
 
-    public event EventHandler? StationsChanged;
+    /// <summary>Where the stations and transmitting are published, as a real provider does.</summary>
+    public IMessageBus? Bus { get; set; }
 
-    public event EventHandler? TransmittingChanged;
+    public void RaiseStationsChanged() => Bus?.Publish(new RadioStationsChanged(GetStations()));
 
-    public void RaiseStationsChanged() => StationsChanged?.Invoke(this, EventArgs.Empty);
-
-    public void RaiseTransmittingChanged() => TransmittingChanged?.Invoke(this, EventArgs.Empty);
+    public void RaiseTransmittingChanged()
+    {
+        if (Transmitting) Bus?.Publish(new OwnTransmissionStarted());
+        else Bus?.Publish(new OwnTransmissionEnded());
+    }
 
     public Task SetReceive(string stationId, bool receive, CancellationToken cancellationToken)
     {
@@ -136,9 +146,10 @@ sealed class FakeSessionProvider : ISessionProvider
 
     public SessionInfo GetSession() => Session;
 
-    public event EventHandler? SessionChanged;
+    /// <summary>Where the session changing is published, as a real provider does.</summary>
+    public IMessageBus? Bus { get; set; }
 
-    public void RaiseSessionChanged() => SessionChanged?.Invoke(this, EventArgs.Empty);
+    public void RaiseSessionChanged() => Bus?.Publish(new SessionChanged(Session));
 }
 
 sealed class FakeRequestBreak : IRequestBreak
@@ -168,12 +179,13 @@ sealed class FakeSelectedPilotProvider : ISelectedPilotProvider
 
     public SelectedPilot? GetSelectedPilot() => Pilot;
 
-    public event EventHandler? SelectedPilotChanged;
+    /// <summary>Where the selection changing is published, as a real provider does.</summary>
+    public IMessageBus? Bus { get; set; }
 
     public void Select(SelectedPilot? pilot)
     {
         Pilot = pilot;
-        SelectedPilotChanged?.Invoke(this, EventArgs.Empty);
+        Bus?.Publish(new SelectedPilotChanged(pilot));
     }
 }
 
@@ -213,16 +225,15 @@ sealed class FakeDesktopWindow : IDesktopWindow
 
     public Task<bool> IsFullscreen(CancellationToken cancellationToken) => Task.FromResult(Fullscreen);
 
-    public event Action<bool>? FullscreenChanged;
+    /// <summary>Where the window's changes are published, as the real window does.</summary>
+    public IMessageBus? Bus { get; set; }
 
     public bool AlwaysOnTop { get; private set; }
-
-    public event Action<bool>? AlwaysOnTopChanged;
 
     public Task<bool> SetAlwaysOnTop(bool alwaysOnTop, CancellationToken cancellationToken)
     {
         AlwaysOnTop = alwaysOnTop;
-        AlwaysOnTopChanged?.Invoke(alwaysOnTop);
+        Bus?.Publish(new WindowAlwaysOnTopChanged(alwaysOnTop));
         return Task.FromResult(AlwaysOnTop);
     }
 
@@ -230,12 +241,10 @@ sealed class FakeDesktopWindow : IDesktopWindow
 
     public bool Mini { get; private set; }
 
-    public event Action<bool>? MiniChanged;
-
     public Task<bool> SetMini(bool mini, CancellationToken cancellationToken)
     {
         Mini = mini;
-        MiniChanged?.Invoke(mini);
+        Bus?.Publish(new WindowMiniChanged(mini));
         return Task.FromResult(Mini);
     }
 
@@ -244,7 +253,7 @@ sealed class FakeDesktopWindow : IDesktopWindow
     public void RaiseFullscreenChanged(bool fullscreen)
     {
         Fullscreen = fullscreen;
-        FullscreenChanged?.Invoke(fullscreen);
+        Bus?.Publish(new WindowFullscreenChanged(fullscreen));
     }
 }
 
@@ -286,16 +295,15 @@ sealed class FakeAudioSettings : IAudioSettings
 
     public event Action<double>? InputLevel;
 
-    public event EventHandler? DevicesChanged;
+    /// <summary>Where the keys and devices changing are published, as a real provider does.</summary>
+    public IMessageBus? Bus { get; set; }
 
     public AudioKeys Keys { get; private set; } = new(false, false);
-
-    public event EventHandler? KeysChanged;
 
     public void ChangeKeys(AudioKeys keys)
     {
         Keys = keys;
-        KeysChanged?.Invoke(this, EventArgs.Empty);
+        Bus?.Publish(new AudioKeysChanged(keys));
     }
 
     public AudioKeys GetKeys() => Keys;
@@ -315,7 +323,7 @@ sealed class FakeAudioSettings : IAudioSettings
     public void ChangeDevices(AudioDevices devices)
     {
         Devices = devices;
-        DevicesChanged?.Invoke(this, EventArgs.Empty);
+        Bus?.Publish(new AudioDevicesChanged(devices));
     }
 
     public bool HasLevelListeners => InputLevel is not null;
@@ -361,15 +369,22 @@ static class MessageBusExtensions
 {
     sealed record Settled;
 
-    /// <summary>Waits until the bus has handed on every message published before this.</summary>
-    /// <remarks>The bus hands messages on in order, so once one published now is handed on, those before it are.</remarks>
+    /// <summary>
+    /// Waits until the bus has handed on every message published before this, and those their subscribers published in
+    /// turn (a provider's change, then the module's), a few hops deep.
+    /// </summary>
+    /// <remarks>The bus hands messages on in order, so once one published now is handed on, those before it are. A
+    /// message a subscriber publishes goes after that one, so each round waits for the next hop.</remarks>
     public static void Settle(this IMessageBus bus)
     {
-        using var settled = new ManualResetEventSlim();
-        using (bus.Subscribe<Settled>(_ => settled.Set()))
+        for (var hop = 0; hop < 4; hop++)
         {
-            bus.Publish(new Settled());
-            settled.Wait(TimeSpan.FromSeconds(5)).ShouldBeTrue();
+            using var settled = new ManualResetEventSlim();
+            using (bus.Subscribe<Settled>(_ => settled.Set()))
+            {
+                bus.Publish(new Settled());
+                settled.Wait(TimeSpan.FromSeconds(5)).ShouldBeTrue();
+            }
         }
     }
 }

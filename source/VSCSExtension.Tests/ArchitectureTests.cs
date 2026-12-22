@@ -19,7 +19,8 @@ public sealed class ArchitectureTests
 
     static readonly Assembly CoreAssembly = typeof(IMessageBus).Assembly;
 
-    // Every module may use these: the bus, and the audio types capture and playback share (PCM, Opus, levels)
+    // Every module may use these: the bus, the settings, the frequency format, and the audio types capture and playback
+    // share (PCM, Opus, levels)
     static readonly string[] Shared = [Core, $"{Core}.Messaging", $"{Core}.Pcm"];
 
     // The adapter between the UI and the modules: rule 6 lets it depend on every module
@@ -28,11 +29,6 @@ public sealed class ArchitectureTests
     // Rule 2's violations today, as "type -> the module it reaches into"
     static readonly string[] ModulesReachingIntoOtherModules =
     [
-        // Step 7: providers publish state
-        "VSCSExtension.Core.Alerts.AlertService -> VSCSExtension.Core.Radio",
-        "VSCSExtension.Core.Capture.CaptureContextFeed -> VSCSExtension.Core.Coordination",
-        "VSCSExtension.Core.Capture.CaptureContextFeed -> VSCSExtension.Core.Radio",
-        "VSCSExtension.Core.Capture.CaptureContextFeed -> VSCSExtension.Core.Session",
     ];
 
     // Rule 5's violations today
@@ -189,9 +185,12 @@ public sealed class ArchitectureTests
 
     static bool IsSealedImmutableRecord(Type type)
     {
-        // A record has a compiler-made EqualityContract
-        var isRecord = type.GetProperty("EqualityContract", BindingFlags.NonPublic | BindingFlags.Instance) is not null;
-        // Abstract, for a message that carries one of several kinds (a participant on a frequency, or on a line)
+        // A record class has a compiler-made EqualityContract, and a record struct a PrintMembers
+        var isRecord = type.IsValueType
+            ? type.GetMethod("PrintMembers", BindingFlags.NonPublic | BindingFlags.Instance) is not null
+            : type.GetProperty("EqualityContract", BindingFlags.NonPublic | BindingFlags.Instance) is not null;
+        // Abstract, for a message that carries one of several kinds (a participant on a frequency, or on a line). A
+        // struct is sealed.
         if (!(type.IsSealed || type.IsAbstract) || !isRecord) return false;
 
         // Every property is read-only or init-only, and every field is read-only

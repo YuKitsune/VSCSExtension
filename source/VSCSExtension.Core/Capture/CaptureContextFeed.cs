@@ -1,67 +1,53 @@
-using VSCSExtension.Core.Coordination;
-using VSCSExtension.Core.Radio;
-using VSCSExtension.Core.Session;
+using VSCSExtension.Core.Coordination.Messages;
+using VSCSExtension.Core.Messaging;
+using VSCSExtension.Core.Radio.Messages;
+using VSCSExtension.Core.Session.Messages;
 
 namespace VSCSExtension.Core.Capture;
 
 /// <summary>
 /// Tells capture who the controller is, the frequencies they transmit on, and their lines with a call on them, whenever
-/// they change.
+/// they change. It follows <see cref="SessionChanged"/>, <see cref="RadioStationsChanged"/> and
+/// <see cref="LinesChanged"/>, and writes the context in-band, so the pipeline takes it in order with the audio.
 /// </summary>
-/// <remarks>
-/// For now it reads the providers. Once they publish their state on the bus (step 7 of docs/ARCHITECTURE-PROPOSAL.md),
-/// capture follows that instead, and this goes.
-/// </remarks>
-public sealed class CaptureContextFeed(
-    ICaptureWriter writer,
-    IRadioProvider radio,
-    ISessionProvider session,
-    CoordinationService coordination) : IDisposable
+/// <remarks>The handlers run on the bus loop, one at a time, so each context written is newer than the last.</remarks>
+public sealed class CaptureContextFeed : IDisposable
 {
-    readonly object _sync = new();
-    bool _started;
+    readonly ICaptureWriter _writer;
+    readonly IDisposable[] _subscriptions;
 
-    /// <summary>Tells capture the context now, and each time it changes.</summary>
-    public void Start()
+    // On the bus loop
+    SessionInfo _session = new(false, null);
+    IReadOnlyList<RadioStation> _stations = [];
+    IReadOnlyList<CoordinationLine> _lines = [];
+
+    public CaptureContextFeed(ICaptureWriter writer, IMessageBus bus)
     {
-        if (_started) return;
-        _started = true;
-        radio.StationsChanged += OnChanged;
-        session.SessionChanged += OnChanged;
-        coordination.LinesChanged += OnChanged;
-        Update();
+        _writer = writer;
+        _subscriptions =
+        [
+            bus.Subscribe<SessionChanged>(m => Update(() => _session = m.Session)),
+            bus.Subscribe<RadioStationsChanged>(m => Update(() => _stations = m.Stations)),
+            bus.Subscribe<LinesChanged>(m => Update(() => _lines = m.Lines)),
+        ];
     }
 
-    void OnChanged(object? sender, EventArgs e) => Update();
-
-    // In order, so that an older context never overtakes a newer one
-    void Update()
+    void Update(Action change)
     {
-        lock (_sync) writer.Context(Read());
+        change();
+        _writer.Context(Context());
     }
 
-    CaptureContext Read()
+    CaptureContext Context()
     {
-        IReadOnlyList<uint> frequencies;
-        string? callsign = null, positionId = null;
-        try
-        {
-            frequencies = radio.GetStations().Where(s => s.Transmit && s.Frequency != 0).Select(s => s.Frequency).Distinct().ToList();
-            var controller = session.GetSession();
-            callsign = controller.Callsign;
-            positionId = controller.PositionId;
-        }
-        catch
-        {
-            frequencies = [];
-        }
+        var frequencies = _stations.Where(s => s.Transmit && s.Frequency != 0).Select(s => s.Frequency).Distinct().ToList();
 
         // The hotlines and coldlines with a call on them, for who a line call was with
-        var lines = coordination.GetLines()
+        var lines = _lines
             .Where(l => l.Type is LineType.Hotline or LineType.Coldline && l.State != LineState.Idle)
             .Select(l => new CallLine(LineName(l), l.Type.ToString(), l.State == LineState.Connected))
             .ToList();
-        return new CaptureContext(callsign, positionId, frequencies, lines);
+        return new CaptureContext(_session.Callsign, _session.PositionId, frequencies, lines);
     }
 
     // Who is at the other end of a line, as its key names them: the position ID, else the callsign, else the kind of line
@@ -70,9 +56,6 @@ public sealed class CaptureContextFeed(
 
     public void Dispose()
     {
-        if (!_started) return;
-        radio.StationsChanged -= OnChanged;
-        session.SessionChanged -= OnChanged;
-        coordination.LinesChanged -= OnChanged;
+        foreach (var subscription in _subscriptions) subscription.Dispose();
     }
 }

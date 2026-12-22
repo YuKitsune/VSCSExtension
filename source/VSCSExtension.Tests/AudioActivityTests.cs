@@ -143,7 +143,7 @@ public sealed class AudioActivityTests : IDisposable
     [Fact]
     public void ALineCall_IsOn_WhileAHotlineOrColdlineIsConnected()
     {
-        var provider = new FakeCoordinationProvider("vatsys");
+        var provider = new FakeCoordinationProvider("vatsys") { Bus = _bus };
         using var coordination = new CoordinationService([provider], _bus);
         provider.AddLine("monitor", LineState.Connected, LineType.MonitorIn);
         provider.AddLine("ringing", LineState.Outgoing, LineType.Coldline);

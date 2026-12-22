@@ -7,16 +7,14 @@ using VSCSExtension.Core.Session.Messages;
 namespace VSCSExtension.VatSys;
 
 /// <summary>
-/// The controller's connection to VATSIM, from vatSys. Publishes <see cref="NetworkDisconnected"/> and
-/// <see cref="AfvDisconnected"/> when vatSys disconnects.
+/// The controller's connection to VATSIM, from vatSys. Publishes <see cref="SessionChanged"/>,
+/// <see cref="NetworkDisconnected"/> and <see cref="AfvDisconnected"/> when vatSys disconnects.
 /// </summary>
 sealed class VatSysSessionProvider(IMessageBus bus, ILogger<VatSysSessionProvider> logger) : ISessionProvider, IDisposable
 {
     readonly object _gate = new();
     SessionInfo _session = new(false, null);
     bool _started;
-
-    public event EventHandler? SessionChanged;
 
     /// <summary>Starts following the connection. Call on vatSys's UI thread.</summary>
     public void Start()
@@ -70,7 +68,7 @@ sealed class VatSysSessionProvider(IMessageBus bus, ILogger<VatSysSessionProvide
             _session = session;
         }
 
-        SessionChanged?.Invoke(this, EventArgs.Empty);
+        bus.Publish(new SessionChanged(session));
     }
 
     /// <summary>Stops following the connection. Call on vatSys's UI thread.</summary>

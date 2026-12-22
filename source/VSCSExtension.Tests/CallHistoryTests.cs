@@ -1,18 +1,25 @@
 using Microsoft.Extensions.Time.Testing;
 using Shouldly;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Coordination.Messages;
 
 namespace VSCSExtension.Tests;
 
 public class CallHistoryTests
 {
     readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero));
+    readonly ImmediateMessageBus _bus = new();
     readonly CallHistory _history;
+    readonly List<CallHistoryChanged> _published = [];
 
     public CallHistoryTests()
     {
-        _history = new CallHistory(_time);
+        _history = new CallHistory(_time, _bus);
+        _bus.Subscribe<CallHistoryChanged>(_published.Add);
     }
+
+    // The lines as Coordination publishes them
+    void Lines(IReadOnlyList<CoordinationLine> lines) => _bus.Publish(new LinesChanged(lines, []));
 
     static CoordinationLine Line(string id, LineState state) =>
         new(new LineKey("test", id), [id], id + "_CTR", LineType.Coldline, state, true);
@@ -20,10 +27,10 @@ public class CallHistoryTests
     [Fact]
     public void AnAnsweredIncomingCall_IsRecorded()
     {
-        _history.Update([Line("SDY", LineState.Idle)]);
-        _history.Update([Line("SDY", LineState.Incoming)]);
-        _history.Update([Line("SDY", LineState.Connected)]);
-        _history.Update([Line("SDY", LineState.Idle)]);
+        Lines([Line("SDY", LineState.Idle)]);
+        Lines([Line("SDY", LineState.Incoming)]);
+        Lines([Line("SDY", LineState.Connected)]);
+        Lines([Line("SDY", LineState.Idle)]);
 
         var call = _history.GetCalls().ShouldHaveSingleItem();
         call.Name.ShouldBe("SDY");
@@ -37,8 +44,8 @@ public class CallHistoryTests
     [Fact]
     public void AnOutgoingCallNobodyAnswers_IsUnanswered()
     {
-        _history.Update([Line("BYP", LineState.Outgoing)]);
-        _history.Update([Line("BYP", LineState.Idle)]);
+        Lines([Line("BYP", LineState.Outgoing)]);
+        Lines([Line("BYP", LineState.Idle)]);
 
         var call = _history.GetCalls().ShouldHaveSingleItem();
         call.Direction.ShouldBe(CallDirection.Outgoing);
@@ -49,8 +56,8 @@ public class CallHistoryTests
     [Fact]
     public void ALineThatConnectsAtOnce_IsOutgoingOnlyIfDialled()
     {
-        _history.NoteDialled(new LineKey("test", "HOT"));
-        _history.Update([Line("HOT", LineState.Connected), Line("OTHER", LineState.Connected)]);
+        _bus.Publish(new LineDialled(new LineKey("test", "HOT")));
+        Lines([Line("HOT", LineState.Connected), Line("OTHER", LineState.Connected)]);
 
         var calls = _history.GetCalls();
         calls.Single(c => c.Name == "HOT").Direction.ShouldBe(CallDirection.Outgoing);
@@ -60,17 +67,16 @@ public class CallHistoryTests
     [Fact]
     public void Calls_AreNewestFirst_AndClearForgetsThem()
     {
-        var changes = 0;
-        _history.Changed += (_, _) => changes++;
-
-        _history.Update([Line("A", LineState.Incoming)]);
+        Lines([Line("A", LineState.Incoming)]);
         _time.Advance(TimeSpan.FromMinutes(1));
-        _history.Update([Line("A", LineState.Idle), Line("B", LineState.Outgoing)]);
+        Lines([Line("A", LineState.Idle), Line("B", LineState.Outgoing)]);
 
         _history.GetCalls().Select(c => c.Name).ShouldBe(["B", "A"]);
-        changes.ShouldBe(2);
+        _published.Count.ShouldBe(2);
+        _published[^1].Calls.ShouldBe(_history.GetCalls());
 
         _history.Clear();
         _history.GetCalls().ShouldBeEmpty();
+        _published[^1].Calls.ShouldBeEmpty();
     }
 }

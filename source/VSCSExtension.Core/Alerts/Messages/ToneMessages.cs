@@ -1,3 +1,5 @@
+using VSCSExtension.Core.Alerts;
+
 namespace VSCSExtension.Core.Alerts.Messages;
 
 public enum AlertTone { Incoming, Accepted, Refused, Blocked, Quack }
@@ -10,3 +12,9 @@ public sealed record AlertToneStarted;
 
 /// <summary>No tone is playing any more.</summary>
 public sealed record AlertToneEnded;
+
+/// <summary>Blocked, as the UI shows it. Published about five times a second, and on each change.</summary>
+public sealed record BlockedChanged(BlockedState Blocked);
+
+/// <summary>The alerts' settings changed. A copy: changing it changes nothing.</summary>
+public sealed record AlertSettingsChanged(AlertSettings Settings);

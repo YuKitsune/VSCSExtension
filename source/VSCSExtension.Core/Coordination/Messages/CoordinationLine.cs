@@ -1,4 +1,4 @@
-namespace VSCSExtension.Core.Coordination;
+namespace VSCSExtension.Core.Coordination.Messages;
 
 /// <summary>
 /// How a line behaves when it is called.
@@ -78,3 +78,24 @@ public sealed record CoordinationLine(
     LineState State,
     bool Available,
     Facility Facility = Facility.Unknown);
+
+/// <summary>
+/// The kind of position at the other end of a line. The direct access filters (ENR, TCU, AD, ATIS) go by it.
+/// </summary>
+public enum Facility
+{
+    /// <summary>Not known, or none of the others. Shown only under ALL.</summary>
+    Unknown,
+
+    /// <summary>En route: centre, flight service and radio positions (CTR, FSS, RDO).</summary>
+    Enroute,
+
+    /// <summary>Terminal: approach, departures and flow (APP, DEP, FMP).</summary>
+    Terminal,
+
+    /// <summary>Aerodrome: tower, ground, delivery and apron (TWR, GND, DEL, RMP).</summary>
+    Aerodrome,
+
+    /// <summary>An ATIS.</summary>
+    Atis
+}

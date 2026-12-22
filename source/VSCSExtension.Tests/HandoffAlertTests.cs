@@ -17,7 +17,7 @@ public sealed class HandoffAlertTests : IDisposable
 
     public HandoffAlertTests()
     {
-        _alerts = new AlertService(_settings, _output, new FakeRadioProvider(), _bus, _time, NullLogger<AlertService>.Instance);
+        _alerts = new AlertService(_settings, _output, _bus, _time, NullLogger<AlertService>.Instance);
     }
 
     public void Dispose() => _alerts.Dispose();

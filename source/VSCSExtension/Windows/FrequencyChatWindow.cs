@@ -4,7 +4,9 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using vatsys;
+using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Radio;
+using VSCSExtension.Core.Radio.Messages;
 using ScrollBar = VATSYSControls.ScrollBar;
 
 namespace VSCSExtension.Windows;
@@ -37,6 +39,7 @@ sealed class FrequencyChatWindow : BaseForm
         typeof(Network).GetField("Instance", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
 
     readonly IRadioProvider _radio;
+    readonly IDisposable _stations;
     readonly InsetPanel _historyPanel;
     readonly ChatHistoryBox _history;
     readonly ScrollBar _scrollBar;
@@ -54,7 +57,7 @@ sealed class FrequencyChatWindow : BaseForm
     // The callsign shown, which messages are addressed to, or null
     string? _addressee;
 
-    public FrequencyChatWindow(IRadioProvider radio)
+    public FrequencyChatWindow(IRadioProvider radio, IMessageBus bus)
     {
         _radio = radio;
         var font = MMI.eurofont_winsml;
@@ -188,7 +191,7 @@ sealed class FrequencyChatWindow : BaseForm
         UpdateTitle();
         ConfigureScrollBar();
 
-        _radio.StationsChanged += OnStationsChanged;
+        _stations = bus.Subscribe<RadioStationsChanged>(_ => RunOnWindowThread(UpdateTitle));
         Network.NewRadioMessage += OnNewRadioMessage;
         MMI.SelectedTrackChanged += OnSelectedTrackChanged;
         MMI.SelectedGroundTrackChanged += OnSelectedGroundTrackChanged;
@@ -227,7 +230,7 @@ sealed class FrequencyChatWindow : BaseForm
     {
         if (disposing)
         {
-            _radio.StationsChanged -= OnStationsChanged;
+            _stations.Dispose();
             Network.NewRadioMessage -= OnNewRadioMessage;
             MMI.SelectedTrackChanged -= OnSelectedTrackChanged;
             MMI.SelectedGroundTrackChanged -= OnSelectedGroundTrackChanged;
@@ -328,11 +331,6 @@ sealed class FrequencyChatWindow : BaseForm
             _callsignDismissed = true;
             UpdateCallsign();
         });
-    }
-
-    void OnStationsChanged(object? sender, EventArgs e)
-    {
-        RunOnWindowThread(UpdateTitle);
     }
 
     // The frequencies with RX on, in the order of the VSCS: "Frequency Chat - 118.500 / 124.200"

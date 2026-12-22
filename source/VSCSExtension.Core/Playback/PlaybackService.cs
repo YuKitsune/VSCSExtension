@@ -17,7 +17,8 @@ namespace VSCSExtension.Core.Playback;
 /// <para>This owns the recordings (<see cref="Recordings"/>, transmissions and line calls together) and the replayer. The
 /// recordings come from capture (<see cref="RecordingCaptured"/>), and go when capture wipes them
 /// (<see cref="CaptureWiped"/>). The extension puts the replayer's outputs into vatSys's mixes (see
-/// <see cref="Replayer"/>).</para>
+/// <see cref="TransmissionOutput"/>). It publishes what it does: <see cref="ReplayStateChanged"/>,
+/// <see cref="RecordingsChanged"/> and <see cref="PlaybackSettingsChanged"/>.</para>
 /// <para>Privacy: recordings are only ever kept in memory, for at most 5 minutes (transmissions) or 10 minutes (line
 /// calls). They are wiped on disconnect and when this is disposed. Nothing about them is logged.</para>
 /// </remarks>
@@ -104,12 +105,12 @@ public sealed class PlaybackService : IDisposable
 
     /// <summary>
     /// The replay or the recordings changed: publishes <see cref="ReplayStarted"/> or <see cref="ReplayEnded"/> if a replay
-    /// started or stopped playing, and raises <see cref="StateChanged"/>.
+    /// started or stopped playing, and publishes <see cref="ReplayStateChanged"/>.
     /// </summary>
     void OnStateChanged()
     {
         FollowReplay();
-        StateChanged?.Invoke(this, EventArgs.Empty);
+        _bus.Publish(new ReplayStateChanged(GetState()));
     }
 
     // A replay can end by itself, on the audio thread, so this is also checked every tick
@@ -125,16 +126,8 @@ public sealed class PlaybackService : IDisposable
         }
     }
 
-    /// <summary>Raised about five times a second, and on each key press. Can be raised on any thread.</summary>
-    public event EventHandler? StateChanged;
 
-    /// <summary>Raised when the list changes. Can be raised on any thread.</summary>
-    public event EventHandler? RecordingsChanged;
-
-    /// <summary>Raised when the settings change. Can be raised on any thread.</summary>
-    public event EventHandler? SettingsChanged;
-
-    /// <summary>Starts keeping the state up to date.</summary>
+    /// <summary>Starts publishing the state about five times a second, and the recordings when they change.</summary>
     public void Start() => _timer ??= _time.CreateTimer(_ => Tick(), null, TickInterval, TickInterval);
 
     // Nothing can be recorded with this vatSys (or not by this extension): the UI shows why
@@ -162,10 +155,11 @@ public sealed class PlaybackService : IDisposable
             applied.Normalise();
             _settings = applied;
             ApplySettings(applied);
+            // Under the lock, so the settings are published in the order they changed
+            _bus.Publish(new PlaybackSettingsChanged(applied.Clone()));
         }
 
         Save(applied);
-        SettingsChanged?.Invoke(this, EventArgs.Empty);
         return applied.Clone();
     }
 
@@ -179,10 +173,10 @@ public sealed class PlaybackService : IDisposable
             applied.ReplayBinding = replay ?? "";
             applied.CoordReplayBinding = coordReplay ?? "";
             _settings = applied;
+            _bus.Publish(new PlaybackSettingsChanged(applied.Clone()));
         }
 
         Save(applied);
-        SettingsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>
@@ -372,7 +366,7 @@ public sealed class PlaybackService : IDisposable
         {
             Recordings.Prune();
 
-            if (Interlocked.Exchange(ref _recordingsChanged, 0) == 1) RecordingsChanged?.Invoke(this, EventArgs.Empty);
+            if (Interlocked.Exchange(ref _recordingsChanged, 0) == 1) _bus.Publish(new RecordingsChanged(GetRecordings()));
             OnStateChanged();
         }
         catch (Exception ex)

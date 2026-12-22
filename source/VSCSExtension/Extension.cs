@@ -58,6 +58,7 @@ public class Extension : IExtension
     ExtensionSettings _settings = null!;
     VscsWindowController _windowController = null!;
     IRadioProvider _radio = null!;
+    IMessageBus _bus = null!;
     VscsBrowserWindow? _window;
     FrequencyChatWindow? _chatWindow;
     ToolStripMenuItem? _extensionMenuItem;
@@ -87,13 +88,15 @@ public class Extension : IExtension
         services
             .AddSingleton<VatSysCoordinationProvider>()
             .AddSingleton<ICoordinationProvider>(sp => sp.GetRequiredService<VatSysCoordinationProvider>())
-            .AddSingleton<CoordinationService>();
+            .AddSingleton<CoordinationService>()
+            .AddSingleton<CallHistory>();
 
         services
             .AddSingleton<VatSysRadioProvider>()
             .AddSingleton<IRadioProvider>(sp => sp.GetRequiredService<VatSysRadioProvider>())
             .AddSingleton<VatSysSessionProvider>()
             .AddSingleton<ISessionProvider>(sp => sp.GetRequiredService<VatSysSessionProvider>())
+            .AddSingleton<PushToTalk>()
             .AddSingleton<VatSysSelectedPilotProvider>()
             .AddSingleton<ISelectedPilotProvider>(sp => sp.GetRequiredService<VatSysSelectedPilotProvider>())
             .AddSingleton<ILineColourProvider, VatSysLineColourProvider>()
@@ -103,7 +106,9 @@ public class Extension : IExtension
             .AddSingleton<IRemoteAccess>(sp => new RemoteAccess(
                 sp.GetRequiredService<ExtensionSettings>(),
                 sp.GetRequiredService<WebServer>))
-            .AddSingleton<IAudioSettings, VatSysAudioSettings>()
+            .AddSingleton<VatSysAudioSettings>()
+            .AddSingleton<IAudioSettings>(sp => sp.GetRequiredService<VatSysAudioSettings>())
+            .AddSingleton<InputLevelMeter>()
             .AddSingleton<RemoteHub>()
             .AddSingleton<WebServer>()
 
@@ -140,6 +145,7 @@ public class Extension : IExtension
         _settings = settings;
         _windowController = serviceProvider.GetRequiredService<VscsWindowController>();
         _radio = serviceProvider.GetRequiredService<IRadioProvider>();
+        _bus = serviceProvider.GetRequiredService<IMessageBus>();
 
         // Connect the MediatR handlers that have [PluginMessageHandler] to the messages from other plugins.
         // Make sure you add all the handlers here before you start the messenger.
@@ -151,19 +157,23 @@ public class Extension : IExtension
         _stopActions.Push(handlers.Dispose);
         messenger.Start();
 
-        // Before anything starts, so they hear every start and end
+        // Before anything starts, so they hear every start, end and change
         serviceProvider.GetRequiredService<AudioActivityTracker>();
         serviceProvider.GetRequiredService<AudioEffects>();
         serviceProvider.GetRequiredService<PlaybackService>();
         serviceProvider.GetRequiredService<CapturePipeline>();
+        serviceProvider.GetRequiredService<CaptureContextFeed>();
+        serviceProvider.GetRequiredService<CoordinationService>();
+        serviceProvider.GetRequiredService<CallHistory>();
+        serviceProvider.GetRequiredService<AlertService>();
 
-        // Follow vatSys's frequencies, lines, and connection.
+        // Follow vatSys's frequencies, lines, connection, and audio settings.
         // The services started here undo it all when the extension host disposes them after StopAsync.
         serviceProvider.GetRequiredService<VatSysCoordinationProvider>().Start();
         serviceProvider.GetRequiredService<VatSysRadioProvider>().Start();
         serviceProvider.GetRequiredService<VatSysSessionProvider>().Start();
         serviceProvider.GetRequiredService<VatSysSelectedPilotProvider>().Start();
-        serviceProvider.GetRequiredService<CaptureContextFeed>().Start();
+        serviceProvider.GetRequiredService<VatSysAudioSettings>().Start();
 
         // Before the web server, so that the first UI to connect gets their state
         serviceProvider.GetRequiredService<AfkService>().Start();
@@ -422,7 +432,7 @@ public class Extension : IExtension
             return;
         }
 
-        _chatWindow = new FrequencyChatWindow(_radio);
+        _chatWindow = new FrequencyChatWindow(_radio, _bus);
         _chatWindow.FormClosed += (_, _) => _chatWindow = null;
         if (_window is not null)
         {

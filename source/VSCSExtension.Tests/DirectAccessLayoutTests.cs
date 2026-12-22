@@ -1,5 +1,6 @@
 using Shouldly;
 using VSCSExtension.Core.Coordination;
+using VSCSExtension.Core.Coordination.Messages;
 
 namespace VSCSExtension.Tests;
 

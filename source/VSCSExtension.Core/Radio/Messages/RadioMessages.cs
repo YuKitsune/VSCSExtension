@@ -5,3 +5,6 @@ public sealed record OwnTransmissionStarted;
 
 /// <summary>The controller has stopped transmitting.</summary>
 public sealed record OwnTransmissionEnded;
+
+/// <summary>The frequencies on the VSCS, after any was added or removed, or changed.</summary>
+public sealed record RadioStationsChanged(IReadOnlyList<RadioStation> Stations);

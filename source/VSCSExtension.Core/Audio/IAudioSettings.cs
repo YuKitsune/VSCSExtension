@@ -61,7 +61,11 @@ public enum AudioDeviceKind
     Speaker
 }
 
-/// <summary>The audio settings: the volumes and the audio devices, on the settings page, and the function row's audio keys.</summary>
+/// <summary>
+/// The audio settings: the volumes and the audio devices, on the settings page, and the function row's audio keys. A
+/// provider publishes <see cref="Messages.AudioKeysChanged"/> and <see cref="Messages.AudioDevicesChanged"/> when they
+/// change outside these settings (in the provider's own), and when devices are plugged in, or locked or unlocked.
+/// </summary>
 public interface IAudioSettings
 {
     Task<AudioVolumes> GetVolumes(CancellationToken cancellationToken);
@@ -89,18 +93,9 @@ public interface IAudioSettings
     /// <summary>Plays the VSCS's tones on the speaker too, or not. Returns the keys as they now are.</summary>
     Task<AudioKeys> SetSpeakerTones(bool value, CancellationToken cancellationToken);
 
-    /// <summary>The keys have changed outside these settings (in the provider's own). Raised on any thread.</summary>
-    event EventHandler? KeysChanged;
-
     /// <summary>
     /// The microphone's peak level, from 0 to 1 (1 is clipping), many times a second while it is open. Raised on any
     /// thread. Listen only while it is shown: the provider may only follow the level while there are listeners.
     /// </summary>
     event Action<double>? InputLevel;
-
-    /// <summary>
-    /// The devices to choose from, or those chosen, have changed outside these settings (a device plugged in, or chosen
-    /// in the provider's own settings), or they have been locked or unlocked. Raised on any thread.
-    /// </summary>
-    event EventHandler? DevicesChanged;
 }

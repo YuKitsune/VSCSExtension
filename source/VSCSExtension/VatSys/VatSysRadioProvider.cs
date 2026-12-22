@@ -9,8 +9,8 @@ using VSCSExtension.Core.Radio.Messages;
 namespace VSCSExtension.VatSys;
 
 /// <summary>
-/// vatSys's VSCS frequencies, through vatSys's public plugin API. Publishes <see cref="OwnTransmissionStarted"/> and
-/// <see cref="OwnTransmissionEnded"/>.
+/// vatSys's VSCS frequencies, through vatSys's public plugin API. Publishes <see cref="RadioStationsChanged"/>,
+/// <see cref="OwnTransmissionStarted"/> and <see cref="OwnTransmissionEnded"/>.
 /// </summary>
 sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> logger) : IRadioProvider, IDisposable
 {
@@ -34,10 +34,6 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
             ?.GetSetMethod(nonPublic: true);
         return setter is null ? null : value => setter.Invoke(null, [value]);
     });
-
-    public event EventHandler? StationsChanged;
-
-    public event EventHandler? TransmittingChanged;
 
     public bool Transmitting
     {
@@ -324,8 +320,6 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
 
             _transmitting = transmitting;
         }
-
-        TransmittingChanged?.Invoke(this, EventArgs.Empty);
     }
 
     // Runs on vatSys's UI thread: vatSys raises its events there.
@@ -367,14 +361,13 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
             {
                 _snapshot = snapshot;
             }
+
+            bus.Publish(new RadioStationsChanged(snapshot));
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Cannot read the vatSys frequencies");
-            return;
         }
-
-        StationsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     void Subscribe(VSCSFrequency frequency)

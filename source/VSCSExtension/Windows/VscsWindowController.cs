@@ -1,13 +1,15 @@
+using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Remote;
+using VSCSExtension.Core.Remote.Messages;
 using VSCSExtension.VatSys;
 
 namespace VSCSExtension.Windows;
 
 /// <summary>
 /// Lets the UI zoom the VSCS window and make it full screen. The commands come from the web server's threads, so it
-/// runs them on vatSys's UI thread.
+/// runs them on vatSys's UI thread. Publishes the window's changes.
 /// </summary>
-sealed class VscsWindowController : IDesktopWindow
+sealed class VscsWindowController(IMessageBus bus) : IDesktopWindow
 {
     VscsBrowserWindow? _window;
 
@@ -33,12 +35,6 @@ sealed class VscsWindowController : IDesktopWindow
             }
         }
     }
-
-    public event Action<bool>? FullscreenChanged;
-
-    public event Action<bool>? AlwaysOnTopChanged;
-
-    public event Action<bool>? MiniChanged;
 
     public Task<bool> SetMini(bool mini, CancellationToken cancellationToken)
     {
@@ -89,16 +85,16 @@ sealed class VscsWindowController : IDesktopWindow
 
     void OnAlwaysOnTopChanged(bool alwaysOnTop)
     {
-        AlwaysOnTopChanged?.Invoke(alwaysOnTop);
+        bus.Publish(new WindowAlwaysOnTopChanged(alwaysOnTop));
     }
 
     void OnFullscreenChanged(bool fullscreen)
     {
-        FullscreenChanged?.Invoke(fullscreen);
+        bus.Publish(new WindowFullscreenChanged(fullscreen));
     }
 
     void OnMiniChanged(bool mini)
     {
-        MiniChanged?.Invoke(mini);
+        bus.Publish(new WindowMiniChanged(mini));
     }
 }

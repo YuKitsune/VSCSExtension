@@ -1,5 +1,6 @@
 using Shouldly;
 using VSCSExtension.Core.Radio;
+using VSCSExtension.Core.Radio.Messages;
 
 namespace VSCSExtension.Tests;
 

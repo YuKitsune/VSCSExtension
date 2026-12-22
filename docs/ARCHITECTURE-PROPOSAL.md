@@ -114,17 +114,17 @@ Only `RemoteHub` and the composition root know every module.
 
 | Module | Owns | Subscribes to | Publishes |
 |---|---|---|---|
-| **Session** | | (adapter publishes) | `SessionChanged`, `SelectedPilotChanged`, `NetworkDisconnected`, `AfvDisconnected` |
-| **Radio** | Which UIs hold PTT (`RemoteHub` tells it when one disconnects) | | `RadioStationsChanged`, `OwnTransmissionStarted/Ended` (from the adapter) |
-| **Coordination** | Providers' routing, the layout, the call history | `ProviderLinesChanged(provider, lines)` | `LinesChanged` (every provider's), `TabsChanged`, `CallHistoryChanged` |
+| **Session** | | (adapter publishes) | `SessionChanged`, `NetworkDisconnected`, `AfvDisconnected`; and the radar adapter `SelectedPilotChanged` (in `Radar`) |
+| **Radio** | Which UIs hold PTT (`PushToTalk`; `RemoteHub` tells it when one disconnects) | | `RadioStationsChanged`, `OwnTransmissionStarted/Ended` (from the adapter) |
+| **Coordination** | Providers' routing, the layout, the call history | `ProviderLinesChanged(providerId)` | `LinesChanged(lines, tabs)` (every provider's), `LineDialled`, `CallHistoryChanged`, `LineCallStarted/Ended` |
 | **Capture** | The pipeline (below) | `NetworkDisconnected`, `AfvDisconnected`, `LinesChanged`, `RadioStationsChanged`, `SessionChanged`, `CaptureUnavailable` (forwarded in-band) | `RecordingCaptured`, `CaptureWiped`, `IncomingTransmissionStarted/Ended`, `LineSpeechStarted`, `LineAudioStarted/Ended`, `BlockingStarted/Ended` |
 | **Playback** | The recordings kept, the replayer, its settings | `RecordingCaptured`, `CaptureWiped`, `CaptureUnavailable`, `AfkChanged`, `OwnTransmissionStarted`, `IncomingTransmissionStarted`, `LineSpeechStarted`, `ReplayKeyPressed`, `ReplayKeybindsChanged` | `RecordingsChanged`, `ReplayStateChanged`, `ReplayStarted/Ended`, `PlaybackSettingsChanged` |
-| **Audio activity** | What is going on now | The started/ended facts, `LinesChanged` | `AudioActivityChanged` |
+| **Audio activity** | What is going on now | The started/ended facts (`LineCallStarted/Ended` from Coordination) | `AudioActivityChanged` |
 | **Media effects** | Pause Media, Duck Discord, their timers, the effects settings | `AudioActivityChanged` | `EffectsSettingsChanged` |
 | **Alerts** | Blocked, the tones, their settings | `BlockingStarted/Ended`, `OwnTransmissionEnded`, `HandoffsSeen`, `HandoffRefused`, `AfvDisconnected`, `NetworkDisconnected` | `BlockedChanged`, `AlertToneStarted/Ended`, `AlertSettingsChanged` |
 | **AFK** | AFK and its periods | (Request Break, through `IRequestBreak`) | `AfkChanged` |
-| **Audio settings** | The input meter's clients (`RemoteHub` tells it when one disconnects) | | `AudioVolumesChanged`, `AudioDevicesChanged`, `AudioKeysChanged`, `InputLevelMeasured` |
-| **Window, remote access** | | | `WindowChanged`, `RemoteAccessChanged` |
+| **Audio settings** | The input meter's clients (`InputLevelMeter`; `RemoteHub` tells it when one disconnects) | | `AudioDevicesChanged`, `AudioKeysChanged` (from the adapter), `InputLevelMeasured` |
+| **Window, remote access** | | | `WindowFullscreenChanged`, `WindowMiniChanged`, `WindowAlwaysOnTopChanged`, `RemoteAccessChanged` |
 
 `RemoteHub` isn't a module: it is the adapter for the UI protocol. It subscribes to the messages the UI shows, and
 calls the modules for commands and `state_get`.
@@ -205,28 +205,28 @@ sequenceDiagram
 
     UI->>Hub: invoke coordination_call {provider, id}
     Hub->>Co: Call(lineKey)
-    Note over Co: notes the line as dialled,<br/>for the call history (under its lock)
+    Co->>Bus: LineDialled(lineKey)
     Co->>Ad: ICoordinationProvider.Call(id)
     Ad->>V: VatSysThread.Run(line.Call)
     Hub-->>UI: response ok
 
     V-->>Ad: line.StateChanged
-    Ad->>Bus: ProviderLinesChanged("vatsys", lines)
+    Ad->>Bus: ProviderLinesChanged("vatsys")
     Bus->>Co: ProviderLinesChanged
-    Note over Co: joins every provider's lines,<br/>places the tabs, updates the call history
-    Co->>Bus: LinesChanged(lines)
-    Co->>Bus: TabsChanged(tabs)
+    Note over Co: reads every provider's lines,<br/>places the tabs
+    Co->>Bus: LineCallStarted (a hotline or coldline connected)
+    Co->>Bus: LinesChanged(lines, tabs)
+    Bus->>Co: LinesChanged (the call history)
     Co->>Bus: CallHistoryChanged(calls)
 
     Bus->>Hub: LinesChanged
     Hub->>UI: event coordination:lines
-    Bus->>Hub: TabsChanged
     Hub->>UI: event coordination:tabs
     Bus->>Hub: CallHistoryChanged
     Hub->>UI: event calls:history
 
-    Bus->>Act: LinesChanged
-    Note over Act: once a line is connected: LineCall on,<br/>so the media effects pause as well
+    Bus->>Act: LineCallStarted
+    Note over Act: LineCall on,<br/>so the media effects pause as well
     Bus->>Cap: LinesChanged
     Note over Cap: forwards the lines into the pipeline,<br/>where the LineCallAssembler starts a call
 ```
@@ -362,8 +362,8 @@ events' times, and no vatSys. They publish the start/end facts of what they see:
 the times, who, the flags, the Opus frames and the speech level. Capture assigns no ids: Playback makes the `Clip`.
 
 **Context**: `CaptureContext` (callsign, position ID, transmit frequencies, the hotlines and coldlines with a call on
-them) goes into the channel in-band. Until the providers publish their state (step 7), `CaptureContextFeed` reads
-them and writes it whenever they change.
+them) goes into the channel in-band. `CaptureContextFeed` follows `SessionChanged`, `RadioStationsChanged` and
+`LinesChanged`, and writes it whenever any changes.
 
 **Wiping**, for privacy, becomes ordered instead of counted. When `CapturePipeline` sees `AfvDisconnected` (wipe the
 transmissions) or `NetworkDisconnected` (wipe everything), it writes a wipe into the channel. The pipeline drops
@@ -415,7 +415,8 @@ They no longer depend on Playback, Alerts, Coordination or Radio. The quack play
 `PlayAlertTone(Quack)`, which Alerts handles.
 
 The mains background noise is an effect on the transmitted audio, not recording, so it is its own attachment to the
-AFV mic mix, attached while the effects' settings have it on (read each tick until the settings are published, step 7).
+AFV mic mix, attached while the effects' settings have it on. It reads the setting from `IEffectsState` each tick:
+`EffectsSettingsChanged` would still need the first value read, and the tick runs anyway.
 
 ## The UI protocol: `RemoteHub`
 
@@ -436,6 +437,23 @@ What changes:
 - **The state that isn't the protocol's moves out.** The call history moves to Coordination, the PTT holders to
   Radio, and the meter's clients to Audio settings. When a UI disconnects, `RemoteHub` tells Radio and Audio settings,
   as it does today.
+
+  Done in step 7, with these differences from the plan:
+  - `ProviderLinesChanged` carries only the provider's ID. Coordination reads the lines from the provider, as
+    `state_get` does, so there is one source for them.
+  - The lines and their tabs are one message, `LinesChanged(lines, tabs)`: the tabs are worked out from the lines,
+    and the UI wants both at once.
+  - The window's three changes are three messages, one per UI event.
+  - There is no `AudioVolumesChanged`: vatSys doesn't say when its volumes change. As today, a command that changes
+    an audio setting or remote access tells every UI itself (`EmitAndReturn`).
+  - `IAudioSettings.InputLevel` stays a C# event. It is the microphone's level, many times a second, and the meter
+    follows it only while a UI shows the meter. What the meter publishes (`InputLevelMeasured`) goes on the bus.
+  - `FrequencyFormat` moved to Core's shared root, so Alerts no longer needs Radio.
+  - The call history now follows every `LinesChanged` from the start, so a line already connected when the
+    extension starts counts as a call. (Before, the history began with the lines as they were when the first UI
+    connected.)
+  - The subscribers are created before the adapters start, so they hear the adapters' first publications: the bus
+    drops a message that nothing subscribes to.
 - **Commands call the module directly**, as today, against the modules' smaller interfaces.
 - **Optionally, split it by feature** into partial classes (`RemoteHub.Playback.cs`, …), purely so it is easier to
   read.
@@ -470,7 +488,8 @@ What changes:
 ## Rules (enforced by tests)
 
 1. `VSCSExtension.Core` never references vatSys, CefSharp or WinForms. *(Already enforced by the references.)*
-2. A Core module may depend on `Core.Messaging`, `Core.Pcm`, its own namespace, and other modules' `Messages` only.
+2. A Core module may depend on `Core` itself (the settings, `FrequencyFormat`), `Core.Messaging`, `Core.Pcm`, its own
+   namespace, and other modules' `Messages` only.
 3. Only `VSCSExtension.VatSys` references vatSys's types. Only `VSCSExtension.VatSys.Attachments` references AFV and
    Mumble internals, through `VatSysBridge` (which holds all the reflection into vatSys).
 4. Taps reference nothing in Core but the capture contracts (`ICaptureWriter`, `CaptureFormat`, `OwnVoiceInput`).
