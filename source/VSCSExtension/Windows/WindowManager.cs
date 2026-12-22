@@ -9,8 +9,8 @@ using VatSysExtensions.Core;
 namespace VSCSExtension.Windows;
 
 /// <summary>
-/// The windows: ours (the VSCS and its Radio Messages) and vatSys's own VSCS, which ours hides, and their two
-/// toggles in vatSys's Windows menu. Use on vatSys's UI thread.
+/// The windows: ours (the VSCS and its Radio Messages); vatSys's own VSCS, which ours hides; vatSys's Current Messages,
+/// which our Radio Messages replaces; and the two toggles in vatSys's Windows menu. Use on vatSys's UI thread.
 /// </summary>
 sealed class WindowManager(
     ExtensionSettings settings,
@@ -23,6 +23,7 @@ sealed class WindowManager(
     readonly Stack<Action> _stopActions = new();
 
     readonly BuiltInVscsWindow _builtInVscs = new();
+    readonly BuiltInCurrentMessagesWindow _builtInCurrentMessages = new();
     string _url = "";
     VscsBrowserWindow? _window;
     RadioMessagesWindow? _chatWindow;
@@ -39,6 +40,7 @@ sealed class WindowManager(
     public void Start(string url)
     {
         _url = url;
+        InhibitCurrentMessages();
         AddMenuItems();
         _stopActions.Push(CloseWindow);
         if (settings.OpenOnStart)
@@ -62,6 +64,21 @@ sealed class WindowManager(
         {
             _stopActions.Pop()();
         }
+    }
+
+    // Our Radio Messages replaces vatSys's Current Messages, so vatSys must not show it while the extension runs
+    void InhibitCurrentMessages()
+    {
+        try
+        {
+            _builtInCurrentMessages.Inhibit();
+        }
+        catch (Exception ex)
+        {
+            errorWindow.Show($"Cannot hide vatSys's Current Messages: {ex.Message}");
+        }
+
+        _stopActions.Push(_builtInCurrentMessages.Restore);
     }
 
     // Two toggles in vatSys's Windows menu: our VSCS (with its Radio Messages), and vatSys's own, which is only hidden,
