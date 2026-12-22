@@ -34,8 +34,10 @@ sealed class VscsBrowserWindow : BaseForm
     bool _closeAllowed;
     Rectangle _boundsBeforeFullscreen;
     bool _settingFullscreenBounds;
-    Rectangle _boundsBeforeMini;
-    double _zoomBeforeMini;
+    
+    Rectangle _normalBounds;
+    double _zoom;
+    Rectangle? _miniBounds;
 
     public VscsBrowserWindow(string url, ExtensionSettings settings)
     {
@@ -238,8 +240,8 @@ sealed class VscsBrowserWindow : BaseForm
     public bool IsMini { get; private set; }
 
     /// <summary>
-    /// Shrinks the window to one key, where it is, or gives it back the size and place it had. Returns whether it is in
-    /// mini mode. Use on the window's thread.
+    /// Shrinks the window to one key, where it was in mini mode the last time (the first time, where it is), or gives it
+    /// back the size and place it had. Returns whether it is in mini mode. Use on the window's thread.
     /// </summary>
     public bool SetMini(bool mini)
     {
@@ -251,21 +253,29 @@ sealed class VscsBrowserWindow : BaseForm
         if (mini)
         {
             SetFullscreen(false);
-            _boundsBeforeMini = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
-            _zoomBeforeMini = _settings.Zoom;
+            
+            // Remember the position and size of the window so we can restore it when we un-mini it
+            _normalBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            _zoom = _settings.Zoom;
             WindowState = FormWindowState.Normal;
             MinimumSize = Size.Empty;
             Resizeable = false;
             ClientSize = Scale(MiniClientSize, _settings.Zoom);
+            if (_miniBounds is { } miniBounds)
+            {
+                Location = miniBounds.Location;
+            }
         }
         else
         {
+            // Remember the position and size of the mini-window so we can put it back it when we minify it again
+            _miniBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
             MinimumSize = NormalMinimumSize;
             Resizeable = true;
 
             // Back where it was, at the size it had, grown or shrunk with any zoom since
-            var factor = _settings.Zoom / _zoomBeforeMini;
-            Bounds = new Rectangle(_boundsBeforeMini.Location, Scale(_boundsBeforeMini.Size, factor));
+            var factor = _settings.Zoom / _zoom;
+            Bounds = new Rectangle(_normalBounds.Location, Scale(_normalBounds.Size, factor));
         }
 
         IsMini = mini;
