@@ -1,4 +1,4 @@
-using VSCSExtension.Core.Pcm;
+using VSCSExtension.Core.AudioProcessing;
 
 namespace VSCSExtension.Core.Capture;
 
@@ -35,7 +35,7 @@ public sealed class TransmissionAssembler(Action<RawRecording> kept)
     /// <summary>A transmission from a receiver, or the controller's own.</summary>
     public void Add(RawRecording recording)
     {
-        var rms = Rms(recording.Pcm);
+        var rms = AudioLevel.Rms(recording.Pcm);
         if (recording.IsOwn)
         {
             // Push to talk held on a transmit frequency is a transmission, however quiet. Nobody else hears it to copy it.
@@ -107,18 +107,4 @@ public sealed class TransmissionAssembler(Action<RawRecording> kept)
 
     static bool Overlaps(DateTime start, DateTime end, RawRecording recording) =>
         start < recording.EndUtc && recording.StartUtc < end;
-
-    static double Rms(PcmBuffer pcm)
-    {
-        var length = pcm.Length;
-        if (length == 0) return 0;
-        double sum = 0;
-        for (var i = 0; i < length; i++)
-        {
-            var s = pcm[i] / 32768.0;
-            sum += s * s;
-        }
-
-        return Math.Sqrt(sum / length);
-    }
 }

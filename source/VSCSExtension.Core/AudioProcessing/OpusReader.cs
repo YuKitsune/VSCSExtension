@@ -1,16 +1,30 @@
 using Concentus.Structs;
 
-using VSCSExtension.Core.Pcm;
+namespace VSCSExtension.Core.AudioProcessing;
 
-namespace VSCSExtension.Core.Playback.Audio;
+/// <summary>Audio stored as Opus frames (<see cref="OpusCodec.Encode"/>), which <see cref="OpusReader"/> decodes.</summary>
+public interface IOpusFrames
+{
+    /// <summary>How long the audio was, in samples at 48 kHz.</summary>
+    int SampleCount { get; }
+
+    /// <summary>How many 20 ms Opus frames it is stored as.</summary>
+    int FrameCount { get; }
+
+    /// <summary>
+    /// Copies frame <paramref name="index"/> into <paramref name="buffer"/>, and returns its length: negative if the
+    /// audio has been wiped.
+    /// </summary>
+    int ReadFrame(int index, byte[] buffer);
+}
 
 /// <summary>
-/// Decodes a recording to 48 kHz as it is read, a 20 ms frame at a time, so that a long one is never held decoded
-/// whole. Ends early if the recording is wiped.
+/// Decodes Opus frames to 48 kHz as they are read, a 20 ms frame at a time, so that long audio is never held decoded
+/// whole. Ends early if the audio is wiped.
 /// </summary>
-internal sealed class ClipDecoder
+internal sealed class OpusReader
 {
-    readonly Clip clip;
+    readonly IOpusFrames clip;
     readonly OpusDecoder decoder = OpusDecoder.Create(OpusCodec.StoredRate, 1);
     readonly byte[] packet = new byte[OpusCodec.MaxPacket];
     readonly float[] frame = new float[OpusCodec.StoredFrame];
@@ -21,13 +35,13 @@ internal sealed class ClipDecoder
     int lowCount;
     int nextFrame;
 
-    public ClipDecoder(Clip clip)
+    public OpusReader(IOpusFrames clip)
     {
         this.clip = clip;
         Length = Math.Min(clip.SampleCount, clip.FrameCount * OpusCodec.StoredFrame * OpusCodec.Factor);
     }
 
-    /// <summary>How long it is, in samples at 48 kHz. Shorter if it was wiped while it played.</summary>
+    /// <summary>How long it is, in samples at 48 kHz. Shorter if it was wiped while it was read.</summary>
     public int Length { get; private set; }
 
     /// <summary>How far it has been read, in samples at 48 kHz.</summary>
@@ -61,7 +75,7 @@ internal sealed class ClipDecoder
         Length = Position;
     }
 
-    // Decodes up to 8 kHz sample k, or to the end. False if the recording was wiped.
+    // Decodes up to 8 kHz sample k, or to the end. False if the audio was wiped.
     bool DecodeThrough(int k)
     {
         while (lowStart + lowCount <= k && nextFrame < clip.FrameCount)

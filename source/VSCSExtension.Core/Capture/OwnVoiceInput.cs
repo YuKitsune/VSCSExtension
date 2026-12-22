@@ -1,4 +1,4 @@
-using VSCSExtension.Core.Pcm;
+using VSCSExtension.Core.AudioProcessing;
 
 namespace VSCSExtension.Core.Capture;
 
@@ -44,7 +44,7 @@ public sealed class OwnVoiceInput(ICaptureWriter writer, IMicrophone microphone)
             float gain;
             try
             {
-                gain = (float)Math.Pow(10, Math.Max(-18f, Math.Min(18f, microphone.GainDb)) / 20.0);
+                gain = (float)AudioLevel.Gain(Math.Max(-18f, Math.Min(18f, microphone.GainDb)));
             }
             catch
             {

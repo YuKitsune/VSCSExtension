@@ -1,3 +1,4 @@
+using VSCSExtension.Core.AudioProcessing;
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging.Abstractions;
 using Shouldly;

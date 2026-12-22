@@ -3,13 +3,13 @@ using System.Collections.Generic;
 using Concentus.Enums;
 using Concentus.Structs;
 
-namespace VSCSExtension.Core.Pcm;
+namespace VSCSExtension.Core.AudioProcessing;
 
 /// <summary>
 /// Compresses clips in memory with the Opus codec Concentus 1.1.7 (pure C#, merged into the extension by ILRepack).
 /// Clips are recorded at 8 kHz (radio/telephone bandwidth, which is all AFV voice carries in
 /// practice): audio is filtered and taken down from 48 kHz before encoding, and brought back up
-/// to 48 kHz as it plays (<see cref="ClipDecoder"/>). About 1.5 KB per second, so 10 minutes is under 1 MB.
+/// to 48 kHz as it plays (<see cref="OpusReader"/>). About 1.5 KB per second, so 10 minutes is under 1 MB.
 /// </summary>
 public static class OpusCodec
 {

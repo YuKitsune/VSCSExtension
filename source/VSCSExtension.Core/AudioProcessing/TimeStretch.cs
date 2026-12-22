@@ -1,4 +1,4 @@
-namespace VSCSExtension.Core.Playback.Audio;
+namespace VSCSExtension.Core.AudioProcessing;
 
 /// <summary>
 /// Speeds speech up without changing its pitch (WSOLA: overlap-add of short windows, each one nudged to line up with

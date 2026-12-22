@@ -1,4 +1,4 @@
-namespace VSCSExtension.Core.Pcm;
+namespace VSCSExtension.Core.AudioProcessing;
 
 /// <summary>The format audio is recorded and kept in: mono, 48 kHz, 16-bit.</summary>
 public static class AudioFormat

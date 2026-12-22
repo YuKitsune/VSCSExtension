@@ -10,7 +10,7 @@ using VSCSExtension.Core.Capture.Messages;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Coordination.Messages;
 using VSCSExtension.Core.Playback;
-using VSCSExtension.Core.Pcm;
+using VSCSExtension.Core.AudioProcessing;
 using VSCSExtension.Core.Playback.Audio;
 using VSCSExtension.Core.Playback.Messages;
 using VSCSExtension.Core.Radio.Messages;

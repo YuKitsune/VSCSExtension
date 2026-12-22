@@ -1,3 +1,4 @@
+using VSCSExtension.Core.AudioProcessing;
 using Microsoft.Extensions.Logging;
 using VatSysExtensions.Core;
 using NAudio.Wave.SampleProviders;

@@ -1,6 +1,6 @@
 using VSCSExtension.Core.Capture.Messages;
 using VSCSExtension.Core.Messaging;
-using VSCSExtension.Core.Pcm;
+using VSCSExtension.Core.AudioProcessing;
 
 namespace VSCSExtension.Core.Capture;
 
@@ -41,7 +41,7 @@ public sealed class VoiceSegmenter(string user, bool own, IMessageBus bus, Actio
 
     readonly short[] _block = new short[BlockSamples];
     int _blockLen;
-    double _floor = -1;
+    readonly SpeechDetector _detector = new(AbsoluteSpeechRms, FloorRatio);
     int _speechRun;
 
     PcmBuffer? _clip;
@@ -82,22 +82,7 @@ public sealed class VoiceSegmenter(string user, bool own, IMessageBus bus, Actio
         if (_blockLen < BlockSamples) return;
         _blockLen = 0;
 
-        double sum = 0;
-        for (var i = 0; i < BlockSamples; i++)
-        {
-            var x = _block[i] / 32768.0;
-            sum += x * x;
-        }
-
-        var rms = Math.Sqrt(sum / BlockSamples);
-
-        // The noise floor follows quiet quickly and loud only very slowly, so speech doesn't raise it
-        if (_floor < 0) _floor = rms;
-        else if (rms < _floor) _floor += (rms - _floor) * 0.2;
-        else _floor += (rms - _floor) * 0.002;
-        _floor = Math.Max(_floor, 1e-5);
-
-        var speech = rms > AbsoluteSpeechRms && rms > _floor * FloorRatio;
+        var speech = _detector.IsSpeech(_block, BlockSamples);
         _speechRun = speech ? _speechRun + 1 : 0;
 
         if (_clip is null)

@@ -1,3 +1,4 @@
+using VSCSExtension.Core.AudioProcessing;
 using System.Collections.Generic;
 using System;
 using System.Linq;

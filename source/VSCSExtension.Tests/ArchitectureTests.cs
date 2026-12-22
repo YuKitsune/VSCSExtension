@@ -9,13 +9,14 @@ namespace VSCSExtension.Tests;
 /// The architecture's rules, and the conventions that can be checked in code:
 /// <list type="number">
 /// <item>Core never references vatSys, CefSharp or WinForms.</item>
-/// <item>A Core module depends only on itself, the shared parts (Core's root, Messaging, Pcm), and other modules'
-/// Messages.</item>
+/// <item>A Core module depends only on itself, the shared parts (Core's root, Messaging, AudioProcessing), and other
+/// modules' Messages.</item>
 /// <item>Only VSCSExtension.VatSys uses vatSys's types; only its Attachments (and VatSysBridge) those of Audio for
 /// VATSIM (AFV) and Mumble.</item>
 /// <item>The taps use nothing in Core but the capture contracts.</item>
 /// <item>Messages are sealed or abstract immutable records.</item>
 /// <item>Only RemoteHub (and the composition root) may depend on every module.</item>
+/// <item>AudioProcessing uses nothing else in Core: samples in, samples out.</item>
 /// </list>
 /// Rules 3 and 4 are about the extension, which the tests read from its built assembly (they can't load it, or build
 /// it: it references vatSys).
@@ -30,9 +31,9 @@ public sealed class ArchitectureTests
 
     static readonly Assembly CoreAssembly = typeof(IMessageBus).Assembly;
 
-    // Every module may use these: the bus, the settings, the frequency format, and the audio types capture and playback
-    // share (PCM, Opus, levels)
-    static readonly string[] Shared = [Core, $"{Core}.Messaging", $"{Core}.Pcm"];
+    // Every module may use these: the bus, the settings, the frequency format, and the audio processing
+    const string AudioProcessing = $"{Core}.AudioProcessing";
+    static readonly string[] Shared = [Core, $"{Core}.Messaging", AudioProcessing];
 
     // The adapter between the UI and the modules: rule 6 lets it depend on every module
     static readonly string[] Adapters = [$"{Core}.Remote"];
@@ -70,7 +71,7 @@ public sealed class ArchitectureTests
     [
         $"{Core}.Capture.ICaptureWriter",
         $"{Core}.Capture.SourceId",
-        $"{Core}.Capture.CaptureFormat",
+        $"{AudioProcessing}.CaptureFormat",
         $"{Core}.Capture.OwnVoiceInput",
     ];
 
@@ -130,6 +131,23 @@ public sealed class ArchitectureTests
             .Order();
 
         violations.ShouldBe(MutableMessages.Order());
+    }
+
+    [Fact]
+    public void Rule7_AudioProcessingUsesNothingElseInCore()
+    {
+        using var assembly = AssemblyDefinition.ReadAssembly(CoreAssembly.Location);
+
+        var violations = assembly.MainModule.Types
+            .Where(t => t.Namespace == AudioProcessing)
+            .SelectMany(t => Dependencies(t).Select(d => (Type: t, Dependency: d)))
+            .Where(x => IsCore(x.Dependency.Namespace) && x.Dependency.Namespace != AudioProcessing)
+            .Select(x => $"{x.Type.FullName} -> {x.Dependency.FullName}")
+            .Distinct()
+            .Order()
+            .ToArray();
+
+        violations.ShouldBeEmpty("Audio processing takes samples and gives samples: no bus, no modules, no settings.");
     }
 
     [Fact]

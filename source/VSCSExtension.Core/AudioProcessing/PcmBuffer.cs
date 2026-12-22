@@ -1,4 +1,4 @@
-namespace VSCSExtension.Core.Pcm;
+namespace VSCSExtension.Core.AudioProcessing;
 
 /// <summary>
 /// Recorded 48 kHz 16-bit mono audio, held in chunks of <see cref="ChunkSize"/> samples rather than one array. The

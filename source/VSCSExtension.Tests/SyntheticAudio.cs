@@ -2,7 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using VSCSExtension.Core.Capture;
 using VSCSExtension.Core.Capture.Messages;
-using VSCSExtension.Core.Pcm;
+using VSCSExtension.Core.AudioProcessing;
 
 namespace VSCSExtension.Tests;
 

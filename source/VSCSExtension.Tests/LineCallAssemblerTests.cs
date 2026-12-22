@@ -2,7 +2,7 @@ using Microsoft.Extensions.Time.Testing;
 using Shouldly;
 using VSCSExtension.Core.Capture;
 using VSCSExtension.Core.Capture.Messages;
-using VSCSExtension.Core.Pcm;
+using VSCSExtension.Core.AudioProcessing;
 using static VSCSExtension.Tests.SyntheticAudio;
 
 namespace VSCSExtension.Tests;

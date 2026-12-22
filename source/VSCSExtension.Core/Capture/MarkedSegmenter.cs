@@ -1,6 +1,6 @@
 using VSCSExtension.Core.Capture.Messages;
 using VSCSExtension.Core.Messaging;
-using VSCSExtension.Core.Pcm;
+using VSCSExtension.Core.AudioProcessing;
 
 namespace VSCSExtension.Core.Capture;
 

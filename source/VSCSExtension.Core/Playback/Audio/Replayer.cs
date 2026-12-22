@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Logging;
 using NAudio.Wave;
 
-using VSCSExtension.Core.Pcm;
+using VSCSExtension.Core.AudioProcessing;
 
 namespace VSCSExtension.Core.Playback.Audio;
 

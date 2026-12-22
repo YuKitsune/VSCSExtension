@@ -1,8 +1,9 @@
-using VSCSExtension.Core.Pcm;
+namespace VSCSExtension.Core.AudioProcessing;
 
-namespace VSCSExtension.Core.Capture;
-
-/// <summary>Turns the taps' audio into the samples <see cref="ICaptureWriter"/> takes.</summary>
+/// <summary>
+/// Turns audio as vatSys gives it into the stored samples: 16-bit, scaled down by
+/// <see cref="AudioFormat.StorageHeadroom"/> so that loud audio doesn't clip.
+/// </summary>
 public static class CaptureFormat
 {
     /// <summary>

@@ -1,7 +1,7 @@
 using Shouldly;
 using VSCSExtension.Core.Playback.Audio;
 
-using VSCSExtension.Core.Pcm;
+using VSCSExtension.Core.AudioProcessing;
 
 namespace VSCSExtension.Tests;
 
