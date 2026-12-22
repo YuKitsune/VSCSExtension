@@ -59,6 +59,18 @@ export type SessionInfo = {
     positionId: string | null;
 };
 
+/**
+ * A voice ATIS the controller can listen to through the ATIS monitor. Listening to an ATIS is neither a call nor a
+ * transmission.
+ */
+export type AtisMonitor = {
+    callsign: string;
+    /** Its aerodrome, as YMML. */
+    aerodrome: string;
+    /** The ATIS monitor receives it, so the controller hears it. One ATIS at most. */
+    isReceiving: boolean;
+};
+
 /** The pilot selected on the radar. PLAY BACK highlights their calls. */
 export type SelectedPilot = {callsign: string; name: string | null};
 
@@ -75,6 +87,7 @@ export type StateSnapshot = {
     afk: AfkState;
     alerts: AlertsSnapshot;
     effects: EffectsSettings;
+    atisMonitors: AtisMonitor[];
 };
 
 export type Command =
@@ -119,7 +132,9 @@ export type Command =
     | "playback_delete_all"
     | "playback_set_settings"
     | "afk_set"
-    | "alerts_set_settings";
+    | "alerts_set_settings"
+    | "atis_listen"
+    | "atis_stop_listening";
 
 export type EventPayloads = {
     session: SessionInfo;
@@ -144,6 +159,7 @@ export type EventPayloads = {
     afk: AfkState;
     "alerts:blocked": BlockedState;
     "alerts:settings": AlertSettings;
+    "atis:monitors": AtisMonitor[];
 };
 
 export type EventName = keyof EventPayloads;

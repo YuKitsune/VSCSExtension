@@ -4,6 +4,8 @@ using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Afk.Messages;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Alerts.Messages;
+using VSCSExtension.Core.Atis;
+using VSCSExtension.Core.Atis.Messages;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Audio.Messages;
 using VSCSExtension.Core.Coordination;
@@ -192,6 +194,12 @@ public sealed class RemoteHub : IDisposable
         /// applied.
         /// </summary>
         public const string AlertsSetSettings = "alerts_set_settings";
+
+        /// <summary>Listens to an ATIS, instead of any other. Args: <c>{callsign}</c>.</summary>
+        public const string AtisListen = "atis_listen";
+
+        /// <summary>Stops listening to the ATIS received. No args.</summary>
+        public const string AtisStopListening = "atis_stop_listening";
     }
 
     public static class Events
@@ -261,6 +269,9 @@ public sealed class RemoteHub : IDisposable
 
         /// <summary>Payload: <see cref="AlertSettings"/>.</summary>
         public const string AlertSettings = "alerts:settings";
+
+        /// <summary>Payload: every <see cref="AtisMonitor"/>.</summary>
+        public const string AtisMonitors = "atis:monitors";
     }
 
     /// <summary>Everything the UI shows. The UI asks for it when it connects, then follows the events.</summary>
@@ -277,7 +288,8 @@ public sealed class RemoteHub : IDisposable
         PlaybackSnapshot Playback,
         AfkState Afk,
         AlertsSnapshot Alerts,
-        EffectsSettings Effects);
+        EffectsSettings Effects,
+        IReadOnlyList<AtisMonitor> AtisMonitors);
 
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -301,6 +313,7 @@ public sealed class RemoteHub : IDisposable
     readonly AfkService _afk;
     readonly AlertService _alerts;
     readonly AudioEffects _effects;
+    readonly AtisMonitorService _atis;
     readonly IDisposable[] _subscriptions;
 
     // The last of each event sent regularly, so that it only goes out again when it has changed
@@ -319,6 +332,7 @@ public sealed class RemoteHub : IDisposable
         AfkService afk,
         AlertService alerts,
         AudioEffects effects,
+        AtisMonitorService atis,
         IMessageBus bus,
         IDesktopWindow? window = null,
         IRemoteAccess? remoteAccess = null,
@@ -339,6 +353,7 @@ public sealed class RemoteHub : IDisposable
         _afk = afk;
         _alerts = alerts;
         _effects = effects;
+        _atis = atis;
 
         // What the UI shows, as it changes. The handlers run on the bus loop, so each event goes out in order.
         _subscriptions =
@@ -370,6 +385,7 @@ public sealed class RemoteHub : IDisposable
             // As for the playback state
             bus.Subscribe<BlockedChanged>(m => EmitIfChanged(Events.Blocked, m.Blocked)),
             bus.Subscribe<AlertSettingsChanged>(m => Emit(Events.AlertSettings, m.Settings)),
+            bus.Subscribe<AtisMonitorsChanged>(m => Emit(Events.AtisMonitors, m.Monitors)),
         ];
     }
 
@@ -590,6 +606,14 @@ public sealed class RemoteHub : IDisposable
             case Commands.AlertsSetSettings:
                 return _alerts.UpdateSettings(GetSettings<AlertSettings>(args));
 
+            case Commands.AtisListen:
+                await _atis.Listen(GetString(args, "callsign"), cancellationToken);
+                return null;
+
+            case Commands.AtisStopListening:
+                await _atis.StopListening(cancellationToken);
+                return null;
+
             default:
                 throw new InvalidOperationException($"Unknown command: {cmd}");
         }
@@ -611,7 +635,8 @@ public sealed class RemoteHub : IDisposable
             _playback.GetSnapshot(),
             _afk.GetState(),
             _alerts.GetSnapshot(),
-            _effects.GetSettings());
+            _effects.GetSettings(),
+            _atis.GetMonitors());
     }
 
     IDesktopWindow GetWindow() =>

@@ -182,7 +182,6 @@ function ArrowKey(props: {direction: "up" | "down"; enabled: boolean; onClick: (
             className="relative bg-gray-300 shrink-0 disabled:cursor-not-allowed"
             style={{height: `${ROW_REM}rem`}}
             disabled={!props.enabled}
-            title={props.direction === "up" ? "Up" : "Down"}
             onClick={props.onClick}
         >
             <svg

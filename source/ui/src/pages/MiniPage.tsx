@@ -4,8 +4,9 @@ import maximize from "../assets/maximize-2.svg";
 import Button from "../components/Button.tsx";
 import {useBlockedFlash} from "../lib/blink.ts";
 import {setMini, setReceive, setTransmit, useVscsStore} from "../lib/store.ts";
-import {type CoordinationLine, type LineKey, type RadioStation, sameLine} from "../lib/types.ts";
-import {LineKey as LineButton} from "./PhonePage.tsx";
+import {type CoordinationLine, type LineKey, sameLine} from "../lib/types.ts";
+import Key from "../components/Key.tsx";
+import {bindLine, useBindingContext} from "../lib/keys.ts";
 
 /**
  * Mini mode: the vatSys window shrunk to one key, the size of a direct access key, and a key to maximise it again. While a call is on a line
@@ -18,17 +19,17 @@ function MiniPage() {
     const lines = useVscsStore(state => state.lines);
     const linked = useVscsStore(state => state.linked);
     const line = useCallLine(lines);
+    const context = useBindingContext();
 
     return (
         <div className="h-full flex flex-row gap-1.5 p-1.5">
             <div className="w-[5.5rem] h-[5.5rem] shrink-0">
-                {line !== undefined ? <LineButton line={line} /> : <MiniFrequency />}
+                {line !== undefined ? <Key binding={bindLine(line, context)} /> : <MiniFrequency />}
             </div>
             <Button
                 color="cyan"
                 className="w-16 h-[5.5rem] shrink-0 flex justify-center items-center"
                 disabled={!linked}
-                title="Back to the whole VSCS"
                 onClick={() => void setMini(false)}
             >
                 <img
@@ -90,7 +91,6 @@ function MiniFrequency() {
                     "col-span-2 flex flex-col justify-center items-center font-semibold border-b border-gray-800",
                     flash && blocked && "bg-red-500",
                 )}
-                title={stationTitle(station)}
             >
                 <p className="text-sm leading-4 max-w-full truncate px-1">{station.name}</p>
                 <p className="text-sm leading-4">{(station.frequency / 1_000_000).toFixed(3)}</p>
@@ -109,7 +109,6 @@ function MiniFrequency() {
                     observer && "text-gray-500",
                 )}
                 disabled={observer}
-                title={observer ? "Observers cannot transmit" : undefined}
                 onClick={() => void setTransmit(station, !station.transmit)}
             >
                 Tx
@@ -117,8 +116,5 @@ function MiniFrequency() {
         </div>
     );
 }
-
-const stationTitle = (station: RadioStation) =>
-    station.receivingCallsigns.length > 0 ? `${station.name}: ${station.receivingCallsigns.join(", ")}` : station.name;
 
 export default MiniPage;

@@ -104,7 +104,6 @@ function PlaybackPage() {
                     </span>
                     <div
                         className="grow h-4 bg-yellow-50 border border-gray-500"
-                        title={playback === null ? "Nothing is playing" : id(playback.recording)}
                     >
                         <div
                             className="h-full bg-blue-700 transition-[width] duration-200 ease-linear"
@@ -118,7 +117,6 @@ function PlaybackPage() {
                         color="gray"
                         className={clsx("w-[4.5rem]", !playable && "text-slate-400")}
                         disabled={!playable}
-                        title={pausable ? "Pause" : "Play the selected record"}
                         onClick={() => chosenId !== undefined && void playOrPause(chosenId, false)}
                     >
                         {pausable ? <PauseIcon /> : <PlayIcon />}
@@ -127,12 +125,11 @@ function PlaybackPage() {
                         color={playback?.continuous ? "blue" : "gray"}
                         className={clsx("w-[4.5rem]", !playable && "text-slate-400")}
                         disabled={!playable}
-                        title="Play the selected record, and on into the newer records"
                         onClick={() => chosenId !== undefined && void playOrPause(chosenId, true)}
                     >
                         <PlayContinuousIcon />
                     </Button>
-                    <Button color="gray" className="w-[4.5rem]" title="Stop" onClick={() => void stopPlayback()}>
+                    <Button color="gray" className="w-[4.5rem]" onClick={() => void stopPlayback()}>
                         <StopIcon />
                     </Button>
                     <div className="grow" />
@@ -214,7 +211,7 @@ function cells(row: PlaybackRow): ReactNode[] {
     return [
         <span>{type(recording)}</span>,
         <span className="tabular-nums">{clockTime(recording.startUtc)}</span>,
-        <span className="truncate" title={recording.silent ? "Nobody spoke on this call" : undefined}>
+        <span className="truncate">
             {id(recording)}
             {(recording.blockedWhileTransmitting || recording.blocked) && (
                 <span className="ml-3 text-red-700">BLOCKED</span>

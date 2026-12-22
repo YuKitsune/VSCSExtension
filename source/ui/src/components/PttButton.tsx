@@ -54,7 +54,6 @@ function PttButton() {
             color={transmitting ? "cornflower" : held ? "blue" : "cyan"}
             className={clsx("w-28 text-xl touch-none select-none", !enabled && "text-gray-500")}
             disabled={!enabled}
-            title={observer ? "Observers cannot transmit" : "Hold to transmit"}
             onPointerDown={press}
             onPointerUp={release}
             onPointerCancel={release}

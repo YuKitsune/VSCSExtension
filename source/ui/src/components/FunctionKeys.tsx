@@ -65,7 +65,6 @@ function MiniKey() {
             color="cyan"
             className={clsx(!usable && "text-slate-400")}
             disabled={!usable}
-            title={isDesktopWindow ? "Shrink the VSCS to one key" : "Only in the vatSys window"}
             onClick={() => void setMini(true)}
         >
             MINI

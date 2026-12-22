@@ -196,7 +196,6 @@ function FilterKeys(props: {onType: (character: string) => void; onDelete: () =>
             <Button
                 color="gray"
                 className="h-9 w-full text-base col-start-11 row-start-1"
-                title="Delete"
                 onClick={props.onDelete}
             >
                 ⌫

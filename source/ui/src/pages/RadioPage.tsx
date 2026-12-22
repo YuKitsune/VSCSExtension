@@ -65,7 +65,6 @@ function AddFrequencyTile({split, onClick}: {split: boolean; onClick: () => void
                 split ? "w-40" : "w-[10.5rem]",
             )}
             onClick={onClick}
-            title="Add a frequency"
         >
             <p className="text-3xl leading-7">+</p>
             <p>Add</p>
@@ -99,7 +98,6 @@ function FrequencyObject(props: {
             <div className="border border-gray-800 rounded-tl-md rounded-bl-md row-span-2">
                 <Button
                     color="gray"
-                    title="Remove the frequency"
                     onClick={props.onSelect}
                     className={clsx(
                         "h-full w-full !outline-0 rounded-tr-none rounded-br-none rounded-tl-md rounded-bl-md flex flex-col justify-center items-center font-semibold",
@@ -140,7 +138,6 @@ function FrequencyObject(props: {
                         observer && "text-gray-500",
                     )}
                     disabled={observer}
-                    title={observer ? "Observers cannot transmit" : undefined}
                     onClick={() => void setTransmit(station, !station.transmit)}
                 >
                     Tx
