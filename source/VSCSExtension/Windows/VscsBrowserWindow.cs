@@ -18,11 +18,9 @@ sealed class VscsBrowserWindow : BaseForm
 {
     // The size of the vacs client's window, which the UI is laid out for, at zoom 1
     static readonly Size BaseClientSize = new(1000, 753);
-
-    // Mini mode's size at zoom 1, as the UI lays it out (MiniPage.tsx): one key (5.5rem) and the maximise key (4rem), 6px
-    // apart and inside 6px of padding
-    static readonly Size MiniClientSize = new(6 + 88 + 6 + 64 + 6, 6 + 88 + 6);
     static readonly Size NormalMinimumSize = new(320, 240);
+
+    static readonly Size DefaultMiniSize = new(188, 100);
 
     // The settings' zoom keys change the zoom by this much, as in the vacs client
     const double ZoomStep = 0.05;
@@ -34,8 +32,10 @@ sealed class VscsBrowserWindow : BaseForm
     bool _closeAllowed;
     Rectangle _boundsBeforeFullscreen;
     bool _settingFullscreenBounds;
-    Rectangle _boundsBeforeMini;
-    double _zoomBeforeMini;
+    
+    Rectangle _normalBounds;
+    double _zoom;
+    Rectangle? _miniBounds;
 
     public VscsBrowserWindow(string url, ExtensionSettings settings)
     {
@@ -180,7 +180,7 @@ sealed class VscsBrowserWindow : BaseForm
         // The window grows and shrinks with the UI, so the UI keeps the same layout. Full screen keeps the screen's size.
         if (IsMini)
         {
-            ClientSize = Scale(MiniClientSize, newZoom);
+            ClientSize = Scale(DefaultMiniSize, newZoom);
         }
         else if (WindowState == FormWindowState.Normal && !IsFullscreen)
         {
@@ -238,8 +238,8 @@ sealed class VscsBrowserWindow : BaseForm
     public bool IsMini { get; private set; }
 
     /// <summary>
-    /// Shrinks the window to one key, where it is, or gives it back the size and place it had. Returns whether it is in
-    /// mini mode. Use on the window's thread.
+    /// Shrinks the window to one key, where it was in mini mode the last time (the first time, where it is), or gives it
+    /// back the size and place it had. Returns whether it is in mini mode. Use on the window's thread.
     /// </summary>
     public bool SetMini(bool mini)
     {
@@ -251,21 +251,30 @@ sealed class VscsBrowserWindow : BaseForm
         if (mini)
         {
             SetFullscreen(false);
-            _boundsBeforeMini = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
-            _zoomBeforeMini = _settings.Zoom;
+            
+            // Remember the position and size of the window so we can restore it when we un-mini it
+            _normalBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            _zoom = _settings.Zoom;
             WindowState = FormWindowState.Normal;
             MinimumSize = Size.Empty;
             Resizeable = false;
-            ClientSize = Scale(MiniClientSize, _settings.Zoom);
+            // Mini mode cannot be resized: its size always comes from the zoom, so only its place is kept
+            ClientSize = Scale(DefaultMiniSize, _settings.Zoom);
+            if (_miniBounds is { } miniBounds)
+            {
+                Location = miniBounds.Location;
+            }
         }
         else
         {
+            // Remember the position and size of the mini-window so we can put it back it when we minify it again
+            _miniBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
             MinimumSize = NormalMinimumSize;
             Resizeable = true;
 
             // Back where it was, at the size it had, grown or shrunk with any zoom since
-            var factor = _settings.Zoom / _zoomBeforeMini;
-            Bounds = new Rectangle(_boundsBeforeMini.Location, Scale(_boundsBeforeMini.Size, factor));
+            var factor = _settings.Zoom / _zoom;
+            Bounds = new Rectangle(_normalBounds.Location, Scale(_normalBounds.Size, factor));
         }
 
         IsMini = mini;
