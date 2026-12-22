@@ -50,7 +50,7 @@ call, which rings until it is answered, like a coldline. It has no hotlines.
 │                                                                         │
 │  VSCSExtension.Core (net472 + net10.0, no vatSys references, tested)    │
 │  ├─ Coordination/   ICoordinationProvider, CoordinationService          │
-│  ├─ Radio/          IRadioProvider, RadioStation                        │
+│  ├─ Radio/          IRadioProvider, RadioStation, HoldTransmit          │
 │  ├─ Session/        ISessionProvider                                    │
 │  ├─ Radar/          ISelectedPilotProvider                              │
 │  ├─ Audio/          IAudioSettings, AudioEffects (pause media, duck)    │
@@ -97,11 +97,12 @@ camelCase strings.
 | `state_get` | none. Returns the session, the pilot selected on the radar (`selectedPilot`, or null), lines, direct access tabs (`tabs`), stations, whether transmitting, the function row's audio keys (`audioKeys`: `{muteInput, speakerTones}`), the call history (`calls`), the line keys' colours from the vatSys profile (`lineColours`, null before the profile loads), recording and replay (`playback`: `{state, calls, settings}`), AFK (`afk`: `{on, periods}`, the recent times away as `{startUtc, endUtc}`), the alerts (`alerts`: `{blocked, settings}`) and the media effects' settings (`effects`). |
 | `coordination_call`, `coordination_answer`, `coordination_hangup` | `{provider, id}` |
 | `coordination_hangup_all` | none (the END key) |
-| `radio_set_rx`, `radio_set_tx` | `{id, value}`. TX on turns RX on; RX off turns TX off |
-| `radio_station_options` | none. Returns the stations to offer when adding a frequency: `[{callsign, positionId, frequency, source}]`. First the controller's own position's stations (`ownPosition`), then the profile's other sectors from Sectors.xml with their frequencies, by position ID (`profile`); those already on the VSCS are left out. The vatSys provider reads the own stations' frequencies through vatSys's own AFV client (`GetStation`), by reflection, as vatSys's add page looks stations up |
-| `radio_add` | `{name, group}`. Adds (the UI always sends `group: false`; with it, vatSys also adds the station's AFV VCCS stations, which are usually none) a station's frequencies (`Audio.LoadFrequency`, as vatSys's own add page); they arrive as a `radio:stations` event. Needs a VATSIM connection |
-| `radio_remove` | `{id}`. Removes a frequency (`Audio.RemoveFrequency`, as vatSys's own remove page) |
+| `radio_set_rx`, `radio_set_tx` | `{id, value}`. TX on turns RX on; RX off turns TX off. Guard's and Unicom's IDs, once added, are `guard` and `unicom`: see [Guard and Unicom](#guard-and-unicom) |
+| `radio_station_options` | none. Returns the stations to offer when adding a frequency: `[{callsign, positionId, frequency, source}]`. First the controller's own position's stations (`ownPosition`), then the profile's other sectors from Sectors.xml with their frequencies, by position ID (`profile`), then Guard and Unicom (`other`, with no position ID) if this vatSys has the internals they need; those already on the VSCS are left out. The vatSys provider reads the own stations' frequencies through vatSys's own AFV client (`GetStation`), by reflection, as vatSys's add page looks stations up |
+| `radio_add` | `{name, group}`. Adds (the UI always sends `group: false`; with it, vatSys also adds the station's AFV VCCS stations, which are usually none) a station's frequencies, looked up as vatSys's own add page does (`AFV.GetVSCSFrequencies`) and added without Guard and Unicom counting toward vatSys's 8 (`Audio.LoadFrequency` if this vatSys lacks the internals); they arrive as a `radio:stations` event. `GUARD` and `UNICOM` add those, which needs a frequency of the controller's own first. Needs a VATSIM connection |
+| `radio_remove` | `{id}`. Removes a frequency (`Audio.RemoveFrequency`, as vatSys's own remove page), Guard and Unicom too |
 | `radio_ptt` | `{value}`. Presses or releases push to talk for this UI. The extension transmits while any UI holds it, and a UI that disconnects lets go. vatSys has no public API for this, so it sets the private `Audio.Transmitting`, as vatSys's own PTT keys do; it never releases a transmission from the PTT key |
+| `radio_hold_tx` | `{id, value}`. Holds a frequency's Tx key, or lets go of it, for this UI: while held, the controller transmits on that frequency alone (see [Holding a Tx key](#holding-a-tx-key)). Refused while another is held, push to talk is down, or the controller cannot transmit. Only the UI holding it can let go, and a UI that disconnects lets go |
 | `window_zoom` | `{change}`: `increase`, `decrease` or `reset`. Zooms the vatSys window; returns the new zoom |
 | `window_get_zoom` | none. Returns the vatSys window's zoom (the settings page shows it) |
 | `window_set_fullscreen` | `{value}`. Returns whether the vatSys window is full screen |
@@ -175,9 +176,10 @@ and nothing in Windows is changed. Without such a rule, Windows asks about vatSy
 - **vatSys's UI thread.** vatSys raises its events there, and its lines, frequencies, and windows must only be used
   from there. `VatSysThread` marshals the commands that arrive on the web server's threads.
 - **Internals.** Everything is vatSys's public plugin API, except hiding the VSCS window (`MMI.VSCSWindow`, found by
-  reflection), sending frequency text, some audio settings, and the recording hooks (below). If a vatSys update changes
-  them, the window is left alone, and the others say they are not available; recording turns itself off and says why,
-  and the rest of the VSCS carries on.
+  reflection), sending frequency text, some audio settings, Guard and Unicom, holding a Tx key, and the recording
+  hooks (below). If a
+  vatSys update changes them, the window is left alone, and the others say they are not available; recording turns
+  itself off and says why, and the rest of the VSCS carries on.
 - **Audio settings.** The settings' Audio tab (volumes and devices) is vatSys's own, set as vatSys's audio
   settings window sets them, so vatSys keeps them: the frequencies and microphone (`AFV.OuputVolume`/`InputVolume`,
   -18 to +18 dB), the calls (`Mumble.Volume`, 0 to 2), the tones and alerts (`Audio`'s sounds engines, 0 to 1.5), and
@@ -225,6 +227,52 @@ The UI shows the tabs along the bottom of the keys, and filters down their right
 DEP, FMP), AD (TWR, GND, DEL, RMP) and ATIS, which go by each line's `facility`. Under a filter, the UI shows only the
 matching keys of the chosen tab. The radio panel beside the keys has a single
 Radio tab for now.
+
+## Guard and Unicom
+
+Guard (121.500) and Unicom (122.800) are not on the radio panel until added: the Add frequency dialog offers them under
+Other, and the Add tile stays while one of them can be added, even with 8 of the controller's own. Added, they come
+after the controller's own frequencies, and are removed as any frequency is. They are heard and transmitted on from the
+same transceiver sites as the controller's own frequencies: every site of every frequency on the VSCS, once each.
+Otherwise they are frequencies like the others: Rx and Tx keys, cross-coupled with the rest while their TX is on, and
+held as any Tx key is.
+
+- **vatSys** (`VatSysRadioProvider`, `SpecialFrequencyInternals`): each is a vatSys frequency of its own, named GUARD or
+  UNICOM, made as vatSys makes an Audio for VATSIM station's (`VSCSFrequency(name, Hz, alias)`), with the sites copied
+  into its `StationTransceivers`, and put on vatSys's VSCS as vatSys's `Audio.AddVSCSFrequency` puts a frequency there:
+  added to its list under its lock, with the handlers that tell Audio for VATSIM and the network hooked, and
+  `VSCSFrequenciesChanged` raised. So vatSys makes their transceivers, and Audio for VATSIM's receivers (recording,
+  Blocked) take them like any other. With no frequency of the controller's own they have no sites, and go. They never count toward vatSys's 8 frequencies: `AddVSCSFrequency` would count them,
+  so the extension adds the controller's own frequencies the same way, after vatSys's own look-up
+  (`AFV.GetVSCSFrequencies`), refusing only a ninth of the controller's own, with vatSys's errors. vatSys's own add
+  frequency page and other plugins still go through `AddVSCSFrequency`, which counts them.
+- **The network**: their alias is the controller's primary frequency (that of the first own frequency with TX on;
+  while none has, the one before), so vatSys tells the network that frequency for them
+  (`Network.SetTransmittingFrequencies` uses `GetFSDFrequency`): it never sees the controller on 121.500 or 122.800,
+  and no frequency text goes out on them; the chat window's title leaves them out. When the primary changes, the alias
+  follows, and vatSys is told of their TX again so that it tells the network.
+- **UI** (`AddFrequencyDialog.tsx`, `RadioPage.tsx`): the info grid's frequency is never theirs. When the extension
+  stops, they stay on vatSys's VSCS, as frequencies the controller added, and a reloaded extension takes them on.
+
+## Holding a Tx key
+
+A click on a frequency's Tx key turns its TX on or off. Holding it for a second transmits on that frequency alone until
+it is let go, on any frequency, Guard and Unicom too: the radio panel's and mini mode's Tx keys (`lib/txKey.ts`). A
+press shorter than that is a click, and nothing goes out. Held, the key is blue until the transmission starts.
+
+- **The rules** (`Core/Radio/HoldTransmit`, tested in `HoldTransmitTests`):
+  - Pressing switches TX on for that frequency and off on every other in one change (`IRadioSwitchboard
+    .SwitchTransmit`), then keys the radio.
+  - Letting go lets go of the radio. When the transmission is over (a PTT key may still be down), the TX the controller
+    had before comes back in one change, on the frequencies still on the VSCS. If TX was turned on anywhere else while
+    held (another UI, vatSys's own VSCS), that is the controller's choice, and nothing is given back.
+  - TX never moves while the controller is transmitting: pressing is refused, and giving back waits. vatSys's PTT keys
+    change `Audio.Transmitting` on its input thread, so the rules are told whether the controller was transmitting
+    when it changed. One frequency is held at a time.
+- **vatSys** (`VatSysRadioProvider`): one change of TX sets every frequency's `transmit` field first and only then
+  raises their `TransmitChanged`, so vatSys tells Audio for VATSIM and the network only the final state. The hold keys
+  the radio as push to talk does (`Audio.Transmitting`), apart from it: neither lets go of the other's transmission.
+  An observer's hold is let go. When the extension stops, a hold is let go and the TX given back at once.
 
 ## Recording, replay and alerts
 

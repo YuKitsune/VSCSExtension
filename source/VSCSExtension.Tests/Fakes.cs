@@ -115,6 +115,20 @@ sealed class FakeRadioProvider : IRadioProvider
         return Task.CompletedTask;
     }
 
+    public List<(string StationId, bool Held)> Holds { get; } = [];
+
+    /// <summary>When set, pressing a Tx key fails with this.</summary>
+    public Exception? HoldFails { get; set; }
+
+    public Task HoldTransmit(string stationId, bool held, CancellationToken cancellationToken)
+    {
+        if (held && HoldFails is not null)
+            return Task.FromException(HoldFails);
+
+        Holds.Add((stationId, held));
+        return Task.CompletedTask;
+    }
+
     public Task RemoveStation(string stationId, CancellationToken cancellationToken)
     {
         Stations.RemoveAll(s => s.Id == stationId);

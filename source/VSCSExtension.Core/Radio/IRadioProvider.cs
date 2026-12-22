@@ -18,7 +18,10 @@ public enum StationSource
     OwnPosition,
 
     /// <summary>The profile: another sector in its Sectors.xml.</summary>
-    Profile
+    Profile,
+
+    /// <summary>Guard and Unicom (<see cref="SpecialFrequency"/>), added by their names.</summary>
+    Other
 }
 
 /// <summary>
@@ -31,6 +34,7 @@ public enum StationSource
 /// <param name="Transmit">The controller's transmissions go out on the frequency.</param>
 /// <param name="Receiving">Somebody is transmitting on the frequency now.</param>
 /// <param name="ReceivingCallsigns">The callsigns transmitting on the frequency now.</param>
+/// <param name="Special">Guard or Unicom, or null for one of the controller's own frequencies.</param>
 public sealed record RadioStation(
     string Id,
     string Name,
@@ -38,18 +42,27 @@ public sealed record RadioStation(
     bool Receive,
     bool Transmit,
     bool Receiving,
-    IReadOnlyList<string> ReceivingCallsigns);
+    IReadOnlyList<string> ReceivingCallsigns,
+    SpecialFrequency? Special = null);
 
 /// <summary>
 /// The controller's radio: the frequencies on the VSCS, and whether the controller is transmitting.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The events can be raised on any thread. The methods can be called on any thread, so a provider must switch to the
 /// thread its system needs.
+/// </para>
+/// <para>
+/// Guard and Unicom (<see cref="SpecialFrequency"/>) are offered for adding (<see cref="StationSource.Other"/>), and are
+/// added by their names. Added, they have their fixed IDs (<see cref="SpecialFrequencies.Id"/>), need the transceiver
+/// sites of at least one of the controller's own frequencies, and go with the last of them. Otherwise they are
+/// frequencies like the others.
+/// </para>
 /// </remarks>
 public interface IRadioProvider
 {
-    /// <summary>The frequencies on the VSCS now.</summary>
+    /// <summary>The frequencies on the VSCS now, in its order.</summary>
     IReadOnlyList<RadioStation> GetStations();
 
     /// <summary>True while the controller is transmitting (PTT is held).</summary>
@@ -75,7 +88,7 @@ public interface IRadioProvider
     /// <summary>
     /// Adds a station's frequencies to the VSCS. They arrive later, through <see cref="StationsChanged"/>.
     /// </summary>
-    /// <param name="stationName">The station's name (a callsign, e.g. "SY-N_APP").</param>
+    /// <param name="stationName">The station's name (a callsign, e.g. "SY-N_APP"), or GUARD or UNICOM.</param>
     /// <param name="group">Add every frequency of the station's group, not only the station's own.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     Task AddStation(string stationName, bool group, CancellationToken cancellationToken);
@@ -85,6 +98,15 @@ public interface IRadioProvider
     /// frequencies with TX on. Releasing only ends a transmission that this started, never one from the PTT key.
     /// </summary>
     Task SetPushToTalk(bool pressed, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Holds a frequency's Tx key, or lets go of it. While held, the controller transmits on that frequency alone: its
+    /// TX is on, TX is off on every other, and the radio is keyed. Letting go lets go of the radio, and the TX the
+    /// controller had comes back when the transmission is over. See <see cref="HoldTransmit"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Pressed while another is held, or while the controller cannot
+    /// transmit or is transmitting already.</exception>
+    Task HoldTransmit(string stationId, bool held, CancellationToken cancellationToken);
 
     /// <summary>Removes a frequency from the VSCS. It goes, through <see cref="StationsChanged"/>.</summary>
     Task RemoveStation(string stationId, CancellationToken cancellationToken);

@@ -1,21 +1,23 @@
 import {useEffect, useState} from "react";
 import {createPortal} from "react-dom";
+import {canAddOwnFrequency, MAX_FREQUENCIES, specialStations} from "../lib/radio.ts";
 import {useVscsStore} from "../lib/store.ts";
 import {transport} from "../lib/transport.ts";
 import type {StationOption} from "../lib/types.ts";
 import Button from "./Button.tsx";
 import List from "./telephone/List.tsx";
 
-// The lists the dialog shows: the controller's own position's stations, or the profile's other sectors (from
-// Sectors.xml)
-type Shown = "own" | "profile";
+// The lists the dialog shows: the controller's own position's stations, the profile's other sectors (from
+// Sectors.xml), or other frequencies (Guard and Unicom)
+type Shown = "own" | "profile" | "other";
 
 // The characters of a callsign or a position ID (A-Z, 0-9, - and _), and the frequency's point
 const FILTER_CHARACTERS = /^[A-Z0-9_.-]$/;
 
 // Adds a station's frequencies to the VSCS. It opens on the controller's own position's stations. The profile's other
-// sectors, a long list, have a filter typed on keys of its own, so a tablet's keyboard does not come up (a computer's
-// keys type into it too). Any number can be chosen, from either list, and are added together.
+// sectors, a long list, have a filter under the tabs, typed on keys of its own, so a tablet's keyboard does not come up
+// (a computer's keys type into it too). Guard and Unicom are under Other, and never count toward vatSys's 8. Any number
+// can be chosen, from any list, and are added together.
 function AddFrequencyDialog(props: {onClose: () => void}) {
     const [options, setOptions] = useState<StationOption[] | undefined>();
     // The stations chosen to add, in the order they were chosen
@@ -40,12 +42,18 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
             });
     }, [linked]);
 
-    const own = options?.filter(o => o.source === "ownPosition") ?? [];
-    const profile = options?.filter(o => o.source === "profile") ?? [];
-    // The own position's stations, unless there are none
-    const shown: Shown = shownList ?? (own.length > 0 || profile.length === 0 ? "own" : "profile");
-    const filtered = shown === "profile";
-    const listed = filtered ? profile.filter(o => matches(o, filter)) : own;
+    // With 8 of the controller's own frequencies, vatSys takes no more: only Guard and Unicom can be added
+    const ownFull = useVscsStore(state => !canAddOwnFrequency(state.stations));
+    const specialsAdded = useVscsStore(state => specialStations(state.stations).length);
+    const own = ownFull ? [] : (options?.filter(o => o.source === "ownPosition") ?? []);
+    const profile = ownFull ? [] : (options?.filter(o => o.source === "profile") ?? []);
+    const other = options?.filter(o => o.source === "other") ?? [];
+    // The own position's stations, unless there are none (or vatSys takes no more)
+    const shown: Shown =
+        shownList ?? (ownFull ? "other" : own.length > 0 || profile.length === 0 ? "own" : "profile");
+    // The filter and its keys: only for the profile's sectors, and not while vatSys takes no more
+    const filtered = shown === "profile" && !ownFull;
+    const listed = filtered ? profile.filter(o => matches(o, filter)) : shown === "own" ? own : other;
 
     // A computer's keys type into the filter, as its own keys do
     useEffect(() => {
@@ -119,23 +127,29 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
                                 active={shown === "profile"}
                                 onClick={() => show("profile")}
                             />
-                            {filtered && (
-                                // Typed on the keys under the list: not a text field, which would bring up a tablet's
-                                // keyboard
-                                <div className="h-full grow min-w-0 px-2 flex items-center bg-yellow-50 border-2 border-t-gray-700 border-l-gray-700 border-r-gray-100 border-b-gray-100 rounded font-semibold">
-                                    {filter === "" ? (
-                                        <span className="truncate font-normal text-slate-500">
-                                            Callsign, position or frequency
-                                        </span>
-                                    ) : (
-                                        <span className="truncate">{filter}</span>
-                                    )}
-                                </div>
-                            )}
+                            <ListButton
+                                label={`Other (${other.length})`}
+                                active={shown === "other"}
+                                onClick={() => show("other")}
+                            />
                         </div>
 
+                        {filtered && (
+                            // Typed on the keys under the list: not a text field, which would bring up a tablet's
+                            // keyboard
+                            <div className="h-10 shrink-0 px-2 flex items-center bg-yellow-50 border-2 border-t-gray-700 border-l-gray-700 border-r-gray-100 border-b-gray-100 rounded font-semibold">
+                                {filter === "" ? (
+                                    <span className="truncate font-normal text-slate-500">
+                                        Callsign, position or frequency
+                                    </span>
+                                ) : (
+                                    <span className="truncate">{filter}</span>
+                                )}
+                            </div>
+                        )}
+
                         {listed.length === 0 ? (
-                            <p className="grow text-sm">{emptyText(shown, filter)}</p>
+                            <p className="grow text-sm">{emptyText(shown, filter, ownFull, specialsAdded)}</p>
                         ) : (
                             <List
                                 key={`${shown}/${filter}`}
@@ -246,13 +260,20 @@ function matches(option: StationOption, filter: string): boolean {
     return /^[0-9]+$/.test(digits) && frequencyText(option).replace(".", "").includes(digits);
 }
 
-function emptyText(shown: Shown, filter: string): string {
+function emptyText(shown: Shown, filter: string, ownFull: boolean, specialsAdded: number): string {
     if (filter !== "") return `Nothing matches ${filter}.`;
+    if (shown !== "other" && ownFull) {
+        return `None. vatSys takes ${MAX_FREQUENCIES} of your own frequencies at most: remove one to add another.`;
+    }
     switch (shown) {
         case "own":
             return "None. Your position's stations are all on the VSCS already.";
         case "profile":
             return "None. The profile has no other sectors with a frequency.";
+        case "other":
+            return specialsAdded >= 2
+                ? "None. Guard and Unicom are both on the VSCS already."
+                : "None. This vatSys cannot add Guard and Unicom.";
     }
 }
 

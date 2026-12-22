@@ -335,11 +335,12 @@ sealed class FrequencyChatWindow : BaseForm
         RunOnWindowThread(UpdateTitle);
     }
 
-    // The frequencies with RX on, in the order of the VSCS: "Frequency Chat - 118.500 / 124.200"
+    // The frequencies with RX on, in the order of the VSCS: "Frequency Chat - 118.500 / 124.200". Not Guard or Unicom:
+    // no text goes out on them (their alias is the controller's own frequency).
     void UpdateTitle()
     {
         var frequencies = _radio.GetStations()
-            .Where(s => s.Receive)
+            .Where(s => s.Receive && s.Special is null)
             .Select(s => (s.Frequency / 1_000_000.0).ToString("0.000", CultureInfo.InvariantCulture))
             .Distinct()
             .ToList();

@@ -62,6 +62,13 @@ public sealed class RemoteHub : IDisposable
         /// </summary>
         public const string PushToTalk = "radio_ptt";
 
+        /// <summary>
+        /// Holds a frequency's Tx key, or lets go of it, for this UI. Args: <c>{id, value}</c>. While held, the controller
+        /// transmits on that frequency alone (<see cref="IRadioProvider.HoldTransmit"/>). One is held at a time, and a UI
+        /// that disconnects lets go.
+        /// </summary>
+        public const string HoldTransmit = "radio_hold_tx";
+
         /// <summary>Removes a frequency. Args: <c>{id}</c>.</summary>
         public const string RemoveStation = "radio_remove";
 
@@ -300,6 +307,10 @@ public sealed class RemoteHub : IDisposable
     readonly HashSet<string> _pushToTalkHolders = new(StringComparer.Ordinal);
     readonly SemaphoreSlim _pushToTalkLock = new(1, 1);
 
+    // The UI holding a frequency's Tx key, and the frequency
+    (string ClientId, string StationId)? _holder;
+    readonly SemaphoreSlim _holdLock = new(1, 1);
+
     public RemoteHub(
         CoordinationService coordination,
         IRadioProvider radio,
@@ -458,6 +469,10 @@ public sealed class RemoteHub : IDisposable
 
             case Commands.PushToTalk:
                 await SetPushToTalk(clientId, GetBool(args, "value"), cancellationToken);
+                return null;
+
+            case Commands.HoldTransmit:
+                await SetHoldTransmit(clientId, GetString(args, "id"), GetBool(args, "value"), cancellationToken);
                 return null;
 
             case Commands.RemoveStation:
@@ -737,13 +752,43 @@ public sealed class RemoteHub : IDisposable
     static string Serialize(object value) => JsonSerializer.Serialize(value, JsonOptions);
 
     /// <summary>
-    /// The UI <paramref name="clientId"/> has gone: it lets go of push to talk, so a dropped tablet cannot leave the
-    /// controller transmitting.
+    /// The UI <paramref name="clientId"/> has gone: it lets go of push to talk and of a Tx key it held, so a dropped
+    /// tablet cannot leave the controller transmitting.
     /// </summary>
-    public Task ClientDisconnected(string clientId)
+    public async Task ClientDisconnected(string clientId)
     {
         _meter.Stop(clientId);
-        return SetPushToTalk(clientId, false, CancellationToken.None);
+        try
+        {
+            await SetPushToTalk(clientId, false, CancellationToken.None);
+        }
+        finally
+        {
+            await SetHoldTransmit(clientId, null, false, CancellationToken.None);
+        }
+    }
+
+    // Letting go is only the holder's to do: another UI's release, or a release with no press, changes nothing
+    async Task SetHoldTransmit(string clientId, string? stationId, bool held, CancellationToken cancellationToken)
+    {
+        await _holdLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (held)
+            {
+                await _radio.HoldTransmit(stationId!, true, CancellationToken.None);
+                _holder = (clientId, stationId!);
+            }
+            else if (_holder is { } holder && holder.ClientId == clientId)
+            {
+                _holder = null;
+                await _radio.HoldTransmit(holder.StationId, false, CancellationToken.None);
+            }
+        }
+        finally
+        {
+            _holdLock.Release();
+        }
     }
 
     async Task SetPushToTalk(string clientId, bool pressed, CancellationToken cancellationToken)
