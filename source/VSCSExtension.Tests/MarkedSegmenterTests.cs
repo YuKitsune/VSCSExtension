@@ -1,25 +1,27 @@
 using Microsoft.Extensions.Time.Testing;
 using Shouldly;
-using VSCSExtension.Core.Playback.Audio;
+using VSCSExtension.Core.Capture;
+using VSCSExtension.Core.Pcm;
 using static VSCSExtension.Tests.SyntheticAudio;
 
 namespace VSCSExtension.Tests;
 
 /// <summary>
-/// Pins how a receiver's audio is cut into transmissions today (AFV's speaker markers, pre-roll, hangover), so that the
-/// capture pipeline can be checked against it.
+/// How a receiver's audio is cut into transmissions: by AFV's speaker markers, with pre-roll and hangover.
 /// </summary>
-public sealed class ClipRecorderTests
+public sealed class MarkedSegmenterTests
 {
     const uint Frequency = 118_500_000;
 
     readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 22, 4, 0, 0, TimeSpan.Zero));
-    readonly RecordingSink _sink = new();
-    readonly ClipRecorder _recorder;
+    readonly List<RawRecording> _recordings = [];
+    readonly short[] _block = new short[Block];
+    readonly MarkedSegmenter _segmenter;
+    bool _whileTransmitting;
 
-    public ClipRecorderTests()
+    public MarkedSegmenterTests()
     {
-        _recorder = new ClipRecorder(_sink, new ImmediateMessageBus(), _time);
+        _segmenter = new MarkedSegmenter(new ImmediateMessageBus(), _recordings.Add);
     }
 
     DateTime Now => _time.GetUtcNow().UtcDateTime;
@@ -27,7 +29,7 @@ public sealed class ClipRecorderTests
     // AFV says who is transmitting just before the block it is heard in
     void Receive(float[] audio, params string[] callsigns)
     {
-        _recorder.OnCallsignsChanged(callsigns, Frequency);
+        _segmenter.Speakers(callsigns, Frequency, _whileTransmitting, Now);
         Play(audio);
     }
 
@@ -37,7 +39,8 @@ public sealed class ClipRecorderTests
         for (var at = 0; at < audio.Length; at += Block)
         {
             var count = Math.Min(Block, audio.Length - at);
-            _recorder.Process(audio, at, count);
+            CaptureFormat.FromMix(audio, at, count, _block);
+            _segmenter.Audio(_block, count, Now);
             _time.Advance(TimeSpan.FromSeconds(count / (double)AudioFormat.SampleRate));
         }
     }
@@ -50,7 +53,7 @@ public sealed class ClipRecorderTests
         Receive(Tone(1), "QFA1");
         Receive(Silence(0.5));
 
-        var recording = _sink.Recordings.ShouldHaveSingleItem();
+        var recording = _recordings.ShouldHaveSingleItem();
         recording.Pcm.Length.ShouldBe(Samples(0.15 + 1 + 0.35));
         recording.StartUtc.ShouldBe(started - TimeSpan.FromSeconds(0.15));
         (recording.EndUtc - recording.StartUtc).TotalSeconds.ShouldBe(1.5, 0.02);
@@ -68,7 +71,7 @@ public sealed class ClipRecorderTests
         Receive(Tone(1, amplitude: 0.5), "QFA1");
         Receive(Silence(0.5));
 
-        AudioLevel.Speech(_sink.Recordings.Single().Pcm).ShouldBe(0.5 / Math.Sqrt(2), 0.01);
+        AudioLevel.Speech(_recordings.Single().Pcm).ShouldBe(0.5 / Math.Sqrt(2), 0.01);
     }
 
     [Fact]
@@ -77,7 +80,7 @@ public sealed class ClipRecorderTests
         Receive(Tone(0.2), "QFA1");
         Receive(Silence(0.5));
 
-        _sink.Recordings.ShouldBeEmpty();
+        _recordings.ShouldBeEmpty();
     }
 
     [Fact]
@@ -87,7 +90,7 @@ public sealed class ClipRecorderTests
         Receive(Tone(0.5), "QFA1", "VOZ2");
         Receive(Silence(0.5));
 
-        var recording = _sink.Recordings.ShouldHaveSingleItem();
+        var recording = _recordings.ShouldHaveSingleItem();
         recording.Callsigns.ShouldBe(["QFA1", "VOZ2"]);
         recording.Blocked.ShouldBeTrue();
     }
@@ -100,7 +103,7 @@ public sealed class ClipRecorderTests
         Receive(Tone(0.5), "VOZ2");
         Receive(Silence(0.5));
 
-        var recording = _sink.Recordings.ShouldHaveSingleItem();
+        var recording = _recordings.ShouldHaveSingleItem();
         recording.Callsigns.ShouldBe(["QFA1", "VOZ2"]);
         recording.Blocked.ShouldBeFalse();
     }
@@ -113,17 +116,18 @@ public sealed class ClipRecorderTests
         Receive(Tone(0.5), "VOZ2");
         Receive(Silence(0.5));
 
-        _sink.Recordings.Select(r => r.Callsigns.Single()).ShouldBe(["QFA1", "VOZ2"]);
+        _recordings.Select(r => r.Callsigns.Single()).ShouldBe(["QFA1", "VOZ2"]);
     }
 
     [Fact]
     public void HeardWhileTransmitting_IsMarked()
     {
         Receive(Tone(0.5), "QFA1");
-        _recorder.MarkBlockedWhileTransmitting();
+        _whileTransmitting = true;
+        Receive(Tone(0.1), "QFA1");
         Receive(Silence(0.5));
 
-        _sink.Recordings.Single().BlockedWhileTransmitting.ShouldBeTrue();
+        _recordings.Single().BlockedWhileTransmitting.ShouldBeTrue();
     }
 
     [Fact]
@@ -132,25 +136,25 @@ public sealed class ClipRecorderTests
         Receive(Tone(95), "QFA1");
         Receive(Silence(0.5));
 
-        _sink.Recordings.Count.ShouldBe(2);
-        _sink.Recordings[0].Pcm.Length.ShouldBe(ClipRecorder.MaxClipSamples);
-        _sink.Recordings[1].Callsigns.ShouldBe(["QFA1"]);
-        _sink.Recordings[1].StartUtc.ShouldBe(_sink.Recordings[0].EndUtc, TimeSpan.FromMilliseconds(20));
-        (_sink.Recordings[0].Pcm.Length + _sink.Recordings[1].Pcm.Length).ShouldBe(Samples(95 + 0.35));
+        _recordings.Count.ShouldBe(2);
+        _recordings[0].Pcm.Length.ShouldBe(MarkedSegmenter.MaxClipSamples);
+        _recordings[1].Callsigns.ShouldBe(["QFA1"]);
+        _recordings[1].StartUtc.ShouldBe(_recordings[0].EndUtc, TimeSpan.FromMilliseconds(20));
+        (_recordings[0].Pcm.Length + _recordings[1].Pcm.Length).ShouldBe(Samples(95 + 0.35));
     }
 
     [Fact]
-    public void AReset_DropsTheTransmission_AndTheNextIsRecorded()
+    public void Discarding_DropsTheTransmission_AndTheNextIsRecorded()
     {
         Receive(Tone(0.5), "QFA1");
-        _recorder.RequestReset();
-        Receive(Tone(0.5), "QFA1");
+        _segmenter.Discard();
         Receive(Silence(0.5));
-        var afterReset = _sink.Recordings.ToList();
+        var discarded = _recordings.ToList();
         Receive(Tone(0.5), "VOZ2");
         Receive(Silence(0.5));
 
-        afterReset.ShouldBeEmpty();
-        _sink.Recordings.ShouldHaveSingleItem().Callsigns.ShouldBe(["VOZ2"]);
+        discarded.ShouldBeEmpty();
+        _segmenter.Active.ShouldBeFalse();
+        _recordings.ShouldHaveSingleItem().Callsigns.ShouldBe(["VOZ2"]);
     }
 }

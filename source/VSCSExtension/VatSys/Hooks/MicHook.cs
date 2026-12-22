@@ -1,6 +1,7 @@
 using System;
 using Microsoft.Extensions.Logging;
 using VSCSExtension.Core.Audio;
+using VSCSExtension.Core.Capture;
 using VSCSExtension.Core.Playback.Audio;
 
 namespace VSCSExtension.VatSys.Hooks;
@@ -15,8 +16,11 @@ namespace VSCSExtension.VatSys.Hooks;
 /// </summary>
 internal sealed class MicHook : IDisposable
 {
-    private readonly OwnTxRecorder ownTx;
-    private readonly CoordRecorder coord;
+    private readonly OwnVoiceInput ownVoice;
+    private readonly ICaptureWriter writer;
+    private readonly bool lineCalls;
+    private readonly object lineSync = new object();
+    private short[] lineSamples = new short[4800]; // under lineSync
     private readonly ILogger logger;
     private readonly object sync = new object();
     private object? afvInput, coordInput, mumble;
@@ -26,16 +30,18 @@ internal sealed class MicHook : IDisposable
     private object? noiseMix;   // the AFV mic mix the noise is currently in, or null
     private bool noiseFailed;
 
-    /// <param name="ownTx">Records the controller's frequency transmissions.</param>
-    /// <param name="coord">Records the controller's side of a line call.</param>
+    /// <param name="ownVoice">Writes the controller's frequency transmissions.</param>
+    /// <param name="writer">Where what the controller says goes.</param>
+    /// <param name="lineCalls">Line calls are captured: the controller's side of one is written.</param>
     /// <param name="effects">Whether the mains background noise is turned on. Read every tick.</param>
     /// <param name="logger">Where diagnostics go.</param>
-    public MicHook(OwnTxRecorder ownTx, CoordRecorder coord, IEffectsState effects, ILogger logger)
+    public MicHook(OwnVoiceInput ownVoice, ICaptureWriter writer, bool lineCalls, IEffectsState effects, ILogger logger)
     {
         this.effects = effects;
         this.logger = logger;
-        this.ownTx = ownTx;
-        this.coord = coord;
+        this.ownVoice = ownVoice;
+        this.writer = writer;
+        this.lineCalls = lineCalls;
         var missing = VatSysBridge.ValidateMicMixer();
         if (missing != null) { noiseFailed = true; logger.LogWarning("mains noise unavailable: {Missing}", missing); }
     }
@@ -48,7 +54,7 @@ internal sealed class MicHook : IDisposable
             if (!ReferenceEquals(a, afvInput))
             {
                 if (afvSub != null) { try { VatSysBridge.UnsubscribeInput(afvInput!, afvSub); } catch { } }
-                afvSub = a == null ? null : VatSysBridge.SubscribeInput(a, (buf, off, len) => ownTx.Feed(buf, off, len), logger);
+                afvSub = a == null ? null : VatSysBridge.SubscribeInput(a, ownVoice.Feed, logger);
                 afvInput = a;
             }
             UpdateMainsNoise();
@@ -63,9 +69,7 @@ internal sealed class MicHook : IDisposable
             }
             mumble = m;
         }
-        ownTx.Tick();
-        // Ends your side of a line call when it stops. Usually the line hook's recorder, which it ticks too: no harm.
-        coord.Tick();
+        ownVoice.Tick();
     }
 
     /// <summary>Keeps the mains noise in the current AFV mic mix while it is on, and out of it while off. Call under sync.</summary>
@@ -101,8 +105,12 @@ internal sealed class MicHook : IDisposable
     private void OnCoordMic(byte[] buf, int off, int len)
     {
         // vatSys captures the mic all the time; only what it actually sends to an open line counts.
-        if (!VatSysBridge.IsCoordSending(mumble)) return;
-        coord.Feed(vatsys.Network.Callsign ?? "You", buf, off, len, own: true);
+        if (!lineCalls || !VatSysBridge.IsCoordSending(mumble)) return;
+        lock (lineSync)
+        {
+            if (lineSamples.Length < len / 2) lineSamples = new short[len / 2];
+            writer.Audio(SourceId.OwnLine, lineSamples, CaptureFormat.FromPcm16(buf, off, len, lineSamples));
+        }
     }
 
     public void Unhook()
@@ -115,7 +123,7 @@ internal sealed class MicHook : IDisposable
             afvSub = coordSub = null;
             afvInput = coordInput = mumble = null;
         }
-        ownTx.Reset();
+        writer.Gone(SourceId.OwnFrequency);
     }
 
     public void Dispose()

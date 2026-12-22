@@ -3,8 +3,9 @@ using vatsys;
 using VatSysExtensions.Core;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
+using VSCSExtension.Core.Capture;
 using VSCSExtension.Core.Messaging;
-using VSCSExtension.Core.Playback.Audio;
+using VSCSExtension.Core.Session.Messages;
 using VSCSExtension.Core.Playback;
 using VSCSExtension.Media;
 using VSCSExtension.VatSys.Input;
@@ -12,9 +13,9 @@ using VSCSExtension.VatSys.Input;
 namespace VSCSExtension.VatSys.Hooks;
 
 /// <summary>
-/// Hooks vatSys's frequency and line audio, the microphone, the replay keybinds, and handoffs into recording and
-/// replay (<see cref="PlaybackService"/>), the alerts (<see cref="AlertService"/>) and the media effects
-/// (<see cref="AudioEffects"/>), and tells them what vatSys is doing.
+/// Hooks vatSys's frequency and line audio, and the microphone, into capture (<see cref="ICaptureWriter"/>); the replay,
+/// the keybinds and handoffs into replay (<see cref="PlaybackService"/>), the alerts (<see cref="AlertService"/>) and the
+/// media effects (<see cref="AudioEffects"/>); and tells them what vatSys is doing.
 /// </summary>
 /// <remarks>
 /// vatSys has no API for any of this, so it reaches into vatSys's internals (<see cref="VatSysBridge"/>). Each part is
@@ -24,6 +25,7 @@ namespace VSCSExtension.VatSys.Hooks;
 /// </remarks>
 sealed class VatSysHooks(
     PlaybackService playback,
+    ICaptureWriter capture,
     AlertService alerts,
     AudioEffects effects,
     IMessageBus bus,
@@ -41,6 +43,7 @@ sealed class VatSysHooks(
     AudioHook? _hook;
     CoordHook? _coordHook;
     MicHook? _micHook;
+    bool _lineCalls; // line calls can be captured with this vatSys
 
     /// <summary>Hooks vatSys. Call on vatSys's UI thread.</summary>
     public void Start()
@@ -127,7 +130,7 @@ sealed class VatSysHooks(
 
     void StartFrequency()
     {
-        var hook = new AudioHook(playback.Finalizer, playback.Replayer.TransmissionOutput, bus, time, loggerFactory.CreateLogger<AudioHook>());
+        var hook = new AudioHook(capture, playback.Replayer.TransmissionOutput, bus, loggerFactory.CreateLogger<AudioHook>());
         _hook = hook;
         _stopActions.Push(() =>
         {
@@ -152,8 +155,8 @@ sealed class VatSysHooks(
             return;
         }
 
-        playback.EnableCoord();
-        var hook = new CoordHook(playback.CoordRecorder!, playback.Replayer.LineCallOutput, loggerFactory.CreateLogger<CoordHook>());
+        _lineCalls = true;
+        var hook = new CoordHook(capture, playback.Replayer.LineCallOutput, loggerFactory.CreateLogger<CoordHook>());
         _coordHook = hook;
         _stopActions.Push(() =>
         {
@@ -172,10 +175,8 @@ sealed class VatSysHooks(
             return;
         }
 
-        playback.EnableOwnTransmissions(new VatSysMicrophone());
-        // Without line calls, your side of a line call has nowhere to go: a recorder that drops it
-        var coord = playback.CoordRecorder ?? new CoordRecorder(DiscardingSink.Instance, bus, time);
-        var hook = new MicHook(playback.OwnTx!, coord, effects, loggerFactory.CreateLogger<MicHook>());
+        var hook = new MicHook(new OwnVoiceInput(capture, new VatSysMicrophone()), capture, _lineCalls, effects,
+            loggerFactory.CreateLogger<MicHook>());
         _micHook = hook;
         _stopActions.Push(() =>
         {
@@ -284,15 +285,13 @@ sealed class VatSysHooks(
 
     void OnAfvDisconnected(object? sender, EventArgs e) => Guard(() =>
     {
-        _hook?.ResetTaps();
-        playback.OnAfvDisconnected();
+        bus.Publish(new AfvDisconnected());
         alerts.Reset();
     });
 
     void OnNetworkDisconnected(object? sender, EventArgs e) => Guard(() =>
     {
-        _hook?.ResetTaps();
-        playback.OnNetworkDisconnected();
+        bus.Publish(new NetworkDisconnected());
         alerts.Reset();
     });
 

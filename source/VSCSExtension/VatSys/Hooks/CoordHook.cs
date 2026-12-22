@@ -2,7 +2,7 @@ using System;
 using Microsoft.Extensions.Logging;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
-using VSCSExtension.Core.Playback.Audio;
+using VSCSExtension.Core.Capture;
 
 namespace VSCSExtension.VatSys.Hooks;
 
@@ -14,21 +14,23 @@ namespace VSCSExtension.VatSys.Hooks;
 /// </summary>
 internal sealed class CoordHook : IDisposable
 {
-    private readonly CoordRecorder recorder;
+    private readonly ICaptureWriter writer;
     private readonly ISampleProvider player;
     private readonly ILogger logger;
     private readonly object sync = new object();
     private object? protocol;
     private Delegate? subscription;
     private MixingSampleProvider? mixer;
+    private readonly object audioSync = new object();
+    private short[] samples = new short[4800]; // under audioSync
 
-    /// <param name="recorder">Hears the line audio.</param>
+    /// <param name="writer">Where the line audio goes.</param>
     /// <param name="player">Where line calls are replayed, put in the lines' mixer.</param>
     /// <param name="logger">Where diagnostics go.</param>
-    public CoordHook(CoordRecorder recorder, ISampleProvider player, ILogger logger)
+    public CoordHook(ICaptureWriter writer, ISampleProvider player, ILogger logger)
     {
         this.logger = logger;
-        this.recorder = recorder;
+        this.writer = writer;
         this.player = player;
     }
 
@@ -63,13 +65,18 @@ internal sealed class CoordHook : IDisposable
                 m?.AddMixerInput(player);
             }
         }
-        recorder.Tick();
     }
 
     private void OnAudio(MumbleSharp.Model.User user, byte[] audio)
     {
         if (user == null || audio == null) return;
-        recorder.Feed(user.Name, audio, audio.Length);
+        if (string.IsNullOrEmpty(user.Name)) return;
+        lock (audioSync)
+        {
+            if (samples.Length < audio.Length / 2) samples = new short[audio.Length / 2];
+            var count = CaptureFormat.FromPcm16(audio, 0, audio.Length, samples);
+            writer.Audio(SourceId.RemoteLine(user.Name), samples, count);
+        }
     }
 
     public void Unhook()
@@ -82,7 +89,6 @@ internal sealed class CoordHook : IDisposable
             protocol = null;
             mixer = null;
         }
-        recorder.Reset();
     }
 
     public void Dispose()

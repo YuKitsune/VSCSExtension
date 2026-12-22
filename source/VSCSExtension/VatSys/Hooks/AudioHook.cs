@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 using NAudio.Wave.SampleProviders;
 using NAudio.Wave;
 using VSCSExtension.Core.Messaging;
-using VSCSExtension.Core.Playback.Audio;
+using VSCSExtension.Core.Capture;
 
 namespace VSCSExtension.VatSys.Hooks;
 
@@ -17,26 +17,23 @@ namespace VSCSExtension.VatSys.Hooks;
 /// </summary>
 internal sealed class AudioHook : IDisposable
 {
-    private readonly IRecordingSink sink;
+    private readonly ICaptureWriter writer;
     private readonly ISampleProvider player;
     private readonly IMessageBus bus;
-    private readonly TimeProvider time;
     private readonly ILogger logger;
     private readonly Dictionary<ReceiverSampleProvider, ReceiverTap> taps = new Dictionary<ReceiverSampleProvider, ReceiverTap>();
     private readonly object tickLock = new object();
     private SoundcardSampleProvider? current;
 
-    /// <param name="sink">Where the transmissions the receivers record go.</param>
+    /// <param name="writer">Where what the receivers hear goes.</param>
     /// <param name="player">Where transmissions are replayed, put in the mix.</param>
-    /// <param name="bus">Where the receivers publish what they hear.</param>
-    /// <param name="time">The time.</param>
+    /// <param name="bus">Where the receivers publish a station blocking the controller.</param>
     /// <param name="logger">Where diagnostics go.</param>
-    public AudioHook(IRecordingSink sink, ISampleProvider player, IMessageBus bus, TimeProvider time, ILogger logger)
+    public AudioHook(ICaptureWriter writer, ISampleProvider player, IMessageBus bus, ILogger logger)
     {
-        this.sink = sink;
+        this.writer = writer;
         this.player = player;
         this.bus = bus;
-        this.time = time;
         this.logger = logger;
     }
 
@@ -80,7 +77,7 @@ internal sealed class AudioHook : IDisposable
                 switch (sources[i])
                 {
                     case ReceiverSampleProvider receiver:
-                        var tap = new ReceiverTap(receiver, sink, bus, time, logger);
+                        var tap = new ReceiverTap(receiver, writer, bus, logger);
                         sources[i] = tap;
                         taps[receiver] = tap;
                         break;
@@ -126,15 +123,6 @@ internal sealed class AudioHook : IDisposable
         foreach (var tap in taps.Values) tap.Detach();
         taps.Clear();
         current = null;
-    }
-
-    /// <summary>Drops the transmissions the receivers are recording now. Safe from any thread.</summary>
-    public void ResetTaps()
-    {
-        lock (tickLock)
-        {
-            foreach (var tap in taps.Values) tap.ResetRecording();
-        }
     }
 
     public void Dispose()

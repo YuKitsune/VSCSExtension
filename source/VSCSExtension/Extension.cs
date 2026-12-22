@@ -8,6 +8,7 @@ using VSCSExtension.Core.Activity;
 using VSCSExtension.Core.Afk;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
+using VSCSExtension.Core.Capture;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Playback;
@@ -113,6 +114,9 @@ public class Extension : IExtension
             .AddSingleton<IAlertOutput, VatSysAlertOutput>()
             .AddSingleton<IRequestBreak, VatSysRequestBreak>()
             .AddSingleton<AfkService>()
+            .AddSingleton<CapturePipeline>()
+            .AddSingleton<ICaptureWriter>(sp => sp.GetRequiredService<CapturePipeline>())
+            .AddSingleton<CaptureContextFeed>()
             .AddSingleton<PlaybackService>()
             .AddSingleton<AlertService>()
             .AddSingleton<AudioActivityTracker>()
@@ -144,6 +148,8 @@ public class Extension : IExtension
         // Before anything starts, so they hear every start and end
         serviceProvider.GetRequiredService<AudioActivityTracker>();
         serviceProvider.GetRequiredService<AudioEffects>();
+        serviceProvider.GetRequiredService<PlaybackService>();
+        serviceProvider.GetRequiredService<CapturePipeline>();
 
         // Follow vatSys's frequencies, lines, and connection.
         // The services started here undo it all when the extension host disposes them after StopAsync.
@@ -151,6 +157,7 @@ public class Extension : IExtension
         serviceProvider.GetRequiredService<VatSysRadioProvider>().Start();
         serviceProvider.GetRequiredService<VatSysSessionProvider>().Start();
         serviceProvider.GetRequiredService<VatSysSelectedPilotProvider>().Start();
+        serviceProvider.GetRequiredService<CaptureContextFeed>().Start();
 
         // Before the web server, so that the first UI to connect gets their state
         serviceProvider.GetRequiredService<AfkService>().Start();

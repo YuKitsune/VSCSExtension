@@ -5,9 +5,12 @@ using VSCSExtension.Core.Activity;
 using VSCSExtension.Core.Activity.Messages;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Alerts.Messages;
+using VSCSExtension.Core.Capture;
+using VSCSExtension.Core.Capture.Messages;
 using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Coordination.Messages;
 using VSCSExtension.Core.Playback;
+using VSCSExtension.Core.Pcm;
 using VSCSExtension.Core.Playback.Audio;
 using VSCSExtension.Core.Playback.Messages;
 using VSCSExtension.Core.Radio.Messages;
@@ -96,14 +99,15 @@ public sealed class AudioActivityTests : IDisposable
     [Fact]
     public void AReceivedTransmission_EndsAfterItsHangover()
     {
-        var recorder = new ClipRecorder(DiscardingSink.Instance, _bus, _time);
-        var block = new float[480];
+        var segmenter = new MarkedSegmenter(_bus, _ => { });
+        var now = _time.GetUtcNow().UtcDateTime;
+        var block = new short[480];
 
-        recorder.OnCallsignsChanged(["QFA1"], 118_500_000);
-        recorder.Process(block, 0, block.Length);
-        recorder.OnCallsignsChanged([], 118_500_000);
+        segmenter.Speakers(["QFA1"], 118_500_000, whileTransmitting: false, now);
+        segmenter.Audio(block, block.Length, now);
+        segmenter.Speakers([], 118_500_000, whileTransmitting: false, now);
         var duringHangover = _tracker.Activity;
-        for (var i = 0; i * block.Length <= ClipRecorder.HangoverSamples; i++) recorder.Process(block, 0, block.Length);
+        for (var i = 0; i * block.Length <= MarkedSegmenter.HangoverSamples; i++) segmenter.Audio(block, block.Length, now);
 
         duringHangover.ShouldBe(AudioActivity.Receiving);
         _tracker.Activity.ShouldBe(AudioActivity.None);
@@ -112,10 +116,11 @@ public sealed class AudioActivityTests : IDisposable
     [Fact]
     public void AReceivedTransmission_Ends_WhenItsReceiverGoes()
     {
-        var recorder = new ClipRecorder(DiscardingSink.Instance, _bus, _time);
-        recorder.OnCallsignsChanged(["QFA1"], 118_500_000);
+        var segmenter = new MarkedSegmenter(_bus, _ => { });
+        var now = _time.GetUtcNow().UtcDateTime;
+        segmenter.Speakers(["QFA1"], 118_500_000, whileTransmitting: false, now);
 
-        recorder.Abandon();
+        segmenter.Discard();
 
         _tracker.Activity.ShouldBe(AudioActivity.None);
     }
@@ -123,13 +128,13 @@ public sealed class AudioActivityTests : IDisposable
     [Fact]
     public void LineAudio_EndsOnceNoneHasArrivedForAMoment()
     {
-        var recorder = new CoordRecorder(DiscardingSink.Instance, _bus, _time);
+        var capture = new CaptureProcessor(_bus, _time, NullLogger.Instance);
 
-        recorder.Feed("ML-BIK_CTR", new byte[960], 960);
-        recorder.Tick();
+        capture.Audio(SourceId.OwnLine, new short[480], 480);
+        capture.Tick();
         var arriving = _tracker.Activity;
-        _time.Advance(CoordRecorder.StreamTimeout);
-        recorder.Tick();
+        _time.Advance(VoiceSegmenter.StreamTimeout);
+        capture.Tick();
 
         arriving.ShouldBe(AudioActivity.LineAudio);
         _tracker.Activity.ShouldBe(AudioActivity.None);
@@ -174,8 +179,7 @@ public sealed class AudioActivityTests : IDisposable
     [Fact]
     public void AReplay_IsOn_WhilePlaying_AndNotWhilePaused()
     {
-        using var playback = new PlaybackService(new FakeSettingsProvider<PlaybackSettings>(), new FakeRadioProvider(),
-            new CoordinationService([new FakeCoordinationProvider("vatsys")], _bus), new FakeSessionProvider(), _bus, _time,
+        using var playback = new PlaybackService(new FakeSettingsProvider<PlaybackSettings>(), _bus, _time,
             NullLogger<PlaybackService>.Instance);
         var now = _time.GetUtcNow().UtcDateTime;
         var clip = new Clip(playback.Recordings.NextId(), now.AddSeconds(-1), now, 118_500_000, null,

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Concentus.Enums;
 using Concentus.Structs;
 
-namespace VSCSExtension.Core.Playback.Audio;
+namespace VSCSExtension.Core.Pcm;
 
 /// <summary>
 /// Compresses clips in memory with the Opus codec Concentus 1.1.7 (pure C#, merged into the extension by ILRepack).

@@ -1,4 +1,4 @@
-namespace VSCSExtension.Core.Playback.Audio;
+namespace VSCSExtension.Core.Capture;
 
 /// <summary>The controller's microphone, as it goes out on the frequencies. Can be read on any thread, quickly.</summary>
 public interface IMicrophone

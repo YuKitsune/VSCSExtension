@@ -1,6 +1,8 @@
 using Shouldly;
 using VSCSExtension.Core.Playback.Audio;
 
+using VSCSExtension.Core.Pcm;
+
 namespace VSCSExtension.Tests;
 
 public class PcmBufferTests

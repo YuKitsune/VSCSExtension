@@ -14,6 +14,8 @@ using VSCSExtension.Core.Radar;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Remote;
 
+using VSCSExtension.Core.Capture.Messages;
+
 namespace VSCSExtension.Tests;
 
 public class RemoteHubTests
@@ -35,8 +37,8 @@ public class RemoteHubTests
     {
         var coordination = new CoordinationService([_vatSys], _bus);
         var afk = new AfkService(_requestBreak, _bus, _time, NullLogger<AfkService>.Instance);
-        var playback = _playback = new PlaybackService(new FakeSettingsProvider<PlaybackSettings>(), _radio, coordination, _session,
-            _bus, _time, NullLogger<PlaybackService>.Instance);
+        var playback = _playback = new PlaybackService(new FakeSettingsProvider<PlaybackSettings>(), _bus, _time,
+            NullLogger<PlaybackService>.Instance);
         var alerts = new AlertService(new FakeSettingsProvider<AlertSettings>(), new FakeAlertOutput(), _radio, _bus, _time,
             NullLogger<AlertService>.Instance);
         var effects = new AudioEffects(new FakeSettingsProvider<EffectsSettings>(), _bus, _time,

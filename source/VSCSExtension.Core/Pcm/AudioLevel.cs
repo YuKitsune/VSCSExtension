@@ -1,6 +1,6 @@
 using System;
 
-namespace VSCSExtension.Core.Playback.Audio;
+namespace VSCSExtension.Core.Pcm;
 
 public static class AudioLevel
 {

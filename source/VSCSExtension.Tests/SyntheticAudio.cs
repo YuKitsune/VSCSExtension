@@ -1,4 +1,8 @@
-using VSCSExtension.Core.Playback.Audio;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
+using VSCSExtension.Core.Capture;
+using VSCSExtension.Core.Capture.Messages;
+using VSCSExtension.Core.Pcm;
 
 namespace VSCSExtension.Tests;
 
@@ -54,10 +58,67 @@ static class SyntheticAudio
     public static float[] Then(this float[] first, params float[][] rest) => [.. first, .. rest.SelectMany(r => r)];
 }
 
-/// <summary>Keeps every recording it is given.</summary>
-sealed class RecordingSink : IRecordingSink
+/// <summary>
+/// Capture as the taps drive it: a <see cref="CaptureProcessor"/> on a fake clock, fed in 10 ms blocks, keeping what it
+/// publishes.
+/// </summary>
+sealed class CaptureHarness
 {
-    public List<RawRecording> Recordings { get; } = [];
+    public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 22, 4, 0, 0, TimeSpan.Zero));
+    public ImmediateMessageBus Bus { get; } = new();
+    public CaptureProcessor Capture { get; }
+    public List<CapturedRecording> Recordings { get; } = [];
+    public List<object> Published { get; } = [];
 
-    public void Add(RawRecording recording) => Recordings.Add(recording);
+    public CaptureHarness()
+    {
+        Capture = new CaptureProcessor(Bus, Time, NullLogger.Instance);
+        Bus.Subscribe<RecordingCaptured>(m => Recordings.Add(m.Recording));
+        Bus.Subscribe<IncomingTransmissionStarted>(Published.Add);
+        Bus.Subscribe<IncomingTransmissionEnded>(Published.Add);
+        Bus.Subscribe<LineAudioStarted>(Published.Add);
+        Bus.Subscribe<LineAudioEnded>(Published.Add);
+        Bus.Subscribe<LineSpeechStarted>(Published.Add);
+        Bus.Subscribe<CaptureWiped>(Published.Add);
+    }
+
+    public DateTime Now => Time.GetUtcNow().UtcDateTime;
+
+    /// <summary>What the controller and their lines are.</summary>
+    public void Context(params CallLine[] lines) => Capture.Context(new CaptureContext("ML-BIK_CTR", "BIK", [124_400_000], lines));
+
+    /// <summary>
+    /// Each source's audio side by side, 10 ms at a time, as the taps write it: receivers as AFV's mix, lines as PCM.
+    /// Ticks every 100 ms, as the pipeline does.
+    /// </summary>
+    public void Play(params (SourceId Source, float[] Audio)[] streams)
+    {
+        var length = streams.Max(s => s.Audio.Length);
+        var samples = new short[SyntheticAudio.Block];
+        for (var at = 0; at < length; at += SyntheticAudio.Block)
+        {
+            foreach (var (source, audio) in streams)
+            {
+                if (at >= audio.Length) continue;
+                var count = Math.Min(SyntheticAudio.Block, audio.Length - at);
+                if (source.Kind == SourceKind.Receiver) CaptureFormat.FromMix(audio, at, count, samples);
+                else CaptureFormat.FromPcm16(SyntheticAudio.Pcm16(audio[at..(at + count)]), 0, count * 2, samples);
+                Capture.Audio(source, samples, count);
+            }
+
+            Advance(TimeSpan.FromMilliseconds(10));
+        }
+    }
+
+    /// <summary>Lets time pass, ticking every 100 ms.</summary>
+    public void Advance(TimeSpan by)
+    {
+        var until = Now + by;
+        while (Now < until)
+        {
+            var step = TimeSpan.FromMilliseconds(10) < until - Now ? TimeSpan.FromMilliseconds(10) : until - Now;
+            Time.Advance(step);
+            if (Now.Ticks / TimeSpan.TicksPerMillisecond % 100 == 0) Capture.Tick();
+        }
+    }
 }

@@ -1,48 +1,48 @@
 using Microsoft.Extensions.Time.Testing;
 using Shouldly;
-using VSCSExtension.Core.Playback;
-using VSCSExtension.Core.Playback.Audio;
+using VSCSExtension.Core.Capture;
+using VSCSExtension.Core.Capture.Messages;
+using VSCSExtension.Core.Pcm;
 using static VSCSExtension.Tests.SyntheticAudio;
 
 namespace VSCSExtension.Tests;
 
 /// <summary>
-/// Pins how a line call's utterances become one recording today: mixed on one timeline, pauses kept, frequency audio that
-/// bled into the line left out, and each side brought up to the same level.
+/// How a line call's utterances become one recording: mixed on one timeline, pauses kept, frequency audio that bled into
+/// the line left out, and each side brought up to the same level.
 /// </summary>
-public sealed class CoordConversationTests
+public sealed class LineCallAssemblerTests
 {
     const uint Frequency = 124_400_000;
 
-    static readonly CoordLineInfo[] San = [new("SAN", "Hotline", IsOpen: true)];
-    static readonly CoordLineInfo[] NoLines = [];
+    static readonly CallLine[] San = [new("SAN", "Hotline", IsOpen: true)];
+    static readonly CallLine[] NoLines = [];
 
     readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 22, 4, 0, 0, TimeSpan.Zero));
     readonly DateTime _start;
-    readonly RecordingSink _sink = new();
-    readonly ClipStore _store;
-    readonly CoordConversation _conversation;
+    readonly List<RawRecording> _calls = [];
+    readonly List<RecentTransmission> _transmissions = [];
+    readonly LineCallAssembler _assembler;
 
-    public CoordConversationTests()
+    public LineCallAssemblerTests()
     {
         _start = _time.GetUtcNow().UtcDateTime;
-        _store = new ClipStore(_time);
-        _conversation = new CoordConversation(_sink, _store, _time);
+        _assembler = new LineCallAssembler(() => _transmissions, _calls.Add);
     }
 
     DateTime At(double seconds) => _start + TimeSpan.FromSeconds(seconds);
 
-    // Playback ticks the conversation every 200 ms with the lines open then
-    void Until(double seconds, CoordLineInfo[] lines)
+    // Capture ticks the assembler with the lines open then
+    void Until(double seconds, CallLine[] lines)
     {
         while (_time.GetUtcNow().UtcDateTime < At(seconds))
         {
             _time.Advance(TimeSpan.FromMilliseconds(200));
-            _conversation.Tick(lines, lineAudio: false);
+            _assembler.Tick(lines, lineAudio: false, _time.GetUtcNow().UtcDateTime);
         }
     }
 
-    // What CoordRecorder hands on: someone's utterance, at a speech level (real RMS)
+    // What a VoiceSegmenter hands on: someone's utterance, at a speech level (real RMS)
     RawRecording Said(string who, double from, double seconds, double level, bool own = false) => new()
     {
         Pcm = Stored(Tone(seconds, amplitude: level * Math.Sqrt(2))),
@@ -52,10 +52,9 @@ public sealed class CoordConversationTests
         IsOwn = own,
     };
 
-    // A transmission kept on a frequency, from who
-    void Transmission(string callsign, double from, double seconds) => _store.Add(new Clip(_store.NextId(), At(from),
-        At(from + seconds), Frequency, null, [new FrequencyParticipant(callsign, null, Frequency)], false, [],
-        Samples(seconds)));
+    // A transmission captured on a frequency, from who
+    void Transmission(string callsign, double from, double seconds) => _transmissions.Add(new RecentTransmission(Frequency,
+        At(from), At(from + seconds), [callsign], SpeechLevel: 0, Rms: 0, IsOwn: false));
 
     static bool Silent(PcmBuffer pcm, double at) =>
         Enumerable.Range(Samples(at), Block).All(i => pcm[i] == 0);
@@ -64,13 +63,13 @@ public sealed class CoordConversationTests
     public void BothSides_AreMixedOnOneTimeline_WithThePausesKept()
     {
         Until(1, San);
-        _conversation.Add(Said("SAN", 0, 1, 0.1));
+        _assembler.Add(Said("SAN", 0, 1, 0.1), _time.GetUtcNow().UtcDateTime);
         Until(2.5, San);
-        _conversation.Add(Said("ML-BIK_CTR", 1.5, 1, 0.1, own: true));
+        _assembler.Add(Said("ML-BIK_CTR", 1.5, 1, 0.1, own: true), _time.GetUtcNow().UtcDateTime);
         Until(3, San);
         Until(10, NoLines);
 
-        var call = _sink.Recordings.ShouldHaveSingleItem();
+        var call = _calls.ShouldHaveSingleItem();
         call.StartUtc.ShouldBe(At(0));
         call.EndUtc.ShouldBe(At(2.5));
         call.Pcm.Length.ShouldBe(Samples(2.5));
@@ -87,10 +86,10 @@ public sealed class CoordConversationTests
     public void ACall_WhereOnlyTheControllerSpoke_IsTheirOwn()
     {
         Until(1, San);
-        _conversation.Add(Said("ML-BIK_CTR", 0, 1, 0.1, own: true));
+        _assembler.Add(Said("ML-BIK_CTR", 0, 1, 0.1, own: true), _time.GetUtcNow().UtcDateTime);
         Until(10, NoLines);
 
-        var call = _sink.Recordings.ShouldHaveSingleItem();
+        var call = _calls.ShouldHaveSingleItem();
         call.IsOwn.ShouldBeTrue();
         call.Participants.ShouldBe([new CallParticipant("SAN")]);
     }
@@ -99,25 +98,25 @@ public sealed class CoordConversationTests
     public void ALongPause_WhileTheLineIsOpen_IsStillOneCall()
     {
         Until(1, San);
-        _conversation.Add(Said("SAN", 0, 1, 0.1));
+        _assembler.Add(Said("SAN", 0, 1, 0.1), _time.GetUtcNow().UtcDateTime);
         Until(11, San);
-        _conversation.Add(Said("SAN", 10, 1, 0.1));
+        _assembler.Add(Said("SAN", 10, 1, 0.1), _time.GetUtcNow().UtcDateTime);
         Until(20, NoLines);
 
-        _sink.Recordings.ShouldHaveSingleItem().Pcm.Length.ShouldBe(Samples(11));
+        _calls.ShouldHaveSingleItem().Pcm.Length.ShouldBe(Samples(11));
     }
 
     [Fact]
     public void WithoutLines_A4SecondGap_SplitsTheCall_AndTheSpeakersAreWhoItWasWith()
     {
         Until(1, NoLines);
-        _conversation.Add(Said("SAN", 0, 1, 0.1));
+        _assembler.Add(Said("SAN", 0, 1, 0.1), _time.GetUtcNow().UtcDateTime);
         Until(7, NoLines);
-        _conversation.Add(Said("WOL", 6, 1, 0.1));
+        _assembler.Add(Said("WOL", 6, 1, 0.1), _time.GetUtcNow().UtcDateTime);
         Until(15, NoLines);
 
-        _sink.Recordings.Select(r => r.Participants!.Single()).ShouldBe([new CallParticipant("SAN"), new CallParticipant("WOL")]);
-        _sink.Recordings.ShouldAllBe(r => r.Line == null);
+        _calls.Select(r => r.Participants!.Single()).ShouldBe([new CallParticipant("SAN"), new CallParticipant("WOL")]);
+        _calls.ShouldAllBe(r => r.Line == null);
     }
 
     [Fact]
@@ -126,7 +125,7 @@ public sealed class CoordConversationTests
         Until(2, San);
         Until(10, NoLines);
 
-        var call = _sink.Recordings.ShouldHaveSingleItem();
+        var call = _calls.ShouldHaveSingleItem();
         call.IsSilent.ShouldBeTrue();
         call.StartUtc.ShouldBe(At(0.2));
         call.EndUtc.ShouldBe(At(2));
@@ -140,10 +139,10 @@ public sealed class CoordConversationTests
         // SAN keyed up with the line open: heard on frequency, and on the line
         Transmission("SAN", 0, 1);
         Until(1, San);
-        _conversation.Add(Said("SAN", 0, 1, 0.1));
+        _assembler.Add(Said("SAN", 0, 1, 0.1), _time.GetUtcNow().UtcDateTime);
         Until(10, NoLines);
 
-        _sink.Recordings.ShouldHaveSingleItem().IsSilent.ShouldBeTrue();
+        _calls.ShouldHaveSingleItem().IsSilent.ShouldBeTrue();
     }
 
     [Theory]
@@ -153,10 +152,10 @@ public sealed class CoordConversationTests
     {
         Transmission("QFA1", 0, 1);
         Until(1, NoLines);
-        _conversation.Add(Said("SAN", 0, 1, level));
+        _assembler.Add(Said("SAN", 0, 1, level), _time.GetUtcNow().UtcDateTime);
         Until(10, NoLines);
 
-        _sink.Recordings.Count.ShouldBe(kept ? 1 : 0);
+        _calls.Count.ShouldBe(kept ? 1 : 0);
     }
 
     [Theory]
@@ -166,9 +165,9 @@ public sealed class CoordConversationTests
     public void EachSide_IsBroughtUpToTheSameLevel(double level, double mixed)
     {
         Until(1, NoLines);
-        _conversation.Add(Said("SAN", 0, 1, level));
+        _assembler.Add(Said("SAN", 0, 1, level), _time.GetUtcNow().UtcDateTime);
         Until(10, NoLines);
 
-        AudioLevel.Speech(_sink.Recordings.Single().Pcm).ShouldBe(mixed, mixed * 0.05);
+        AudioLevel.Speech(_calls.Single().Pcm).ShouldBe(mixed, mixed * 0.05);
     }
 }

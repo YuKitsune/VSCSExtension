@@ -19,8 +19,8 @@ public sealed class ArchitectureTests
 
     static readonly Assembly CoreAssembly = typeof(IMessageBus).Assembly;
 
-    // Every module may use these
-    static readonly string[] Shared = [Core, $"{Core}.Messaging"];
+    // Every module may use these: the bus, and the audio types capture and playback share (PCM, Opus, levels)
+    static readonly string[] Shared = [Core, $"{Core}.Messaging", $"{Core}.Pcm"];
 
     // The adapter between the UI and the modules: rule 6 lets it depend on every module
     static readonly string[] Adapters = [$"{Core}.Remote"];
@@ -28,15 +28,11 @@ public sealed class ArchitectureTests
     // Rule 2's violations today, as "type -> the module it reaches into"
     static readonly string[] ModulesReachingIntoOtherModules =
     [
-        // Step 4: the capture pipeline
-        "VSCSExtension.Core.Playback.Audio.OwnTxRecorder -> VSCSExtension.Core.Radio",
-        "VSCSExtension.Core.Playback.Audio.OwnTxRecorder -> VSCSExtension.Core.Session",
-        // Step 6: Playback becomes a module
-        "VSCSExtension.Core.Playback.PlaybackService -> VSCSExtension.Core.Coordination",
-        "VSCSExtension.Core.Playback.PlaybackService -> VSCSExtension.Core.Radio",
-        "VSCSExtension.Core.Playback.PlaybackService -> VSCSExtension.Core.Session",
         // Step 7: providers publish state
         "VSCSExtension.Core.Alerts.AlertService -> VSCSExtension.Core.Radio",
+        "VSCSExtension.Core.Capture.CaptureContextFeed -> VSCSExtension.Core.Coordination",
+        "VSCSExtension.Core.Capture.CaptureContextFeed -> VSCSExtension.Core.Radio",
+        "VSCSExtension.Core.Capture.CaptureContextFeed -> VSCSExtension.Core.Session",
     ];
 
     // Rule 5's violations today
@@ -74,7 +70,7 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
-    public void Rule5_MessagesAreSealedImmutableRecords()
+    public void Rule5_MessagesAreSealedOrAbstractImmutableRecords()
     {
         var violations = CoreAssembly.GetTypes()
             .Where(t => t.Namespace?.EndsWith(".Messages", StringComparison.Ordinal) == true)
@@ -195,7 +191,8 @@ public sealed class ArchitectureTests
     {
         // A record has a compiler-made EqualityContract
         var isRecord = type.GetProperty("EqualityContract", BindingFlags.NonPublic | BindingFlags.Instance) is not null;
-        if (!type.IsSealed || !isRecord) return false;
+        // Abstract, for a message that carries one of several kinds (a participant on a frequency, or on a line)
+        if (!(type.IsSealed || type.IsAbstract) || !isRecord) return false;
 
         // Every property is read-only or init-only, and every field is read-only
         var properties = type.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);

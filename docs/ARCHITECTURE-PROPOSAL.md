@@ -173,8 +173,8 @@ sequenceDiagram
     Bus->>Fx: quiet
     Note over Fx: starts the resume delay
 
-    Note over Pipe: 350 ms hangover ends: utterance closed<br/>TransmissionAssembler keeps the loudest copy<br/>Encoder → Opus, immutable Clip
-    Pipe->>Bus: RecordingCaptured(clip)
+    Note over Pipe: 350 ms hangover ends: utterance closed<br/>TransmissionAssembler keeps the loudest copy<br/>encoded to Opus
+    Pipe->>Bus: RecordingCaptured(recording)
     Bus->>PB: RecordingCaptured
     Note over PB: adds it to the store (under its lock)
     PB->>Bus: RecordingsChanged(recordings)
@@ -283,36 +283,43 @@ flowchart LR
     VS --> LA
     TA -- "recent transmissions<br/>(for the bleed check)" --> LA
     TA & LA --> EN
-    EN --> BUS[("bus: RecordingCaptured(clip)")]
+    EN --> BUS[("bus: RecordingCaptured(recording)")]
     MS & VS -. "facts: …Started/Ended,<br/>Blocking…" .-> BUS
 ```
 
 ### The parts
 
-**`CaptureEvent`** is the only thing that crosses from an audio thread, written to one
-`Channel<CaptureEvent>`:
+**`ICaptureWriter`** is all a tap sees of capture. Writing copies the samples into a pooled buffer, stamps the time,
+and puts a `CaptureEvent` on one `Channel<CaptureEvent>`, so no capture logic runs on an audio thread:
 
 ```csharp
-abstract record CaptureEvent(SourceId Source, DateTime AtUtc);
-sealed record AudioCaptured(SourceId Source, DateTime AtUtc, PooledPcm Pcm) : CaptureEvent(Source, AtUtc); // 16-bit mono 48 kHz, stored units
-sealed record SpeakersChanged(SourceId Source, DateTime AtUtc, uint FrequencyHz, IReadOnlyList<string> Callsigns, bool WhileTransmitting) : CaptureEvent(Source, AtUtc);
-sealed record GateChanged(SourceId Source, DateTime AtUtc, bool Open) : CaptureEvent(Source, AtUtc);
-// Control, written by the Capture module from the bus loop: in-band, so it is ordered with the audio
-sealed record Wipe(WipeKind Kind) : CaptureEvent(SourceId.Control, default);
-sealed record ContextChanged(CaptureContext Context) : CaptureEvent(SourceId.Control, default); // lines, transmit frequencies, callsign
-sealed record Tick(DateTime NowUtc) : CaptureEvent(SourceId.Control, default);
+public interface ICaptureWriter
+{
+    void Audio(SourceId source, short[] samples, int count);   // mono 48 kHz, copied
+    void Speakers(SourceId source, uint frequencyHz, IReadOnlyList<string> callsigns, bool whileTransmitting);
+    void Gate(SourceId source, bool open);                     // own voice: sending on frequency
+    void Gone(SourceId source);                                // drop what it was saying
+    void Context(CaptureContext context);                      // callsign, position, transmit frequencies, lines
+}
 ```
 
-`SourceId` names the kind of source and its instance: `Receiver(frequency, transceiver)`, `OwnFrequency`,
-`OwnLine`, and `RemoteLine(user)`.
+The events inside the pipeline (`AudioCaptured`, `SpeakersChanged`, `GateChanged`, `SourceGone`, `ContextChanged`,
+`WipeRequested`, `Ticked`) are internal to Capture.
+
+`SourceId` names the kind of source and its instance: `Receiver(key)` (one per tap), `OwnFrequency`, `OwnLine`, and
+`RemoteLine(user)`. The kind also says the units: receivers and own frequency audio are in stored (headroom-scaled)
+units, as they are kept. Line audio is in real units, because the voice detector's thresholds are real levels; the
+`VoiceSegmenter` scales an utterance to stored units when it closes it.
 
 **Taps** (in `VSCSExtension`, the only audio code that knows vatSys):
 
-- Each tap converts its source's format to the pipeline's format (16-bit mono 48 kHz, with the headroom scaling),
-  takes a buffer from an `ArrayPool`, and writes the event.
+- Each tap converts its source's format (`CaptureFormat`: AFV's float mix, or 16-bit PCM) and writes it.
 - The receiver tap also keeps the silencing it does today, because that must happen in the audio path. It reports
-  `WhileTransmitting` on its speaker markers, and Core works out Blocked from that.
-- Taps hold no recorder and do not know the bus.
+  `WhileTransmitting` on its speaker markers, and Core works out Blocked from that. Until step 5 it also still
+  publishes `BlockingStarted/Ended` itself.
+- The microphone tap gives its audio to `OwnVoiceInput` (Core). That follows push to talk (`IMicrophone`), writes the
+  gate, and applies the gain AFV sends at.
+- Taps hold no recorder.
 
 **Attachments** replace the five hand-written "has vatSys replaced the object I hooked?" checks:
 
@@ -325,38 +332,46 @@ The AFV soundcard (receiver taps, frequency replay), the AFV mic mix (mic tap, m
 tap), Mumble's mixer (line replay) and Mumble's mic mix (line mic tap) each become one declaration, ticked by one
 timer.
 
-**Segmenters** (Core) are pure. They take events, give back utterances and facts, and have no threads, no locks,
-no bus, no clock other than the events' times, and no vatSys:
+**`CaptureProcessor`** is the pipeline's logic, single-threaded. `CapturePipeline` runs it on its thread; tests call it
+directly, as an `ICaptureWriter` that handles each call at once.
 
-| Segmenter | For | Cuts by | Today's code |
+**Segmenters** (Core) take events and give back utterances, and have no threads, no locks, no clock other than the
+events' times, and no vatSys. They publish the start/end facts of what they see:
+
+| Segmenter | For | Cuts by | Was |
 |---|---|---|---|
 | `MarkedSegmenter` | Each AFV receiver | AFV's speaker markers: 150 ms pre-roll, 350 ms hangover, 250 ms minimum, 90 s split | `ClipRecorder` |
-| `GatedSegmenter` | Own voice, on frequency and on a line | The gate (sending on frequency, or to a line), and stream timeout | `OwnTxRecorder`, `MicHook.OnCoordMic` |
-| `VoiceSegmenter` | Each remote line user | Level against its noise floor (the existing VAD) | `CoordRecorder.Stream` |
+| `GatedSegmenter` | Own voice on frequency | The gate, and a 400 ms stream timeout. Stamped with the frequencies, callsign and position from `CaptureContext` when its audio starts | `OwnTxRecorder` |
+| `VoiceSegmenter` | Each voice on a line, the controller's own included | Level against its noise floor (the existing VAD). vatSys's line mic has no gate: it sends an open mic | `CoordRecorder.Stream` |
 
-**Assemblers** (Core) are also pure and single-threaded:
+**Assemblers** (Core) are also single-threaded:
 
-- **`TransmissionAssembler`** receives every receiver's and the own voice's utterances.
-  - It collapses copies of one transmission from several transceivers to the loudest, before encoding (so copies
-    are never encoded).
-  - It drops silence, and stamps the controller's own transmissions with their frequencies and callsign from the
-    latest `CaptureContext`.
-  - It keeps a short index of recent transmissions (times, callsigns, speech level) for the bleed check.
-- **`LineCallAssembler`** is today's `CoordConversation`. A call starts and ends by the lines in `CaptureContext`
-  (which arrives in-band whenever `LinesChanged` is published), and by line audio still arriving. The bleed check
-  runs against the transmission index, not the store. It mixes both sides (a pure `Mix(utterances)`), and logs
-  silent calls.
+- **`TransmissionAssembler`** receives every receiver's and the own voice's transmissions.
+  - It drops silence, but never the controller's own, which it keeps at once.
+  - It holds a received transmission until no receiver on its frequency is still receiving (at most 2 s), then keeps
+    the loudest of the copies of it (same frequency, overlapping, a callsign in common). Copies are never encoded, and
+    a copy that arrives after one was kept is dropped.
+  - It keeps an index of the transmissions kept in the last 10 minutes (times, callsigns, speech level) for the bleed
+    check.
+- **`LineCallAssembler`** is today's `CoordConversation`. A call starts and ends by the lines in `CaptureContext`,
+  and by line audio still arriving. The bleed check (`CallBleed`) runs against the transmission index, not the
+  store. It mixes both sides, and logs silent calls.
 
-**Encoder**: Opus-encodes, builds an immutable `Clip`, and publishes `RecordingCaptured(clip)`.
+**Encoding**: the processor Opus-encodes each recording kept and publishes `RecordingCaptured(CapturedRecording)`:
+the times, who, the flags, the Opus frames and the speech level. Capture assigns no ids: Playback makes the `Clip`.
 
-**Wiping**, for privacy, becomes ordered instead of counted. When the Capture module sees `NetworkDisconnected` or
-`AfvDisconnected`, it writes `Wipe` into the channel. The pipeline drops everything in progress of that kind and
-publishes `CaptureWiped(kind)`. Playback wipes its store when it receives `CaptureWiped`. Because the pipeline
-publishes in order, every `RecordingCaptured` from before the wipe arrives before `CaptureWiped`, and none from
-after. `ClipFinalizer`'s discard counters, its own thread and its locks all go.
+**Context**: `CaptureContext` (callsign, position ID, transmit frequencies, the hotlines and coldlines with a call on
+them) goes into the channel in-band. Until the providers publish their state (step 7), `CaptureContextFeed` reads
+them and writes it whenever they change.
 
-**Time without audio:** a timer writes `Tick(now)` into the channel every 100 ms, so streams that stop still close.
-Tests write the ticks themselves.
+**Wiping**, for privacy, becomes ordered instead of counted. When `CapturePipeline` sees `AfvDisconnected` (wipe the
+transmissions) or `NetworkDisconnected` (wipe everything), it writes a wipe into the channel. The pipeline drops
+everything in progress of that kind and publishes `CaptureWiped(kind)`. Playback wipes its store when it receives
+`CaptureWiped`. Because the pipeline publishes in order, every `RecordingCaptured` from before the wipe arrives before
+`CaptureWiped`, and none from after. `ClipFinalizer`'s discard counters, its own thread and its locks all go.
+
+**Time without audio:** a timer writes a tick into the channel every 100 ms, so streams that stop still close.
+Tests tick the processor themselves.
 
 ### What gets simpler
 
@@ -365,11 +380,11 @@ Tests write the ticks themselves.
 | Recording logic on four kinds of thread (AFV audio, mic capture, Mumble network, timers), plus the finalizer's thread | Copying on the audio threads, and everything else on one pipeline thread |
 | Locks in `CoordRecorder`, `OwnTxRecorder`, `CoordConversation`, `ClipFinalizer`, `ClipStore`, `AudioHook` | None in the pipeline. `ClipStore`'s lock stays only where the replayer reads on an audio thread |
 | `ReceiverTap` holds a `ClipRecorder` and the bus | The tap copies, silences and marks |
-| `OwnTxRecorder` reads `IRadioProvider` and `ISessionProvider` | The assembler reads the in-band `CaptureContext` |
+| `OwnTxRecorder` reads `IRadioProvider` and `ISessionProvider` | The segmenter reads the in-band `CaptureContext` |
 | `CoordConversation` reads `ClipStore`, and is ticked by `PlaybackService` with lines from `CoordinationService` | Lines arrive in-band, and the bleed check uses the assembler's index |
 | `PlaybackService` exposes `Finalizer`, `Replayer`, `CoordRecorder`, `OwnTx` and `Enable*` for the hooks | Playback exposes nothing to the taps. The replay outputs are the only objects the edge attaches |
 | Discard counters to drop a recording encoded during a wipe | An in-band `Wipe`, and `CaptureWiped` after it |
-| Testing a recorder needs fakes of the bus, the sink and the providers | Push events, read utterances |
+| Testing a recorder needs fakes of the bus, the sink and the providers | Push audio, read utterances, on a fake clock |
 
 ## Audio activity, and the media effects
 
@@ -487,10 +502,10 @@ Each step builds and ships on its own, and the behaviour stays the same.
    the effects' four dependencies and the polled getters behind them.
 3. **Characterisation tests** for `ClipRecorder`, `OwnTxRecorder`, `CoordRecorder`, `CoordConversation` and the
    finalizer's dedupe, run on synthetic audio. They pin today's behaviour before the port.
-4. **The capture pipeline, one source at a time.** Add the channel, the pipeline thread and the encoder, then move
-   own voice (`GatedSegmenter`), then the receivers (`MarkedSegmenter`, `TransmissionAssembler`), then the lines
-   (`VoiceSegmenter`, `LineCallAssembler`). After each, the old recorder for that source is deleted. Then add the
-   in-band wipe, and delete `ClipFinalizer`'s counters.
+4. **The capture pipeline.** Add the channel, the pipeline thread and the encoder, the segmenters and assemblers for
+   own voice, the receivers and the lines, and the in-band wipe. Point the taps at `ICaptureWriter`, and make
+   Playback keep what `RecordingCaptured` brings. Delete the old recorders, `CoordConversation` and `ClipFinalizer`.
+   (Done in one step: the recorders shared the finalizer and the store, so none could move alone.)
 5. **Attachments:** rewrite the hooks as attachments and taps, split up `VatSysHooks`, and move the mains noise to the
    edge.
 6. **Playback** becomes a module (store, replayer, handlers). The keybinds and handoffs move to messages, and

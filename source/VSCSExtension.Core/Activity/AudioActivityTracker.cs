@@ -1,5 +1,6 @@
 using VSCSExtension.Core.Activity.Messages;
 using VSCSExtension.Core.Alerts.Messages;
+using VSCSExtension.Core.Capture.Messages;
 using VSCSExtension.Core.Coordination.Messages;
 using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Playback.Messages;

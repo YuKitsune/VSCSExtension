@@ -1,19 +1,20 @@
 using VSCSExtension.Core.Alerts.Messages;
 using System.Collections.Generic;
 using System;
+using System.Linq;
 using GeoVR.Client;
 using GeoVR.Shared;
 using Microsoft.Extensions.Logging;
 using NAudio.Wave;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Messaging;
-using VSCSExtension.Core.Playback.Audio;
+using VSCSExtension.Core.Capture;
 
 namespace VSCSExtension.VatSys.Hooks;
 
 /// <summary>
 /// Sits in AFV's soundcard mixer in place of one receiver. Passes its audio straight through
-/// unchanged and copies it to a <see cref="ClipRecorder"/>.
+/// unchanged and writes a copy to capture (<see cref="ICaptureWriter"/>), with AFV's markers of who is transmitting.
 /// <para>
 /// Blocked transmissions: while you transmit, AFV mutes the receivers you're transmitting on, and a muted
 /// receiver drops every packet (SoundcardSampleProvider.AddOpusSamples), so a station transmitting at the
@@ -26,7 +27,10 @@ namespace VSCSExtension.VatSys.Hooks;
 /// </summary>
 internal sealed class ReceiverTap : ISampleProvider
 {
-    private readonly ClipRecorder recorder;
+    private static int lastId;
+    private readonly ICaptureWriter writer;
+    private readonly SourceId source = SourceId.Receiver("rx" + System.Threading.Interlocked.Increment(ref lastId));
+    private short[] samples = new short[4800]; // audio thread only
     private readonly ILogger logger;
     private readonly IMessageBus bus;
     private volatile bool detached;
@@ -36,16 +40,15 @@ internal sealed class ReceiverTap : ISampleProvider
     private bool blocking;             // a station is blocking your transmission on it right now, under blockingSync
 
     /// <param name="receiver">The receiver it stands in for.</param>
-    /// <param name="sink">Where the transmissions it records go.</param>
-    /// <param name="bus">Where <see cref="BlockingStarted"/>, <see cref="BlockingEnded"/> and the recorder's messages are published.</param>
-    /// <param name="time">The time.</param>
+    /// <param name="writer">Where what it hears goes.</param>
+    /// <param name="bus">Where <see cref="BlockingStarted"/> and <see cref="BlockingEnded"/> are published.</param>
     /// <param name="logger">Where diagnostics go.</param>
-    public ReceiverTap(ReceiverSampleProvider receiver, IRecordingSink sink, IMessageBus bus, TimeProvider time, ILogger logger)
+    public ReceiverTap(ReceiverSampleProvider receiver, ICaptureWriter writer, IMessageBus bus, ILogger logger)
     {
         Receiver = receiver;
         this.bus = bus;
         this.logger = logger;
-        recorder = new ClipRecorder(sink, bus, time);
+        this.writer = writer;
         receiver.ReceivingCallsignsChanged += Receiver_ReceivingCallsignsChanged;
     }
 
@@ -59,12 +62,20 @@ internal sealed class ReceiverTap : ISampleProvider
         int n = Receiver.Read(buffer, offset, count);
         if (!detached)
         {
-            try { recorder.Process(buffer, offset, n); }
-            catch (Exception ex) { logger.LogWarning("tap process failed: {Error}", ex.GetType().Name); recorder.RequestReset(); }
+            try { Write(buffer, offset, n); }
+            catch (Exception ex) { logger.LogWarning("tap write failed: {Error}", ex.GetType().Name); }
         }
         // What AFV itself would have played while you transmit: nothing.
         if (silencing && n > 0) Array.Clear(buffer, offset, n);
         return n;
+    }
+
+    // The mix, in stored units
+    private void Write(float[] buffer, int offset, int count)
+    {
+        if (count <= 0) return;
+        if (samples.Length < count) samples = new short[count];
+        writer.Audio(source, samples, CaptureFormat.FromMix(buffer, offset, count, samples));
     }
 
     private void FollowTransmit()
@@ -111,13 +122,12 @@ internal sealed class ReceiverTap : ISampleProvider
                     if (!string.IsNullOrEmpty(own) && string.Equals(c, own, StringComparison.OrdinalIgnoreCase)) continue;
                     others.Add(c);
                 }
-                recorder.OnCallsignsChanged(others, Receiver.Frequency);
+                writer.Speakers(source, Receiver.Frequency, others, whileTransmitting: true);
                 SetBlocking(others.Count > 0 ? others[0] : null);
-                if (others.Count > 0) recorder.MarkBlockedWhileTransmitting();
                 return;
             }
             SetBlocking(null);
-            recorder.OnCallsignsChanged(callsigns ?? [], Receiver.Frequency);
+            writer.Speakers(source, Receiver.Frequency, callsigns?.ToList() ?? [], whileTransmitting: false);
         }
         catch (Exception ex) { logger.LogWarning("tap event failed: {Error}", ex.GetType().Name); }
     }
@@ -155,13 +165,11 @@ internal sealed class ReceiverTap : ISampleProvider
         if (tx) Receiver.Mute = true;
     }
 
-    public void ResetRecording() => recorder.RequestReset();
-
     public void Detach()
     {
         detached = true;
         Receiver.ReceivingCallsignsChanged -= Receiver_ReceivingCallsignsChanged;
-        recorder.Abandon();
+        writer.Gone(source);
         // The bare receiver goes back in the mix: it must not be left un-muted mid-transmission.
         try { GiveMuteBack(); } catch (Exception ex) { logger.LogWarning("tap re-mute failed: {Error}", ex.GetType().Name); }
     }

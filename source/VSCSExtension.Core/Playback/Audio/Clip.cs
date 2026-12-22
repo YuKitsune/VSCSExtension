@@ -2,6 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
+using VSCSExtension.Core.Pcm;
+
+using VSCSExtension.Core.Capture.Messages;
+
 namespace VSCSExtension.Core.Playback.Audio;
 
 /// <summary>
@@ -107,13 +111,4 @@ public sealed class Clip
             frames = null;
         }
     }
-}
-
-public static class AudioFormat
-{
-    public const int SampleRate = 48000;
-    public const int OpusFrameSize = 960; // 20 ms
-
-    /// <summary>Stored audio is scaled down by this much so loud AFV audio doesn't clip in 16-bit.</summary>
-    public const float StorageHeadroom = 8f;
 }
