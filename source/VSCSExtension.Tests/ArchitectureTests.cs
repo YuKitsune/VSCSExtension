@@ -11,8 +11,8 @@ namespace VSCSExtension.Tests;
 /// <item>Core never references vatSys, CefSharp or WinForms.</item>
 /// <item>A Core module depends only on itself, the shared parts (Core's root, Messaging, Pcm), and other modules'
 /// Messages.</item>
-/// <item>Only VSCSExtension.VatSys uses vatSys's types; only its Attachments (and VatSysBridge) AFV's and
-/// Mumble's.</item>
+/// <item>Only VSCSExtension.VatSys uses vatSys's types; only its Attachments (and VatSysBridge) those of Audio for
+/// VATSIM (AFV) and Mumble.</item>
 /// <item>The taps use nothing in Core but the capture contracts.</item>
 /// <item>Messages are sealed or abstract immutable records.</item>
 /// <item>Only RemoteHub (and the composition root) may depend on every module.</item>
@@ -47,7 +47,8 @@ public sealed class ArchitectureTests
     [
     ];
 
-    // vatSys's own assemblies, and AFV's and Mumble's, which vatSys uses for the radios and the lines
+    // vatSys's own assemblies, and those of Audio for VATSIM (AFV, the GeoVR client) and Mumble, which vatSys uses for
+    // the radios and the lines
     static readonly string[] VatSysAssemblies = ["vatSys", "VATSYSControls"];
     static readonly string[] AfvAndMumbleAssemblies = ["GeoVR.Client", "GeoVR.Shared", "MumbleSharp"];
 
