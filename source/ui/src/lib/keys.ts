@@ -17,8 +17,6 @@ export type KeyBinding = {
     label: string[];
     /** A smaller line under the label, if any. */
     caption?: string;
-    /** Shown on hover. */
-    title?: string;
     color: ButtonColor;
     /** Any colour (#rrggbb) in place of color, such as the vatSys profile's. */
     customColor?: string;
@@ -55,7 +53,6 @@ export function bindLine(line: CoordinationLine, {blink, lineColours}: BindingCo
         id: `line/${line.key.provider}/${line.key.id}`,
         label: line.label,
         caption: LINE_CAPTIONS[line.type],
-        title: line.callsign ?? undefined,
         color,
         customColor: custom,
         highlight,
@@ -72,7 +69,6 @@ export function bindAtisMonitor(monitor: AtisMonitor): KeyBinding {
     return {
         id: `atis/${monitor.callsign}`,
         label: [monitor.aerodrome],
-        title: monitor.callsign,
         color: monitor.receive ? "green" : "gray",
         press: () => void pressAtisMonitor(monitor),
     };

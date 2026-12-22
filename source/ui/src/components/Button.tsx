@@ -31,7 +31,6 @@ export type ButtonProps = {
     disabled?: boolean;
     softDisabled?: boolean;
     highlight?: ButtonHighlightColor;
-    title?: string;
     style?: CSSProperties;
     /**
      * Any colour (#rrggbb) in place of color, such as a vatSys profile's. The bevel and the text colour are made from
@@ -141,7 +140,6 @@ function Button(props: ButtonProps) {
             onPointerCancel={props.onPointerCancel}
             onLostPointerCapture={props.onLostPointerCapture}
             disabled={props.disabled}
-            title={props.title}
         >
             {props.highlight === undefined ? (
                 content

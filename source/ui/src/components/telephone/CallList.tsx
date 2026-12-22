@@ -70,7 +70,7 @@ function CallStatus({call}: {call: CallRecord}) {
               ? [outgoingX, "Outgoing, unanswered"]
               : [outgoing, "Outgoing"];
 
-    return <img src={src} alt={label} title={label} className="flex-1 min-h-0 max-h-6" draggable={false} />;
+    return <img src={src} alt={label} className="flex-1 min-h-0 max-h-6" draggable={false} />;
 }
 
 // The coldline to call a call's position again: its own line if that is a coldline, or else the coldline to the same

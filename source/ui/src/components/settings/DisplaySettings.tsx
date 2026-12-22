@@ -26,14 +26,14 @@ function DisplaySettings() {
             <div className="h-full flex flex-col">
                 <SectionHeading>Zoom</SectionHeading>
                 <div className="px-3 py-3 flex flex-row items-center gap-3 [&>button]:h-16">
-                    <Button color="gray" className="w-16 text-2xl" title="Zoom out" onClick={() => void zoomOut()}>
+                    <Button color="gray" className="w-16 text-2xl" onClick={() => void zoomOut()}>
                         −
                     </Button>
                     <p className="w-16 text-center text-lg font-semibold">{Math.round(zoom * 100)}%</p>
-                    <Button color="gray" className="w-16 text-2xl" title="Zoom in" onClick={() => void zoomIn()}>
+                    <Button color="gray" className="w-16 text-2xl" onClick={() => void zoomIn()}>
                         +
                     </Button>
-                    <Button color="gray" className="w-20 text-sm" title="Reset zoom" onClick={() => void resetZoom()}>
+                    <Button color="gray" className="w-20 text-sm" onClick={() => void resetZoom()}>
                         <p>
                             Reset
                             <br />
@@ -50,7 +50,6 @@ function DisplaySettings() {
                             <Button
                                 color={fullscreen ? "blue" : "cyan"}
                                 className="text-sm"
-                                title="F11"
                                 onClick={() => void toggleFullscreen()}
                             >
                                 <p>
@@ -64,7 +63,6 @@ function DisplaySettings() {
                             <Button
                                 color={alwaysOnTop ? "blue" : "cyan"}
                                 className="text-sm"
-                                title="Keep the VSCS above other windows"
                                 onClick={() => void toggleAlwaysOnTop()}
                             >
                                 <p>

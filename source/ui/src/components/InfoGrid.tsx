@@ -19,15 +19,14 @@ function InfoGrid() {
         <div className="grid w-full h-full min-w-0" style={{gridTemplateColumns: "25% 32.5% 42.5%"}}>
             <div
                 className={clsx("info-grid-cell", !connected && "text-red-700")}
-                title={linked ? connection : "Not connected to vatSys"}
             >
                 {connection}
             </div>
-            <div className="info-grid-cell" title={position}>
+            <div className="info-grid-cell">
                 {position}
                 {frequency !== "" && ` (${frequency})`}
             </div>
-            <div className="info-grid-cell uppercase" title={error}>
+            <div className="info-grid-cell uppercase">
                 {error}
             </div>
         </div>

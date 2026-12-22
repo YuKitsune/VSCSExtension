@@ -79,7 +79,6 @@ function InputLevelMeter() {
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(level * 100)}
-            title={error ?? "Microphone level"}
             className={clsx(
                 "relative w-4 h-full border-2 rounded overflow-hidden flex flex-col",
                 peak >= RED ? "border-red-700" : "border-gray-600",

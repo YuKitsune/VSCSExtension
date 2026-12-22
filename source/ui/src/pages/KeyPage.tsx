@@ -81,7 +81,6 @@ function KeyPage() {
                             <Button
                                 color="gray"
                                 className="w-full h-full text-sm"
-                                title="The next page of keys"
                                 onClick={() => setPage({of: id, index: (index + 1) % pages})}
                             >
                                 <p className="leading-5">

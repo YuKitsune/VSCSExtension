@@ -71,7 +71,6 @@ function Vscs() {
                         <Button
                             color={menu === "telephone" ? "blue" : "cyan"}
                             className="h-16 shrink-0 flex justify-center items-center"
-                            title="Telephone: the directory and the call list"
                             onClick={() => (menu === "telephone" ? closeMenu() : openMenu("telephone"))}
                         >
                             <img src={telephone} alt="Telephone" className="h-[4.5rem] w-[4.5rem]" draggable={false} />

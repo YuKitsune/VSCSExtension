@@ -8,7 +8,7 @@ import ButtonLabel from "./ButtonLabel.tsx";
  * anything else a key can be bound to.
  */
 function Key({binding}: {binding: KeyBinding}) {
-    const {label, caption, title, color, customColor, highlight, disabled, press} = binding;
+    const {label, caption, color, customColor, highlight, disabled, press} = binding;
     return (
         <Button
             color={color}
@@ -20,7 +20,6 @@ function Key({binding}: {binding: KeyBinding}) {
                 color === "gray" ? "p-1.5" : "p-[calc(0.375rem+1px)]",
                 disabled && "text-gray-500",
             )}
-            title={title}
             onClick={press}
         >
             <ButtonLabel label={label} />
