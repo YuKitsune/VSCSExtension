@@ -63,8 +63,9 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
         return () => window.removeEventListener("keydown", onKey);
     }, [isFiltered]);
 
-    // Adds the chosen stations one after another. Those that fail stay chosen, with what went wrong; when all are
-    // added, the dialog closes.
+    // Adds the chosen stations one after another, each with the frequencies AFV groups with it (ML-GUN_CTR brings
+    // ML-BLA_CTR), as vatSys's own add frequency page does by default. Those that fail stay chosen, with what went
+    // wrong; when all are added, the dialog closes.
     const add = async () => {
         if (chosen.length === 0) return;
         setBusy(true);
@@ -73,7 +74,7 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
         const errors: string[] = [];
         for (const name of chosen) {
             try {
-                await transport.invoke("radio_add", {name, group: false});
+                await transport.invoke("radio_add", {name, group: true});
             } catch (e) {
                 failed.push(name);
                 errors.push(`${name}: ${message(e)}`);
