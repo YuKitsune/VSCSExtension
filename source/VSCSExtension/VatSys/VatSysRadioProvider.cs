@@ -26,6 +26,11 @@ namespace VSCSExtension.VatSys;
 /// Transmitting on one frequency alone moves TX there for the transmission, in one change, and gives back the TX the
 /// controller had when the transmission is over (when vatSys says it stopped transmitting: a PTT key may still be down).
 /// </para>
+/// <para>
+/// vatSys adds the frequencies while it takes more (<see cref="VatSysBridge.VatSysMaxFrequencies"/>). Past that, they are
+/// put on its VSCS as it does (<see cref="VatSysBridge.AddToVscsPastLimit"/>), so there is no limit. They stay when the
+/// extension stops, as any frequency the controller added: vatSys drives and removes them as its own.
+/// </para>
 /// </remarks>
 sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
 {
@@ -53,12 +58,16 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
     bool _shouldRefreshAgain;
     bool _shouldFollowFrequencies;
 
-    // What this vatSys lacks for additional frequencies, and for transmitting on one frequency alone, or null
+    // What this vatSys lacks for additional frequencies, for transmitting on one frequency alone, and for more
+    // frequencies than it takes, or null
     static readonly Lazy<string?> AdditionalMissing = new(VatSysBridge.ValidateAdditionalFrequencies);
     static readonly Lazy<string?> SwitchTransmitMissing = new(VatSysBridge.ValidateSwitchTransmit);
 
+    static readonly Lazy<string?> AddPastLimitMissing = new(VatSysBridge.ValidateAddPastLimit);
+
     static bool IsAdditionalSupported => AdditionalMissing.Value is null;
     static bool IsSwitchTransmitSupported => SwitchTransmitMissing.Value is null;
+    static bool IsAddPastLimitSupported => AddPastLimitMissing.Value is null;
 
     // vatSys's PTT keys set Audio.Transmitting, whose setter keys the radio (AFV) and raises TransmittingChanged. vatSys
     // has no public way to do this, so BeginTransmitting sets it as the keys do.
@@ -126,6 +135,12 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
         {
             _logger.LogWarning("Transmitting on one frequency alone cannot work with vatSys {Version} ({Missing})",
                 VatSysBridge.VatSysVersion, switchMissing);
+        }
+
+        if (AddPastLimitMissing.Value is { } addPastLimitMissing)
+        {
+            _logger.LogWarning("vatSys {Version} takes {Max} frequencies at most: more cannot work with it ({Missing})",
+                VatSysBridge.VatSysVersion, VatSysBridge.VatSysMaxFrequencies, addPastLimitMissing);
         }
 
         Refresh(shouldFollowFrequencies: true);
@@ -451,10 +466,60 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
                 throw new InvalidOperationException("Connect to VATSIM to add frequencies");
             }
 
-            // As vatSys's own add frequency page does. The frequencies arrive through VSCSFrequenciesChanged.
+            // The frequencies arrive through VSCSFrequenciesChanged. The look-up is not waited for: a UI's commands run
+            // one at a time, and ending a transmission must not wait for the network.
+            _logger.LogInformation("Adding the frequencies of {Station} (group: {Group})", name, group);
+            if (IsAddPastLimitSupported)
+            {
+                _ = AddFrequenciesOf(name, group);
+                return;
+            }
+
+            // As vatSys's own add frequency page does, with its limit
             Audio.LoadFrequency(name, group);
-            _logger.LogInformation("Asked vatSys to add the frequencies of {Station} (group: {Group})", name, group);
         });
+    }
+
+    // Looks up a station's frequencies and puts them on vatSys's VSCS, as vatSys's own add frequency page does (which
+    // stops at its limit)
+    async Task AddFrequenciesOf(string station, bool group)
+    {
+        try
+        {
+            var frequencies = await VatSysBridge.LookUpFrequencies(station, group).ConfigureAwait(false);
+            await VatSysThread.Run(() =>
+            {
+                // The extension stopped, or the controller disconnected (vatSys then clears its VSCS), meanwhile
+                if (!_isStarted || !Network.IsConnected)
+                {
+                    return;
+                }
+
+                foreach (var frequency in frequencies ?? [])
+                {
+                    AddToVscs(frequency);
+                }
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Cannot add the frequencies of {Station}", station);
+        }
+    }
+
+    // Has vatSys put the frequency on its VSCS while it takes more, and puts it there past its limit. Call on vatSys's UI
+    // thread.
+    void AddToVscs(VSCSFrequency frequency)
+    {
+        if (!IsAddPastLimitSupported || Audio.VSCSFrequencies.Count < VatSysBridge.VatSysMaxFrequencies)
+        {
+            VatSysBridge.AddToVscs(frequency);
+            return;
+        }
+
+        LogHandlerErrors(VatSysBridge.AddToVscsPastLimit(frequency));
+        _logger.LogInformation("{Name} is past vatSys's limit: {Count} frequencies are on the VSCS now",
+            frequency.Name, Audio.VSCSFrequencies.Count);
     }
 
     // Puts an additional frequency on vatSys's VSCS, at the transceiver sites of the stations' frequencies, as vatSys
@@ -472,7 +537,7 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
             throw new InvalidOperationException($"{name} uses the transceivers of your frequencies: add one of them first");
         }
 
-        VatSysBridge.AddToVscs(VatSysBridge.NewFrequency(name, hz, PrimaryFrequency(stations), stations));
+        AddToVscs(VatSysBridge.NewFrequency(name, hz, PrimaryFrequency(stations), stations));
         _logger.LogInformation("Added the additional frequency {Name} ({Frequency})", name, hz);
     }
 
@@ -764,7 +829,7 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
     {
         foreach (var error in errors)
         {
-            _logger.LogWarning(error, "A handler of a frequency's TX failed");
+            _logger.LogWarning(error, "A handler of vatSys's frequencies or their TX failed");
         }
     }
 

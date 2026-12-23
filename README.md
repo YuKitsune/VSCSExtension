@@ -71,6 +71,8 @@ The VSCS of vatSys is hidden. To show it again, select **Windows** > **Default V
     - **Additional**: The additional frequencies from the settings.
 3. Select **Add**.
 
+You can add more than the 8 frequencies that vatSys normally allows.
+
 Select **Rx** to receive on a frequency, and **Tx** to transmit on it.
 Hold **Tx** to momentarily transmit on that frequency.
 To remove a frequency, select its name.

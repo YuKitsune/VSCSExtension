@@ -10,6 +10,8 @@ function TabButton(props: {
     active: boolean;
     hidden: boolean;
     side?: "bottom" | "right";
+    /** Blue, for something going on in its page while another is shown. */
+    isHighlighted?: boolean;
     onClick?: () => void;
 }) {
     const joined = props.active && !props.hidden;
@@ -33,7 +35,8 @@ function TabButton(props: {
                                   : "bg-gradient-to-t from-gray-300 to-[#B5BBC6]",
                           )
                         : clsx(
-                              "z-0 bg-gray-300 border-r-gray-700 border-b-gray-700 active:border-r-gray-100 active:border-b-gray-100",
+                              "z-0 border-r-gray-700 border-b-gray-700 active:border-r-gray-100 active:border-b-gray-100",
+                              props.isHighlighted ? "bg-[#5B95F9]" : "bg-gray-300",
                               right
                                   ? "border-t-gray-100 active:border-t-gray-700"
                                   : "border-l-gray-100 active:border-t-gray-700 active:border-l-gray-700",
