@@ -392,14 +392,14 @@ sealed class WebServer : IDisposable
         finally
         {
             _clients.TryRemove(id, out _);
-            // A UI that goes while holding push to talk lets go of it
+            // A UI that goes while transmitting ends its transmission
             try
             {
                 await _hub.ClientDisconnected(id.ToString("N"));
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Cannot release push to talk for a VSCS UI that disconnected");
+                _logger.LogError(ex, "Cannot end the transmission of a VSCS UI that disconnected");
             }
             _logger.LogInformation("A VSCS UI disconnected from {Address}", remote);
         }

@@ -20,7 +20,10 @@ public enum StationSource
     OwnPosition,
 
     /// <summary>The profile: another sector in its Sectors.xml.</summary>
-    Profile
+    Profile,
+
+    /// <summary>The extension's settings: an additional frequency, which is no station on the network.</summary>
+    Additional
 }
 
 /// <summary>
@@ -33,7 +36,7 @@ public enum StationSource
 /// </remarks>
 public interface IRadioProvider
 {
-    /// <summary>The frequencies on the VSCS now.</summary>
+    /// <summary>The frequencies on the VSCS now, in its order.</summary>
     IReadOnlyList<RadioStation> GetStations();
 
     /// <summary>True while the controller is transmitting (PTT is held).</summary>
@@ -53,17 +56,25 @@ public interface IRadioProvider
     /// <summary>
     /// Adds a station's frequencies to the VSCS. They arrive later, through <see cref="RadioStationsChanged"/>.
     /// </summary>
-    /// <param name="stationName">The station's name (a callsign, e.g. "SY-N_APP").</param>
+    /// <param name="stationName">The station's name (a callsign, e.g. "SY-N_APP"), or an additional frequency's name.</param>
     /// <param name="group">Add every frequency of the station's group, not only the station's own.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     Task AddStation(string stationName, bool group, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Presses or releases push to talk, as the controller's PTT key does: while pressed, the controller transmits on the
-    /// frequencies with TX on. Releasing only ends a transmission that this started, never one from the PTT key.
+    /// Begins transmitting, as the controller's PTT key does: on the frequencies with TX on, or, given
+    /// <paramref name="stationId"/>, on that frequency alone: TX moves there for the transmission, and the TX the
+    /// controller had comes back when it is over. Nothing happens if the PTT key is transmitting already, but on one
+    /// frequency alone that is refused.
     /// </summary>
-    Task SetPushToTalk(bool pressed, CancellationToken cancellationToken);
+    Task BeginTransmitting(string? stationId, CancellationToken cancellationToken);
 
-    /// <summary>Removes a frequency from the VSCS. It goes, through <see cref="StationsChanged"/>.</summary>
+    /// <summary>
+    /// Ends the transmission <see cref="BeginTransmitting"/> began, never one from the PTT key. Nothing happens if there
+    /// is none.
+    /// </summary>
+    Task EndTransmitting(CancellationToken cancellationToken);
+
+    /// <summary>Removes a frequency from the VSCS. It goes, through <see cref="RadioStationsChanged"/>.</summary>
     Task RemoveStation(string stationId, CancellationToken cancellationToken);
 }

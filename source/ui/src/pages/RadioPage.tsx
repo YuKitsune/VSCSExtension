@@ -5,7 +5,8 @@ import AddFrequencyDialog from "../components/AddFrequencyDialog.tsx";
 import Button from "../components/Button.tsx";
 import RemoveFrequencyDialog from "../components/RemoveFrequencyDialog.tsx";
 import {useBlockedFlash} from "../lib/blink.ts";
-import {setReceive, setTransmit, useVscsStore} from "../lib/store.ts";
+import {setReceive, useVscsStore} from "../lib/store.ts";
+import {useTxKey} from "../lib/tx-key.ts";
 import type {RadioStation} from "../lib/types.ts";
 
 /** With this many frequencies, the Add tile goes: the radio panel has room for two columns of them. */
@@ -74,7 +75,7 @@ function AddFrequencyTile({split, onClick}: {split: boolean; onClick: () => void
 
 // From the vacs client (components/radio/FrequencyObject.tsx), without the callsign of who is transmitting. Pressing the
 // name (onSelect) offers to remove the frequency. The name flashes red (blockedFlash) while a station blocks the
-// controller on it.
+// controller on it. A click on Tx turns TX on or off; holding it transmits on that frequency alone (useTxKey).
 function FrequencyObject(props: {
     station: RadioStation;
     transmitting: boolean;
@@ -87,6 +88,7 @@ function FrequencyObject(props: {
     const observer = useVscsStore(state => state.session.connected && !state.session.canTransmit);
     const rxActive = station.receiving;
     const txActive = transmitting && station.transmit;
+    const tx = useTxKey(station, !observer);
 
     return (
         <div
@@ -132,13 +134,14 @@ function FrequencyObject(props: {
             </div>
             <div className="border border-l-0 border-t-0 border-gray-800 rounded-br-md">
                 <Button
-                    color={station.transmit ? (txActive ? "cornflower" : "emerald") : "gray"}
+                    // Blue while held, until the transmission starts, as push to talk
+                    color={tx.isHeld && !txActive ? "blue" : station.transmit ? (txActive ? "cornflower" : "emerald") : "gray"}
                     className={clsx(
-                        "h-full w-full !outline-0 !rounded-none !rounded-br-md flex justify-center items-center font-semibold text-lg",
+                        "h-full w-full !outline-0 !rounded-none !rounded-br-md flex justify-center items-center font-semibold text-lg touch-none select-none",
                         observer && "text-gray-500",
                     )}
                     disabled={observer}
-                    onClick={() => void setTransmit(station, !station.transmit)}
+                    {...tx.handlers}
                 >
                     Tx
                 </Button>

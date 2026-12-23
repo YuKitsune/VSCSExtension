@@ -119,12 +119,22 @@ sealed class FakeRadioProvider : IRadioProvider
         return Task.CompletedTask;
     }
 
-    /// <summary>Every press (true) and release (false) of push to talk, in order.</summary>
-    public List<bool> PushToTalk { get; } = [];
+    /// <summary>Every transmission begun (true) and ended (false), in order.</summary>
+    public List<bool> Transmissions { get; } = [];
 
-    public Task SetPushToTalk(bool pressed, CancellationToken cancellationToken)
+    /// <summary>The frequency each transmission begun was on alone (null: those with TX on), in order.</summary>
+    public List<string?> TransmissionStations { get; } = [];
+
+    public Task BeginTransmitting(string? stationId, CancellationToken cancellationToken)
     {
-        PushToTalk.Add(pressed);
+        Transmissions.Add(true);
+        TransmissionStations.Add(stationId);
+        return Task.CompletedTask;
+    }
+
+    public Task EndTransmitting(CancellationToken cancellationToken)
+    {
+        Transmissions.Add(false);
         return Task.CompletedTask;
     }
 

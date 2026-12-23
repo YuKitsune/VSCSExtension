@@ -6,16 +6,16 @@ import type {StationOption} from "../lib/types.ts";
 import Button from "./Button.tsx";
 import List from "./telephone/List.tsx";
 
-// The lists the dialog shows: the controller's own position's stations, or the profile's other sectors (from
-// Sectors.xml)
-type Shown = "own" | "profile";
+// The lists the dialog shows: the controller's own position's stations, the profile's other sectors (from
+// Sectors.xml), or the additional frequencies (from the extension's settings)
+type Shown = "own" | "profile" | "additional";
 
 // The characters of a callsign or a position ID (A-Z, 0-9, - and _), and the frequency's point
 const FILTER_CHARACTERS = /^[A-Z0-9_.-]$/;
 
 // Adds a station's frequencies to the VSCS. It opens on the controller's own position's stations. The profile's other
-// sectors, a long list, have a filter typed on keys of its own, so a tablet's keyboard does not come up (a computer's
-// keys type into it too). Any number can be chosen, from either list, and are added together.
+// sectors, a long list, have a filter under the tabs, typed on keys of its own, so a tablet's keyboard does not come up
+// (a computer's keys type into it too). Any number can be chosen, from any list, and are added together.
 function AddFrequencyDialog(props: {onClose: () => void}) {
     const [options, setOptions] = useState<StationOption[] | undefined>();
     // The stations chosen to add, in the order they were chosen
@@ -42,14 +42,15 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
 
     const own = options?.filter(o => o.source === "ownPosition") ?? [];
     const profile = options?.filter(o => o.source === "profile") ?? [];
+    const additional = options?.filter(o => o.source === "additional") ?? [];
     // The own position's stations, unless there are none
     const shown: Shown = shownList ?? (own.length > 0 || profile.length === 0 ? "own" : "profile");
-    const filtered = shown === "profile";
-    const listed = filtered ? profile.filter(o => matches(o, filter)) : own;
+    const isFiltered = shown === "profile";
+    const listed = isFiltered ? profile.filter(o => matches(o, filter)) : shown === "own" ? own : additional;
 
     // A computer's keys type into the filter, as its own keys do
     useEffect(() => {
-        if (!filtered) return;
+        if (!isFiltered) return;
         const onKey = (e: KeyboardEvent) => {
             if (e.ctrlKey || e.altKey || e.metaKey) return;
             if (e.key === "Backspace") setFilter(f => f.slice(0, -1));
@@ -60,7 +61,7 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [filtered]);
+    }, [isFiltered]);
 
     // Adds the chosen stations one after another. Those that fail stay chosen, with what went wrong; when all are
     // added, the dialog closes.
@@ -119,20 +120,26 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
                                 active={shown === "profile"}
                                 onClick={() => show("profile")}
                             />
-                            {filtered && (
-                                // Typed on the keys under the list: not a text field, which would bring up a tablet's
-                                // keyboard
-                                <div className="h-full grow min-w-0 px-2 flex items-center bg-yellow-50 border-2 border-t-gray-700 border-l-gray-700 border-r-gray-100 border-b-gray-100 rounded font-semibold">
-                                    {filter === "" ? (
-                                        <span className="truncate font-normal text-slate-500">
-                                            Callsign, position or frequency
-                                        </span>
-                                    ) : (
-                                        <span className="truncate">{filter}</span>
-                                    )}
-                                </div>
-                            )}
+                            <ListButton
+                                label={`Additional (${additional.length})`}
+                                active={shown === "additional"}
+                                onClick={() => show("additional")}
+                            />
                         </div>
+
+                        {isFiltered && (
+                            // Typed on the keys under the list: not a text field, which would bring up a tablet's
+                            // keyboard
+                            <div className="h-10 shrink-0 px-2 flex items-center bg-yellow-50 border-2 border-t-gray-700 border-l-gray-700 border-r-gray-100 border-b-gray-100 rounded font-semibold">
+                                {filter === "" ? (
+                                    <span className="truncate font-normal text-slate-500">
+                                        Callsign, position or frequency
+                                    </span>
+                                ) : (
+                                    <span className="truncate">{filter}</span>
+                                )}
+                            </div>
+                        )}
 
                         {listed.length === 0 ? (
                             <p className="grow text-sm">{emptyText(shown, filter)}</p>
@@ -153,7 +160,7 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
                             />
                         )}
 
-                        {filtered && (
+                        {isFiltered && (
                             <FilterKeys
                                 onType={character => setFilter(f => f + character)}
                                 onDelete={() => setFilter(f => f.slice(0, -1))}
@@ -252,6 +259,8 @@ function emptyText(shown: Shown, filter: string): string {
             return "None. Your position's stations are all on the VSCS already.";
         case "profile":
             return "None. The profile has no other sectors with a frequency.";
+        case "additional":
+            return "None. The additional frequencies in VSCSExtension.json are all on the VSCS already, or there are none.";
     }
 }
 

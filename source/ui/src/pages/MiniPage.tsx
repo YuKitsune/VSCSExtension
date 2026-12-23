@@ -3,8 +3,9 @@ import {useRef} from "react";
 import maximize from "../assets/maximize-2.svg";
 import Button from "../components/Button.tsx";
 import {useBlockedFlash} from "../lib/blink.ts";
-import {setMini, setReceive, setTransmit, useVscsStore} from "../lib/store.ts";
-import {type CoordinationLine, type LineKey, sameLine} from "../lib/types.ts";
+import {setMini, setReceive, useVscsStore} from "../lib/store.ts";
+import {useTxKey} from "../lib/tx-key.ts";
+import {type CoordinationLine, type LineKey, type RadioStation, sameLine} from "../lib/types.ts";
 import Key from "../components/Key.tsx";
 import {bindLine, useBindingContext} from "../lib/keys.ts";
 
@@ -102,18 +103,28 @@ function MiniFrequency() {
             >
                 Rx
             </Button>
-            <Button
-                color={station.transmit ? (txActive ? "cornflower" : "emerald") : "gray"}
-                className={clsx(
-                    "h-full w-full !outline-0 !rounded-none !rounded-br-md flex justify-center items-center text-sm",
-                    observer && "text-gray-500",
-                )}
-                disabled={observer}
-                onClick={() => void setTransmit(station, !station.transmit)}
-            >
-                Tx
-            </Button>
+            <MiniTxKey station={station} isTxActive={txActive} isObserver={observer} />
         </div>
+    );
+}
+
+// As the frequency object's: a click turns TX on or off, and holding it transmits on the frequency alone
+function MiniTxKey(props: {station: RadioStation; isTxActive: boolean; isObserver: boolean}) {
+    const {station, isTxActive, isObserver} = props;
+    const tx = useTxKey(station, !isObserver);
+
+    return (
+        <Button
+            color={tx.isHeld && !isTxActive ? "blue" : station.transmit ? (isTxActive ? "cornflower" : "emerald") : "gray"}
+            className={clsx(
+                "h-full w-full !outline-0 !rounded-none !rounded-br-md flex justify-center items-center text-sm touch-none select-none",
+                isObserver && "text-gray-500",
+            )}
+            disabled={isObserver}
+            {...tx.handlers}
+        >
+            Tx
+        </Button>
     );
 }
 
