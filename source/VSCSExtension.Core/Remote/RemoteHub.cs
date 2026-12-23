@@ -93,7 +93,7 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Returns whether the vatSys window is full screen. No args.</summary>
         public const string WindowGetFullscreen = "window_get_fullscreen";
 
-        /// <summary>Shrinks the vatSys window to one key (mini mode), or not. Args: <c>{value}</c>. Returns whether it is.</summary>
+        /// <summary>Puts the vatSys window in mini mode (small, showing one frequency), or not. Args: <c>{value}</c>. Returns whether it is.</summary>
         public const string WindowSetMini = "window_set_mini";
 
         /// <summary>Returns whether the vatSys window is in mini mode. No args.</summary>
@@ -124,7 +124,7 @@ public sealed class RemoteHub : IDisposable
         public const string AudioGetVolumes = "audio_get_volumes";
 
         /// <summary>
-        /// Sets a volume. Args: kind (a <see cref="VolumeKind"/>), value (a slider's position, 0 to 1). Returns the
+        /// Sets a volume. Args: kind (a <see cref="VolumeKind"/>), value (a level, 0 to 1). Returns the
         /// <see cref="AudioVolumes"/>.
         /// </summary>
         public const string AudioSetVolume = "audio_set_volume";
@@ -141,10 +141,10 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Turns realistic HF on or off. Args: value. Returns the <see cref="AudioDevices"/>.</summary>
         public const string AudioSetRealisticHf = "audio_set_realistic_hf";
 
-        /// <summary>Mutes the microphone, or unmutes it. Args: value. Returns the <see cref="AudioKeys"/>.</summary>
+        /// <summary>Mutes the microphone, or unmutes it. Args: value. Returns the <see cref="AudioOptions"/>.</summary>
         public const string AudioSetMuteInput = "audio_set_mute_input";
 
-        /// <summary>Plays the VSCS's tones on the speaker too, or not. Args: value. Returns the <see cref="AudioKeys"/>.</summary>
+        /// <summary>Plays the VSCS's tones on the speaker too, or not. Args: value. Returns the <see cref="AudioOptions"/>.</summary>
         public const string AudioSetSpeakerTones = "audio_set_speaker_tones";
 
         /// <summary>
@@ -171,7 +171,7 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Plays the newest transmission received, if there is one. No args.</summary>
         public const string PlaybackPlayLatest = "playback_play_latest";
 
-        /// <summary>Holds the recording playing where it is. No args.</summary>
+        /// <summary>Pauses the recording playing. No args.</summary>
         public const string PlaybackPause = "playback_pause";
 
         /// <summary>Carries on with the paused recording. No args.</summary>
@@ -180,7 +180,7 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Stops the replay. No args.</summary>
         public const string PlaybackStop = "playback_stop";
 
-        /// <summary>PLAY BACK's DELETE ALL: stops any replay and deletes every recording kept. No args.</summary>
+        /// <summary>Stops any replay and deletes every recording kept. No args.</summary>
         public const string PlaybackDeleteAll = "playback_delete_all";
 
         /// <summary>
@@ -189,7 +189,7 @@ public sealed class RemoteHub : IDisposable
         /// </summary>
         public const string PlaybackSetSettings = "playback_set_settings";
 
-        /// <summary>The AFK key: AFK on or off. Args: <c>{value}</c>.</summary>
+        /// <summary>Turns AFK (the controller is away) on or off. Args: <c>{value}</c>.</summary>
         public const string SetAfk = "afk_set";
 
         /// <summary>
@@ -216,9 +216,6 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Payload: every <see cref="CoordinationLine"/>.</summary>
         public const string Lines = "coordination:lines";
 
-        /// <summary>Payload: every <see cref="DirectAccessTab"/>, with its keys at their cells. Sent after <see cref="Lines"/>.</summary>
-        public const string Tabs = "coordination:tabs";
-
         /// <summary>Payload: every <see cref="RadioStation"/>.</summary>
         public const string Stations = "radio:stations";
 
@@ -243,8 +240,8 @@ public sealed class RemoteHub : IDisposable
         /// <summary>The <see cref="AudioVolumes"/>, after any UI changes one.</summary>
         public const string Volumes = "audio:volumes";
 
-        /// <summary>The <see cref="AudioKeys"/>, after any UI presses one, or they change in vatSys.</summary>
-        public const string Keys = "audio:keys";
+        /// <summary>The <see cref="AudioOptions"/>, after any UI changes one, or they change in vatSys.</summary>
+        public const string AudioOptions = "audio:options";
 
         /// <summary>The <see cref="AudioDevices"/>, after any UI chooses one, or they change in vatSys.</summary>
         public const string Devices = "audio:devices";
@@ -277,15 +274,14 @@ public sealed class RemoteHub : IDisposable
         public const string AtisMonitors = "atis:monitors";
     }
 
-    /// <summary>Everything the UI shows. The UI asks for it when it connects, then follows the events.</summary>
+    /// <summary>The whole state. The UI asks for it when it connects, then follows the events.</summary>
     public sealed record StateSnapshot(
         SessionInfo Session,
         SelectedPilot? SelectedPilot,
         IReadOnlyList<CoordinationLine> Lines,
-        IReadOnlyList<DirectAccessTab> Tabs,
         IReadOnlyList<RadioStation> Stations,
         bool Transmitting,
-        AudioKeys AudioKeys,
+        AudioOptions AudioOptions,
         IReadOnlyList<CallRecord> Calls,
         LineColours? LineColours,
         PlaybackSnapshot Playback,
@@ -358,16 +354,12 @@ public sealed class RemoteHub : IDisposable
         _effects = effects;
         _atis = atis;
 
-        // What the UI shows, as it changes. The handlers run on the bus loop, so each event goes out in order.
+        // The state, as it changes. The handlers run on the bus loop, so each event goes out in order.
         _subscriptions =
         [
             bus.Subscribe<SessionChanged>(m => Emit(Events.Session, m.Session)),
             bus.Subscribe<SelectedPilotChanged>(m => Emit(Events.SelectedPilot, m.Pilot)),
-            bus.Subscribe<LinesChanged>(m =>
-            {
-                Emit(Events.Lines, m.Lines);
-                Emit(Events.Tabs, m.Tabs);
-            }),
+            bus.Subscribe<LinesChanged>(m => Emit(Events.Lines, m.Lines)),
             bus.Subscribe<CallHistoryChanged>(m => Emit(Events.CallHistory, m.Calls)),
             bus.Subscribe<RadioStationsChanged>(m => Emit(Events.Stations, m.Stations)),
             bus.Subscribe<OwnTransmissionStarted>(_ => Emit(Events.Transmitting, true)),
@@ -376,7 +368,7 @@ public sealed class RemoteHub : IDisposable
             bus.Subscribe<WindowAlwaysOnTopChanged>(m => Emit(Events.WindowAlwaysOnTop, m.AlwaysOnTop)),
             bus.Subscribe<WindowMiniChanged>(m => Emit(Events.WindowMini, m.Mini)),
             bus.Subscribe<RemoteAccessChanged>(m => Emit(Events.RemoteAccess, m.Info)),
-            bus.Subscribe<AudioKeysChanged>(m => Emit(Events.Keys, m.Keys)),
+            bus.Subscribe<AudioOptionsChanged>(m => Emit(Events.AudioOptions, m.Options)),
             bus.Subscribe<AudioDevicesChanged>(m => Emit(Events.Devices, m.Devices)),
             bus.Subscribe<InputLevelMeasured>(m => SendTo(m.Clients, Events.InputLevel, m.Level)),
             bus.Subscribe<EffectsSettingsChanged>(m => Emit(Events.Effects, m.Settings)),
@@ -562,10 +554,10 @@ public sealed class RemoteHub : IDisposable
                     await _audio.SetRealisticHf(GetBool(args, "value"), cancellationToken));
 
             case Commands.AudioSetMuteInput:
-                return EmitAndReturn(Events.Keys, await _audio.SetMuteInput(GetBool(args, "value"), cancellationToken));
+                return EmitAndReturn(Events.AudioOptions, await _audio.SetMuteInput(GetBool(args, "value"), cancellationToken));
 
             case Commands.AudioSetSpeakerTones:
-                return EmitAndReturn(Events.Keys,
+                return EmitAndReturn(Events.AudioOptions,
                     await _audio.SetSpeakerTones(GetBool(args, "value"), cancellationToken));
 
             case Commands.AudioMeterStart:
@@ -628,15 +620,13 @@ public sealed class RemoteHub : IDisposable
 
     public StateSnapshot GetState()
     {
-        var lines = _coordination.GetLines();
         return new StateSnapshot(
             _session.GetSession(),
             _selectedPilot.GetSelectedPilot(),
-            lines,
-            _coordination.GetTabs(lines),
+            _coordination.GetLines(),
             _radio.GetStations(),
             _radio.Transmitting,
-            _audio.GetKeys(),
+            _audio.GetOptions(),
             _calls.GetCalls(),
             _lineColours?.GetLineColours(),
             _playback.GetSnapshot(),
@@ -711,7 +701,7 @@ public sealed class RemoteHub : IDisposable
             ? value.GetBoolean()
             : throw new ArgumentException($"The argument {name} is missing");
 
-    // Tells every UI of a change one made (each settings page follows the others), and returns it as the reply
+    // Tells every UI of a change one made (so every UI follows it), and returns it as the reply
     T EmitAndReturn<T>(string name, T payload) where T : notnull
     {
         Emit(name, payload);

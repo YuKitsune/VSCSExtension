@@ -7,12 +7,11 @@ public sealed record LineCallStarted;
 public sealed record LineCallEnded;
 
 /// <summary>
-/// The lines of every provider, after any line was added or removed, or changed state or details; with the direct
-/// access tabs they make.
+/// The lines of every provider, after any line was added or removed, or changed state or details.
 /// </summary>
-public sealed record LinesChanged(IReadOnlyList<CoordinationLine> Lines, IReadOnlyList<DirectAccessTab> Tabs);
+public sealed record LinesChanged(IReadOnlyList<CoordinationLine> Lines);
 
-/// <summary>The controller called a line from the VSCS, so the call it makes counts as outgoing.</summary>
+/// <summary>The controller called a line, so the call it makes counts as outgoing.</summary>
 public sealed record LineDialled(LineKey Line);
 
 /// <summary>The call history changed. The calls, newest first.</summary>

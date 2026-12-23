@@ -3,7 +3,7 @@ using VSCSExtension.Core.AudioProcessing;
 namespace VSCSExtension.Core.Capture;
 
 /// <summary>
-/// The controller's microphone, as AFV sends it on frequency: writes the gate (push to talk on a transmit frequency) and,
+/// The controller's microphone, as AFV sends it on frequency: writes the gate (transmitting on a transmit frequency) and,
 /// while it is open, the audio, at the gain AFV sends it at. Thread-safe.
 /// </summary>
 public sealed class OwnVoiceInput(ICaptureWriter writer, IMicrophone microphone)
@@ -26,7 +26,7 @@ public sealed class OwnVoiceInput(ICaptureWriter writer, IMicrophone microphone)
         }
     }
 
-    /// <summary>Notices push to talk let go when no audio comes. Call regularly.</summary>
+    /// <summary>Notices the transmission end when no audio comes. Call regularly.</summary>
     public void Tick()
     {
         lock (_sync) FollowGate();

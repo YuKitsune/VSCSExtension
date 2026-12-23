@@ -12,22 +12,17 @@ namespace VSCSExtension.Core.Coordination;
 public sealed class CoordinationService : IDisposable
 {
     readonly Dictionary<string, ICoordinationProvider> _providers;
-    readonly IDirectAccessLayout _layout;
     readonly IMessageBus _bus;
     bool _lineCall; // on the bus loop: LineCallStarted was published, and LineCallEnded not yet
     readonly IDisposable _subscription;
 
     /// <param name="providers">The providers of the lines.</param>
     /// <param name="bus">Where the providers' lines changing come from, and the lines and line calls are published.</param>
-    /// <param name="layout">Arranges the lines into direct access tabs. By default, a tab of each page of vatSys's own
-    /// VSCS.</param>
     public CoordinationService(
         IEnumerable<ICoordinationProvider> providers,
-        IMessageBus bus,
-        IDirectAccessLayout? layout = null)
+        IMessageBus bus)
     {
         _bus = bus;
-        _layout = layout ?? new VatSysPagesLayout();
         _providers = new Dictionary<string, ICoordinationProvider>(StringComparer.Ordinal);
         foreach (var provider in providers)
         {
@@ -47,7 +42,7 @@ public sealed class CoordinationService : IDisposable
 
     /// <summary>
     /// The lines of all the providers, in the order the providers were registered.
-    /// A provider that fails is left out, so that one provider cannot stop the others from showing.
+    /// A provider that fails is left out, so that one provider cannot stop the others from being reported.
     /// </summary>
     public IReadOnlyList<CoordinationLine> GetLines()
     {
@@ -67,17 +62,7 @@ public sealed class CoordinationService : IDisposable
         return lines;
     }
 
-    /// <summary>
-    /// The direct access tabs for <paramref name="lines"/> (by default, <see cref="GetLines"/>), with every key at its
-    /// cell. Changes when the lines do.
-    /// </summary>
-    public IReadOnlyList<DirectAccessTab> GetTabs(IReadOnlyList<CoordinationLine>? lines = null)
-    {
-        lines ??= GetLines();
-        return DirectAccessPlacement.Place(_layout.GetTabs(lines), lines);
-    }
-
-    /// <summary>Calls the other end of an idle line, as the controller does from the VSCS.</summary>
+    /// <summary>Calls the other end of an idle line. The call counts as outgoing (<see cref="LineDialled"/>).</summary>
     public Task Call(LineKey key, CancellationToken cancellationToken)
     {
         var provider = GetProvider(key);
@@ -97,7 +82,7 @@ public sealed class CoordinationService : IDisposable
     }
 
     /// <summary>
-    /// Ends the calls going on: connected or outgoing. This is the END key. The calls in the queue keep ringing, to be
+    /// Ends the calls going on: connected or outgoing. The calls in the queue keep ringing, to be
     /// answered next.
     /// </summary>
     public async Task HangUpAll(CancellationToken cancellationToken)
@@ -120,7 +105,7 @@ public sealed class CoordinationService : IDisposable
     {
         var lines = GetLines();
         FollowLineCall(lines);
-        _bus.Publish(new LinesChanged(lines, GetTabs(lines)));
+        _bus.Publish(new LinesChanged(lines));
     }
 
     // A line call is on while a hotline or coldline is connected

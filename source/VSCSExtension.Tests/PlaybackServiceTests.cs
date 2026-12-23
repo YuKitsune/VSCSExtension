@@ -61,29 +61,39 @@ public sealed class PlaybackServiceTests : IDisposable
         _playback.GetRecordings().ShouldBeEmpty();
     }
 
-    [Theory]
-    [InlineData(ReplayKey.Transmission, RecordingDirection.Rx)]
-    [InlineData(ReplayKey.LineCall, RecordingDirection.Coord)]
-    public void AReplayKey_WithNothingPlaying_PlaysTheLatestOfItsKind(ReplayKey key, RecordingDirection plays)
+    [Fact]
+    public void PlayLatest_PlaysTheNewestTransmissionReceived()
     {
         Captured();
         Captured(lineCall: true);
         Captured(own: true);
 
-        _bus.Publish(new ReplayKeyPressed(key));
+        _playback.PlayLatest();
 
-        Playing.ShouldNotBeNull().Recording.Direction.ShouldBe(plays);
+        Playing.ShouldNotBeNull().Recording.Direction.ShouldBe(RecordingDirection.Rx);
     }
 
     [Fact]
-    public void AReplayKey_PausesWhatIsPlaying_ThenResumesIt()
+    public void PlayLatestCoord_PlaysTheNewestLineCall()
     {
         Captured();
-        _bus.Publish(new ReplayKeyPressed(ReplayKey.Transmission));
+        Captured(lineCall: true);
+        Captured(own: true);
 
-        _bus.Publish(new ReplayKeyPressed(ReplayKey.LineCall));
+        _playback.PlayLatestCoord();
+
+        Playing.ShouldNotBeNull().Recording.Direction.ShouldBe(RecordingDirection.Coord);
+    }
+
+    [Fact]
+    public void Pause_PausesWhatIsPlaying_AndResume_CarriesOn()
+    {
+        Captured();
+        _playback.PlayLatest();
+
+        _playback.Pause();
         var paused = Playing!.Paused;
-        _bus.Publish(new ReplayKeyPressed(ReplayKey.Transmission));
+        _playback.Resume();
 
         paused.ShouldBeTrue();
         Playing.ShouldNotBeNull().Paused.ShouldBeFalse();
@@ -93,20 +103,11 @@ public sealed class PlaybackServiceTests : IDisposable
     public void TheControllerTransmitting_StopsTheReplay()
     {
         Captured();
-        _bus.Publish(new ReplayKeyPressed(ReplayKey.Transmission));
+        _playback.PlayLatest();
 
         _bus.Publish(new OwnTransmissionStarted());
 
         Playing.ShouldBeNull();
     }
 
-    [Fact]
-    public void TheKeybinds_AreKeptWithTheSettings()
-    {
-        _bus.Publish(new ReplayKeybindsChanged("F9", "F10"));
-
-        _settings.Settings.ReplayBinding.ShouldBe("F9");
-        _settings.Settings.CoordReplayBinding.ShouldBe("F10");
-        _playback.GetSettings().ReplayBinding.ShouldBe("F9");
-    }
 }

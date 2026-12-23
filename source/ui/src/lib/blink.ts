@@ -1,4 +1,5 @@
 import {useEffect, useState} from "react";
+import {shownBlocked} from "./features/alerts.ts";
 import {useVscsStore} from "./store.ts";
 
 const BLINK_INTERVAL_MS = 500;
@@ -19,7 +20,7 @@ export function useBlink(): boolean {
  * (the radio page's frequency objects).
  */
 export function useBlockedFlash(): boolean {
-    const blocked = useVscsStore(state => state.blocked.frequencies.length > 0);
+    const blocked = useVscsStore(state => shownBlocked(state).frequencies.length > 0);
     return useBlinkWhile(blocked);
 }
 

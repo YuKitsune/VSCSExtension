@@ -311,29 +311,29 @@ sealed class FakeAudioSettings : IAudioSettings
 
     public event Action<double>? InputLevel;
 
-    /// <summary>Where the keys and devices changing are published, as a real provider does.</summary>
+    /// <summary>Where the options and devices changing are published, as a real provider does.</summary>
     public IMessageBus? Bus { get; set; }
 
-    public AudioKeys Keys { get; private set; } = new(false, false);
+    public AudioOptions Options { get; private set; } = new(false, false);
 
-    public void ChangeKeys(AudioKeys keys)
+    public void ChangeOptions(AudioOptions options)
     {
-        Keys = keys;
-        Bus?.Publish(new AudioKeysChanged(keys));
+        Options = options;
+        Bus?.Publish(new AudioOptionsChanged(options));
     }
 
-    public AudioKeys GetKeys() => Keys;
+    public AudioOptions GetOptions() => Options;
 
-    public Task<AudioKeys> SetMuteInput(bool value, CancellationToken cancellationToken)
+    public Task<AudioOptions> SetMuteInput(bool value, CancellationToken cancellationToken)
     {
-        Keys = Keys with { MuteInput = value };
-        return Task.FromResult(Keys);
+        Options = Options with { MuteInput = value };
+        return Task.FromResult(Options);
     }
 
-    public Task<AudioKeys> SetSpeakerTones(bool value, CancellationToken cancellationToken)
+    public Task<AudioOptions> SetSpeakerTones(bool value, CancellationToken cancellationToken)
     {
-        Keys = Keys with { SpeakerTones = value };
-        return Task.FromResult(Keys);
+        Options = Options with { SpeakerTones = value };
+        return Task.FromResult(Options);
     }
 
     public void ChangeDevices(AudioDevices devices)

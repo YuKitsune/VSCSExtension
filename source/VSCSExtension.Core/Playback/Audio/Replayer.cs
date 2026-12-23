@@ -86,7 +86,7 @@ public sealed class Replayer
         if (latest is not null) Play(latest, false);
     }
 
-    /// <summary>Holds the recording playing where it is. Does nothing if nothing is playing.</summary>
+    /// <summary>Pauses the recording playing. Does nothing if nothing is playing.</summary>
     public void Pause()
     {
         lock (sync)
@@ -209,7 +209,7 @@ public sealed class Replayer
 
 /// <summary>The recording replaying or paused.</summary>
 /// <param name="Clip">The recording.</param>
-/// <param name="Paused">It is held where it is.</param>
+/// <param name="Paused">It is paused.</param>
 /// <param name="Continuous">It carries on into the next newer recording when it ends.</param>
 /// <param name="Position">How far into it, in seconds at the replay speed.</param>
 /// <param name="Length">How long it plays for, in seconds at the replay speed.</param>

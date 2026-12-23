@@ -59,30 +59,30 @@ public sealed class ClipStore
     private static TimeSpan Limit(TimeSpan value, TimeSpan cap) =>
         value <= TimeSpan.Zero ? TimeSpan.FromMinutes(1) : value > cap ? cap : value;
 
-    private bool holdNew;
+    private bool isRetainingNew;
 
     /// <summary>
-    /// AFK: while on, recordings added are held (never expire). Turned off, the held recordings' keep time starts
+    /// AFK: while on, recordings added are retained (never expire). Turned off, the retained recordings' keep time starts
     /// from then, so they go the usual retention after AFK ends. Recordings from before AFK expire as normal.
     /// </summary>
-    public bool HoldNew
+    public bool IsRetainingNew
     {
-        get { lock (sync) return holdNew; }
-        set => SetHoldNew(value);
+        get { lock (sync) return isRetainingNew; }
+        set => SetRetainingNew(value);
     }
 
-    private void SetHoldNew(bool hold)
+    private void SetRetainingNew(bool isRetaining)
     {
         var nowUtc = Now();
         lock (sync)
         {
-            if (holdNew == hold) return;
-            holdNew = hold;
-            if (!hold)
+            if (isRetainingNew == isRetaining) return;
+            isRetainingNew = isRetaining;
+            if (!isRetaining)
             {
-                foreach (var c in clips.Where(c => c.Held))
+                foreach (var c in clips.Where(c => c.IsRetained))
                 {
-                    c.Held = false;
+                    c.IsRetained = false;
                     c.KeepFromUtc = nowUtc;
                 }
             }
@@ -98,7 +98,7 @@ public sealed class ClipStore
     {
         lock (sync)
         {
-            if (holdNew) clip.Held = true;
+            if (isRetainingNew) clip.IsRetained = true;
             clips.Add(clip);
             clips.Sort((a, b) => a.EndUtc.CompareTo(b.EndUtc));
             while (clips.Count > MaxClips)
@@ -142,7 +142,7 @@ public sealed class ClipStore
             {
                 var c = clips[i];
                 var cutoff = nowUtc - (c.IsCoord ? lineCallRetention : transmissionRetention);
-                if (!c.Held && (c.KeepFromUtc > c.EndUtc ? c.KeepFromUtc : c.EndUtc) < cutoff)
+                if (!c.IsRetained && (c.KeepFromUtc > c.EndUtc ? c.KeepFromUtc : c.EndUtc) < cutoff)
                 {
                     clips[i].Wipe();
                     clips.RemoveAt(i);

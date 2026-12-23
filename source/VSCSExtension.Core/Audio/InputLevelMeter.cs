@@ -37,7 +37,7 @@ public sealed class InputLevelMeter : IDisposable
         _interval = interval ?? TimeSpan.FromMilliseconds(50);
     }
 
-    /// <summary>The UI <paramref name="clientId"/> shows the meter.</summary>
+    /// <summary>The UI <paramref name="clientId"/> wants the level.</summary>
     public void Start(string clientId)
     {
         lock (_lock)
@@ -59,7 +59,7 @@ public sealed class InputLevelMeter : IDisposable
         }
     }
 
-    /// <summary>The UI <paramref name="clientId"/> no longer shows the meter, or has gone.</summary>
+    /// <summary>The UI <paramref name="clientId"/> no longer wants the level, or has gone.</summary>
     public void Stop(string clientId)
     {
         lock (_lock)

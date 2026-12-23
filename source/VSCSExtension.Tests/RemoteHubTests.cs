@@ -171,20 +171,14 @@ public class RemoteHubTests
         _session.RaiseSessionChanged();
         _bus.Settle();
 
-        // The lines take two hops (the provider, then Coordination), so they may come after the others; the tabs
-        // always follow the lines
+        // The lines take two hops (the provider, then Coordination), so they may come after the others
         var names = events.Select(e => e.GetProperty("name").GetString()).ToList();
         // The connected line is a call, too
         names.ShouldBe(
-            ["coordination:lines", "coordination:tabs", "calls:history", "radio:stations", "radio:transmitting", "session"],
+            ["coordination:lines", "calls:history", "radio:stations", "radio:transmitting", "session"],
             ignoreOrder: true);
-        names.IndexOf("coordination:tabs").ShouldBe(names.IndexOf("coordination:lines") + 1);
         events.ShouldAllBe(e => e.GetProperty("type").GetString() == "event");
         events[names.IndexOf("coordination:lines")].GetProperty("payload")[0].GetProperty("state").GetString().ShouldBe("connected");
-        var tab = events[names.IndexOf("coordination:tabs")].GetProperty("payload")[0];
-        tab.GetProperty("label").GetString().ShouldBe("COORD");
-        tab.GetProperty("keys")[0].GetProperty("line").GetProperty("id").GetString().ShouldBe("a");
-        tab.GetProperty("keys")[0].GetProperty("row").GetInt32().ShouldBe(0);
     }
 
     [Fact]
@@ -369,7 +363,7 @@ public class RemoteHubTests
     }
 
     [Fact]
-    public async Task AudioKeys_AreInTheState_AreSet_AndToldToEveryUi()
+    public async Task AudioOptions_AreInTheState_AreSet_AndToldToEveryUi()
     {
         var audio = new FakeAudioSettings();
         using var hub = CreateHub(audio: audio);
@@ -379,16 +373,16 @@ public class RemoteHubTests
         var state = await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}""");
         var muted = await Send(hub, """{"type":"invoke","id":"2","cmd":"audio_set_mute_input","args":{"value":true}}""");
         var tones = await Send(hub, """{"type":"invoke","id":"3","cmd":"audio_set_speaker_tones","args":{"value":true}}""");
-        audio.ChangeKeys(new AudioKeys(false, true));
+        audio.ChangeOptions(new AudioOptions(false, true));
         _bus.Settle();
 
-        state.GetProperty("data").GetProperty("audioKeys").GetProperty("muteInput").GetBoolean().ShouldBeFalse();
+        state.GetProperty("data").GetProperty("audioOptions").GetProperty("muteInput").GetBoolean().ShouldBeFalse();
         muted.GetProperty("data").GetProperty("muteInput").GetBoolean().ShouldBeTrue();
         tones.GetProperty("data").GetProperty("speakerTones").GetBoolean().ShouldBeTrue();
-        var keys = events.Where(e => e.GetProperty("name").GetString() == "audio:keys")
+        var options = events.Where(e => e.GetProperty("name").GetString() == "audio:options")
             .Select(e => e.GetProperty("payload").GetProperty("muteInput").GetBoolean())
             .ToList();
-        keys.ShouldBe([true, true, false]);
+        options.ShouldBe([true, true, false]);
     }
 
     [Fact]
@@ -642,13 +636,11 @@ public class RemoteHubTests
     {
         using var hub = CreateHub();
 
-        var playback = await Send(hub, """{"type":"invoke","id":"1","cmd":"playback_set_settings","args":{"settings":{"retentionMinutes":9,"replayBinding":"from the UI"}}}""");
+        var playback = await Send(hub, """{"type":"invoke","id":"1","cmd":"playback_set_settings","args":{"settings":{"retentionMinutes":9}}}""");
         var alerts = await Send(hub, """{"type":"invoke","id":"2","cmd":"alerts_set_settings","args":{"settings":{"handoffRepeatSeconds":60,"blockedTone":"after"}}}""");
         var effects = await Send(hub, """{"type":"invoke","id":"3","cmd":"audio_set_effects","args":{"settings":{"duckPercent":47}}}""");
 
         playback.GetProperty("data").GetProperty("retentionMinutes").GetInt32().ShouldBe(5);
-        // The keybinds are set in vatSys's Keyboard window, never from the UI
-        playback.GetProperty("data").GetProperty("replayBinding").GetString().ShouldBe("");
         alerts.GetProperty("data").GetProperty("handoffRepeatSeconds").GetInt32().ShouldBe(10);
         alerts.GetProperty("data").GetProperty("blockedTone").GetString().ShouldBe("after");
         effects.GetProperty("data").GetProperty("duckPercent").GetInt32().ShouldBe(50);
@@ -840,7 +832,7 @@ public class RemoteHubTests
     }
 
     [Fact]
-    public void Blocked_IsHidden_WhenItIsNotDisplayed()
+    public void Blocked_IsReported_EvenWhenTheUiDoesNotDisplayIt()
     {
         _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
         using var alerts = new AlertService(
@@ -853,8 +845,6 @@ public class RemoteHubTests
         _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
         _bus.Settle();
 
-        var blocked = alerts.GetBlocked();
-        blocked.Transmission.ShouldBeNull();
-        blocked.Frequencies.ShouldBeEmpty();
+        alerts.GetBlocked().Frequencies.ShouldBe([118_500_000u]);
     }
 }

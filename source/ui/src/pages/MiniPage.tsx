@@ -3,6 +3,7 @@ import {useRef} from "react";
 import maximize from "../assets/maximize-2.svg";
 import Button from "../components/Button.tsx";
 import {useBlockedFlash} from "../lib/blink.ts";
+import {shownBlocked} from "../lib/features/alerts.ts";
 import {setMini, setReceive, useVscsStore} from "../lib/store.ts";
 import {useTxKey} from "../lib/tx-key.ts";
 import {type CoordinationLine, type LineKey, type RadioStation, sameLine} from "../lib/types.ts";
@@ -67,7 +68,7 @@ function MiniFrequency() {
     );
     const transmitting = useVscsStore(state => state.transmitting);
     const observer = useVscsStore(state => state.session.connected && !state.session.canTransmit);
-    const blocked = useVscsStore(state => station !== undefined && state.blocked.frequencies.includes(station.frequency));
+    const blocked = useVscsStore(state => station !== undefined && shownBlocked(state).frequencies.includes(station.frequency));
     const flash = useBlockedFlash();
 
     if (station === undefined) {

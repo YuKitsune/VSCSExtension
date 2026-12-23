@@ -43,7 +43,7 @@ public sealed class CaptureContextFeedTests : IDisposable
             Line("BYP", LineType.Coldline, LineState.Incoming),
             Line("ELW", LineType.Coldline, LineState.Idle),
             Line("MON", LineType.MonitorIn, LineState.Connected),
-        ], []));
+        ]));
 
         _writer.ReceivedCalls().Count().ShouldBe(3);
         Last.Callsign.ShouldBe("ML-BIK_CTR");

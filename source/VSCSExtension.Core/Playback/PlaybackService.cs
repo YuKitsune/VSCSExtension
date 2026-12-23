@@ -10,8 +10,7 @@ using VSCSExtension.Core.Radio.Messages;
 namespace VSCSExtension.Core.Playback;
 
 /// <summary>
-/// Recording and replay: keeps the last few minutes of transmissions and line calls in memory, and replays them on the
-/// SAY AGAIN key, PLAY BACK, and the replay keybinds.
+/// Recording and replay: keeps the last few minutes of transmissions and line calls in memory, and replays them.
 /// </summary>
 /// <remarks>
 /// <para>This owns the recordings (<see cref="Recordings"/>, transmissions and line calls together) and the replayer. The
@@ -74,8 +73,6 @@ public sealed class PlaybackService : IStartable, IDisposable
             bus.Subscribe<LineSpeechStarted>(OnLineSpeechStarted),
             bus.Subscribe<OwnTransmissionStarted>(OnOwnTransmissionStarted),
             bus.Subscribe<AfkChanged>(OnAfkChanged),
-            bus.Subscribe<ReplayKeyPressed>(OnReplayKeyPressed),
-            bus.Subscribe<ReplayKeybindsChanged>(m => UpdateBindings(m.Replay, m.LineCallReplay)),
         ];
 
         ApplySettings(_settings);
@@ -130,14 +127,14 @@ public sealed class PlaybackService : IStartable, IDisposable
     /// <summary>Starts publishing the state about five times a second, and the recordings when they change.</summary>
     public void Start() => _timer ??= _time.CreateTimer(_ => Tick(), null, TickInterval, TickInterval);
 
-    // Nothing can be recorded with this vatSys (or not by this extension): the UI shows why
+    // Nothing can be recorded with this vatSys (or not by this extension): the state says why
     void Disable(string reason)
     {
         DisabledReason = reason;
         OnStateChanged();
     }
 
-    // ------------------------------------------------------------------ what the UI does
+    // ------------------------------------------------------------------ commands
 
     public PlaybackSnapshot GetSnapshot() => new(GetState(), GetRecordings(), GetSettings());
 
@@ -149,9 +146,6 @@ public sealed class PlaybackService : IStartable, IDisposable
         lock (_settingsSync)
         {
             applied = settings.Clone();
-            // The keybinds belong to vatSys's Keyboard window
-            applied.ReplayBinding = _settings.ReplayBinding;
-            applied.CoordReplayBinding = _settings.CoordReplayBinding;
             applied.Normalise();
             _settings = applied;
             ApplySettings(applied);
@@ -161,22 +155,6 @@ public sealed class PlaybackService : IStartable, IDisposable
 
         Save(applied);
         return applied.Clone();
-    }
-
-    // vatSys's Keyboard window has changed a replay keybind
-    void UpdateBindings(string replay, string coordReplay)
-    {
-        PlaybackSettings applied;
-        lock (_settingsSync)
-        {
-            applied = _settings.Clone();
-            applied.ReplayBinding = replay ?? "";
-            applied.CoordReplayBinding = coordReplay ?? "";
-            _settings = applied;
-            _bus.Publish(new PlaybackSettingsChanged(applied.Clone()));
-        }
-
-        Save(applied);
     }
 
     /// <summary>
@@ -208,7 +186,7 @@ public sealed class PlaybackService : IStartable, IDisposable
         OnStateChanged();
     }
 
-    /// <summary>Holds the recording playing where it is. Does nothing if nothing is playing.</summary>
+    /// <summary>Pauses the recording playing. Does nothing if nothing is playing.</summary>
     public void Pause()
     {
         Replayer.Pause();
@@ -229,7 +207,7 @@ public sealed class PlaybackService : IStartable, IDisposable
         OnStateChanged();
     }
 
-    /// <summary>PLAY BACK's DELETE ALL: stops any replay and deletes every recording kept.</summary>
+    /// <summary>Stops any replay and deletes every recording kept.</summary>
     public void DeleteAll()
     {
         Replayer.Stop();
@@ -244,25 +222,6 @@ public sealed class PlaybackService : IStartable, IDisposable
         if (!Settings.StopOnNewAudio) return;
         Replayer.StopTransmission();
         FollowReplay();
-    }
-
-    // The replay keybinds act as the SAY AGAIN key does: pause or resume the replay, else play the latest
-    void OnReplayKeyPressed(ReplayKeyPressed message)
-    {
-        var playing = GetState().Playing;
-        if (playing is null)
-        {
-            if (message.Key == ReplayKey.LineCall) PlayLatestCoord();
-            else PlayLatest();
-        }
-        else if (playing.Paused)
-        {
-            Resume();
-        }
-        else
-        {
-            Pause();
-        }
     }
 
     void OnLineSpeechStarted(LineSpeechStarted message)
@@ -298,7 +257,7 @@ public sealed class PlaybackService : IStartable, IDisposable
         else WipeAll();
     }
 
-    /// <summary>Transmissions the SAY AGAIN key and the PLAY BACK page can no longer play.</summary>
+    // The transmissions go: they can no longer be played
     void WipeTransmissions()
     {
         Replayer.StopTransmission();
@@ -313,7 +272,7 @@ public sealed class PlaybackService : IStartable, IDisposable
         FollowReplay();
     }
 
-    // ------------------------------------------------------------------ what the UI shows
+    // ------------------------------------------------------------------ state
 
     public PlaybackState GetState()
     {
@@ -344,7 +303,7 @@ public sealed class PlaybackService : IStartable, IDisposable
     // What is recorded while away is kept until the usual keep time after AFK ends
     void OnAfkChanged(AfkChanged message)
     {
-        Recordings.HoldNew = message.On;
+        Recordings.IsRetainingNew = message.On;
     }
 
     void ApplySettings(PlaybackSettings settings)

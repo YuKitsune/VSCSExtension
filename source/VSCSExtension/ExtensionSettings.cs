@@ -18,7 +18,7 @@ public sealed class ExtensionSettings
     public int Port { get; set; } = 9610;
 
     /// <summary>
-    /// Serve the UI to other devices on the network, not only this computer. The QR code button in the UI turns it on.
+    /// Serve the UI to other devices on the network, not only this computer. The UI turns it on (remote_access_enable).
     /// The server is vatSys's own, so vatSys's firewall rule covers it; nothing in Windows is changed.
     /// </summary>
     public bool AllowRemoteAccess { get; set; }
@@ -34,19 +34,22 @@ public sealed class ExtensionSettings
     public bool OpenOnStart { get; set; } = true;
 
     /// <summary>
-    /// The scale of the UI in the vatSys window, where 1 is the size of the vacs client. The settings' zoom keys change
-    /// it, and reset it to the default. Browsers opened from other devices have their own zoom.
+    /// The scale of the UI in the vatSys window, where 1 is the size of the vacs client. The UI changes it, and resets it
+    /// to the default (window_zoom). Browsers opened from other devices have their own zoom.
     /// </summary>
     public double Zoom { get; set; } = DefaultZoom;
 
-    /// <summary>Keep the VSCS window above other windows (the settings' Always on Top key).</summary>
+    /// <summary>Keep the VSCS window above other windows.</summary>
     public bool AlwaysOnTop { get; set; }
 
     /// <summary>Smaller than the vacs client, so that the VSCS fits beside the radar on smaller screens.</summary>
     public const double DefaultZoom = 0.75;
 
-    /// <summary>Recording and replay (the Play Back settings, and the replay keybinds in vatSys's Keyboard window).</summary>
+    /// <summary>Recording and replay.</summary>
     public PlaybackSettings Playback { get; set; } = new();
+
+    /// <summary>The extension's keybinds, set in vatSys's Keyboard window.</summary>
+    public KeybindSettings Keybinds { get; set; } = new();
 
     /// <summary>The handoff and Blocked alerts.</summary>
     public AlertSettings Alerts { get; set; } = new();
@@ -92,6 +95,7 @@ public sealed class ExtensionSettings
 
         // A section set to null by hand goes back to its defaults
         settings.Playback ??= new PlaybackSettings();
+        settings.Keybinds ??= new KeybindSettings();
         settings.Alerts ??= new AlertSettings();
         settings.Effects ??= new EffectsSettings();
         settings.AdditionalFrequencies ??= [];
@@ -140,6 +144,16 @@ public sealed class ExtensionSettings
             File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
         }
     }
+}
+
+/// <summary>The extension's keybinds, in vatSys-format InputMap JSON, or empty for none.</summary>
+public sealed class KeybindSettings
+{
+    /// <summary>Replay Last: plays the newest transmission received, or pauses or resumes the replay.</summary>
+    public string ReplayLast { get; set; } = "";
+
+    /// <summary>Replay Coord: plays the newest line call from someone else, or pauses or resumes the replay.</summary>
+    public string ReplayCoord { get; set; } = "";
 }
 
 /// <summary>A frequency in <see cref="ExtensionSettings.AdditionalFrequencies"/>.</summary>

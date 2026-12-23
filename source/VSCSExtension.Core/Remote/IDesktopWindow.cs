@@ -29,7 +29,7 @@ public interface IDesktopWindow
     Task<bool> IsFullscreen(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Shrinks the window to one key (mini mode), or gives it back its size. Returns whether it is now in mini mode.
+    /// Shrinks the window to its mini size (mini mode), or gives it back its size. Returns whether it is now in mini mode.
     /// </summary>
     Task<bool> SetMini(bool mini, CancellationToken cancellationToken);
 

@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using vatsys;
+using VSCSExtension.Core;
 using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Radio;
 using VSCSExtension.Core.Radio.Messages;
@@ -18,12 +19,15 @@ namespace VSCSExtension.Windows;
 /// selected aircraft, which a message is addressed to. The title shows the frequencies the controller receives on.
 /// </summary>
 /// <remarks>
-/// vatSys sends and receives the messages. What the window shows, and sending, are
-/// <see cref="RadioMessageService"/>'s; the window shows the messages, and tells it which aircraft is selected.
+/// vatSys sends and receives the messages. The state (frequencies received, whether the controller may send, and who
+/// to) and sending are <see cref="RadioMessageService"/>'s; the window shows them and the messages, and tells it which
+/// aircraft is selected.
 /// The window cannot be closed, as the VSCS cannot. Use on vatSys's UI thread.
 /// </remarks>
 sealed class RadioMessagesWindow : BaseForm
 {
+    const string Title = "Radio Messages";
+
     readonly RadioMessageService _chat;
     readonly IDisposable _changed;
     readonly InsetPanel _historyPanel;
@@ -42,7 +46,7 @@ sealed class RadioMessagesWindow : BaseForm
         _chat = chat;
         var font = MMI.eurofont_winsml;
 
-        Text = RadioMessageService.Title;
+        Text = Title;
         StartPosition = FormStartPosition.Manual;
         ClientSize = new Size(414, 137);
         MinimumSize = new Size(331, 125);
@@ -105,7 +109,7 @@ sealed class RadioMessagesWindow : BaseForm
         {
             if (e.Button == MouseButtons.Middle)
             {
-                _chat.Dismiss();
+                _chat.ClearAddressee();
                 ShowState(_chat.State);
             }
         };
@@ -321,9 +325,12 @@ sealed class RadioMessagesWindow : BaseForm
     // the field takes it all.
     void ShowState(RadioMessagesState state)
     {
-        if (Text != state.Title)
+        // With the frequencies received: "Radio Messages - 118.500 / 124.200"
+        var frequencies = state.ReceiveFrequencies.Select(FrequencyFormat.Megahertz).ToList();
+        var title = frequencies.Count > 0 ? $"{Title} - {string.Join(" / ", frequencies)}" : Title;
+        if (Text != title)
         {
-            Text = state.Title;
+            Text = title;
         }
 
         _message.Enabled = state.CanSend;

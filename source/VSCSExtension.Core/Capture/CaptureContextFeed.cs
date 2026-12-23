@@ -50,7 +50,7 @@ public sealed class CaptureContextFeed : IDisposable
         return new CaptureContext(_session.Callsign, _session.PositionId, frequencies, lines);
     }
 
-    // Who is at the other end of a line, as its key names them: the position ID, else the callsign, else the kind of line
+    // Who is at the other end of a line, as its label names them: the position ID, else the callsign, else the kind of line
     static string LineName(CoordinationLine line) =>
         line.Label.FirstOrDefault(s => !string.IsNullOrWhiteSpace(s)) ?? line.Callsign ?? line.Type.ToString();
 

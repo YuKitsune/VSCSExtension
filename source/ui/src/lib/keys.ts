@@ -3,7 +3,8 @@ import {useBlink} from "./blink.ts";
 import {lineColors} from "./call-state-colors.ts";
 import {matchesFilter} from "./filters.ts";
 import {pressAtisMonitor, pressLine, useVscsStore} from "./store.ts";
-import type {AtisMonitor, CoordinationLine, DirectAccessKey, DirectAccessTab, LineColours, LineType} from "./types.ts";
+import type {DirectAccessKey, DirectAccessTab} from "./direct-access.ts";
+import type {AtisMonitor, CoordinationLine, LineColours, LineType} from "./types.ts";
 import {sameLine} from "./types.ts";
 
 /**

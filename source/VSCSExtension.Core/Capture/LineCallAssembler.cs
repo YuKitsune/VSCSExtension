@@ -160,7 +160,7 @@ public sealed class LineCallAssembler(Func<IReadOnlyList<RecentTransmission>> tr
             EndUtc = end,
             FrequencyHz = 0,
             Participants = names,
-            IsOwn = speakers.Count == 0, // only the controller spoke: the replay key skips it
+            IsOwn = speakers.Count == 0, // only the controller spoke: playing the latest line call skips it
             Line = withLines.Select(l => l.Type).FirstOrDefault(),
         };
     }

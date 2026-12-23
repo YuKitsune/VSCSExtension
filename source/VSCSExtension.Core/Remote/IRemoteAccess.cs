@@ -9,7 +9,7 @@ namespace VSCSExtension.Core.Remote;
 /// </param>
 public sealed record RemoteAccessInfo(bool Enabled, IReadOnlyList<string> Urls);
 
-/// <summary>Lets the UI show a QR code for other devices, and turn on access from the network.</summary>
+/// <summary>Access to the UI from other devices on the network: its addresses, and turning it on and off.</summary>
 public interface IRemoteAccess
 {
     RemoteAccessInfo GetInfo();

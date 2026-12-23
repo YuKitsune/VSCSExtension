@@ -16,7 +16,7 @@ namespace VSCSExtension.VatSys;
 /// <remarks>
 /// The volumes on the frequencies and the coordination lines are public. The tones' and alerts' volumes and the devices
 /// are not (nor are their types), so they are found by reflection; if a vatSys update changes them, those settings say
-/// they are not available. Use through <see cref="VatSysThread"/>. Publishes <see cref="AudioKeysChanged"/> and
+/// they are not available. Use through <see cref="VatSysThread"/>. Publishes <see cref="AudioOptionsChanged"/> and
 /// <see cref="AudioDevicesChanged"/> as they change in vatSys.
 /// </remarks>
 sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> logger)
@@ -144,7 +144,7 @@ sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> l
     {
         try
         {
-            bus.Publish(new AudioKeysChanged(GetKeys()));
+            bus.Publish(new AudioOptionsChanged(GetOptions()));
         }
         catch (Exception ex)
         {
@@ -170,27 +170,27 @@ sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> l
         return VatSysThread.Run(ReadVolumes);
     }
 
-    public Task<AudioVolumes> SetVolume(VolumeKind kind, double position, CancellationToken cancellationToken)
+    public Task<AudioVolumes> SetVolume(VolumeKind kind, double level, CancellationToken cancellationToken)
     {
-        position = Clamp(position);
+        level = Clamp(level);
         return VatSysThread.Run(() =>
         {
             switch (kind)
             {
                 case VolumeKind.Radio:
-                    AFV.OuputVolume = ToGain(position);
+                    AFV.OuputVolume = ToGain(level);
                     break;
                 case VolumeKind.Microphone:
-                    AFV.InputVolume = ToGain(position);
+                    AFV.InputVolume = ToGain(level);
                     break;
                 case VolumeKind.Coordination:
-                    SetCoordinationVolume((float)(position * MaxCoordination));
+                    SetCoordinationVolume((float)(level * MaxCoordination));
                     break;
                 case VolumeKind.Tones:
-                    SetEngineVolume(TonesEngine, (float)(position * MaxTones));
+                    SetEngineVolume(TonesEngine, (float)(level * MaxTones));
                     break;
                 case VolumeKind.Alerts:
-                    SetEngineVolume(AlertsEngine, (float)(position * MaxTones));
+                    SetEngineVolume(AlertsEngine, (float)(level * MaxTones));
                     break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
@@ -253,33 +253,33 @@ sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> l
 
     // Mute Input and Speaker Tones are the keys of vatSys's VSCS setup page. Their getters only read a field of vatSys's
     // audio, so they can be read on any thread; before vatSys's audio exists, both read as off.
-    public AudioKeys GetKeys()
+    public AudioOptions GetOptions()
     {
         try
         {
-            return new AudioKeys(Audio.MuteInput, Audio.VSCSTonesToSpeaker);
+            return new AudioOptions(Audio.MuteInput, Audio.VSCSTonesToSpeaker);
         }
         catch (NullReferenceException)
         {
-            return new AudioKeys(false, false);
+            return new AudioOptions(false, false);
         }
     }
 
-    public Task<AudioKeys> SetMuteInput(bool value, CancellationToken cancellationToken)
+    public Task<AudioOptions> SetMuteInput(bool value, CancellationToken cancellationToken)
     {
         return VatSysThread.Run(() =>
         {
             Audio.MuteInput = value;
-            return GetKeys();
+            return GetOptions();
         });
     }
 
-    public Task<AudioKeys> SetSpeakerTones(bool value, CancellationToken cancellationToken)
+    public Task<AudioOptions> SetSpeakerTones(bool value, CancellationToken cancellationToken)
     {
         return VatSysThread.Run(() =>
         {
             Audio.VSCSTonesToSpeaker = value;
-            return GetKeys();
+            return GetOptions();
         });
     }
 
@@ -397,12 +397,12 @@ sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> l
             .FirstOrDefault(m => m.Name == name && m.GetParameters().Length == 1);
     }
 
-    // A slider's position, 0 to 1, to dB in vatSys's quarter steps, and back
-    static float ToGain(double position) => (float)(Math.Round((position * 2 - 1) * MaxGainDb * 4) / 4);
+    // A volume level, 0 to 1, to dB in vatSys's quarter steps, and back
+    static float ToGain(double level) => (float)(Math.Round((level * 2 - 1) * MaxGainDb * 4) / 4);
 
     static double FromGain(float gain) => Clamp((gain / MaxGainDb + 1) / 2);
 
-    static double Clamp(double position) => Math.Max(0, Math.Min(1, position));
+    static double Clamp(double level) => Math.Max(0, Math.Min(1, level));
 
     static Audio GetAudio()
     {

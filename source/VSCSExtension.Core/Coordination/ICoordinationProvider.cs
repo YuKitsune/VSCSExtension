@@ -15,11 +15,11 @@ namespace VSCSExtension.Core.Coordination;
 /// </para>
 /// <list type="bullet">
 /// <item>Only one landline call (hotline or coldline) is connected at a time. A hotline that comes in while one is
-/// connected is rejected before it shows; one that comes in while none is opens at once. Answering a call ends the
+/// connected is rejected at once; one that comes in while none is opens at once. Answering a call ends the
 /// one that is connected, or being made.</item>
 /// <item>A coldline that rings in joins the call queue, after the calls already in it, whatever is connected
 /// (<see cref="CoordinationLine.QueuePosition"/>). The queue has no limit.</item>
-/// <item>A line whose call the other end rejected shows as <see cref="CoordinationLine.Busy"/> for a few seconds.</item>
+/// <item>A line whose call the other end rejected is <see cref="CoordinationLine.Busy"/> for a few seconds.</item>
 /// </list>
 /// </remarks>
 public interface ICoordinationProvider

@@ -4,12 +4,13 @@ using VSCSExtension.Core.AudioProcessing;
 namespace VSCSExtension.Core.Capture;
 
 /// <summary>
-/// Cuts the controller's own frequency audio into transmissions by the gate (push to talk on a transmit frequency): one
-/// per press, however quiet or short. A press ends when the gate closes or the audio stops, and is cut every 90 s.
+/// Cuts the controller's own frequency audio into transmissions by the gate (transmitting on a transmit frequency): one
+/// each time the gate opens, however quiet or short. A transmission ends when the gate closes or the audio stops, and
+/// is cut every 90 s.
 /// </summary>
 /// <remarks>
-/// A press is stamped with the frequencies, callsign and position ID it went out with when its audio starts. A press with
-/// no frequency to transmit on records nothing until it ends. Not thread-safe: the capture pipeline runs it on its
+/// A transmission is stamped with the frequencies, callsign and position ID it went out with when its audio starts. One
+/// with no frequency to transmit on records nothing until the gate closes. Not thread-safe: the capture pipeline runs it on its
 /// thread. It takes its times from what it is given.
 /// </remarks>
 public sealed class GatedSegmenter(Action<RawRecording> finished)
@@ -18,7 +19,7 @@ public sealed class GatedSegmenter(Action<RawRecording> finished)
     public static readonly TimeSpan StreamTimeout = TimeSpan.FromMilliseconds(400);
 
     bool _open;
-    bool _ignoringPress; // the gate is open, but nothing is being transmitted (no transmit frequency)
+    bool _isIgnoringGate; // the gate is open, but nothing is being transmitted (no transmit frequency)
     PcmBuffer? _clip;
     DateTime _startUtc;
     DateTime _lastAudioUtc;
@@ -31,7 +32,7 @@ public sealed class GatedSegmenter(Action<RawRecording> finished)
     {
         _open = open;
         if (open) return;
-        _ignoringPress = false;
+        _isIgnoringGate = false;
         Finish();
     }
 
@@ -40,10 +41,10 @@ public sealed class GatedSegmenter(Action<RawRecording> finished)
     {
         _lastAudioUtc = at;
         if (!_open) return;
-        if (_clip is null && (_ignoringPress || !Begin(at, context)))
+        if (_clip is null && (_isIgnoringGate || !Begin(at, context)))
         {
-            // This press transmits nothing: wait for it to end
-            _ignoringPress = true;
+            // The gate is open, but nothing is transmitted: wait for it to close
+            _isIgnoringGate = true;
             return;
         }
 
@@ -51,13 +52,13 @@ public sealed class GatedSegmenter(Action<RawRecording> finished)
         if (_clip.Length >= MaxClipSamples) Finish();
     }
 
-    /// <summary>Ends the press if the audio has stopped. Call regularly.</summary>
+    /// <summary>Ends the transmission if the audio has stopped. Call regularly.</summary>
     public void Tick(DateTime now)
     {
         if (_clip is not null && now - _lastAudioUtc > StreamTimeout) Finish();
     }
 
-    /// <summary>Drops what is being said. The rest of the press, if it carries on, is a new recording.</summary>
+    /// <summary>Drops what is being said. The rest of the transmission, if it carries on, is a new recording.</summary>
     public void Discard()
     {
         _clip?.Clear();

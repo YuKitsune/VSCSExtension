@@ -1,9 +1,9 @@
 import {emitInputLevel} from "../input-level.ts";
-import type {AudioDevices, AudioKeys, AudioVolumes, EffectsSettings} from "../types.ts";
+import type {AudioDevices, AudioOptions, AudioVolumes, EffectsSettings} from "../types.ts";
 import type {EventHandlers} from "./feature.ts";
 
 export type AudioState = {
-    audioKeys: AudioKeys;
+    audioOptions: AudioOptions;
     /**
      * vatSys's volumes and audio devices, once the settings have asked for them. Every UI is told when any changes
      * them, so each settings page follows the others.
@@ -15,14 +15,14 @@ export type AudioState = {
 };
 
 export const audioUnlinked: AudioState = {
-    audioKeys: {muteInput: false, speakerTones: false},
+    audioOptions: {muteInput: false, speakerTones: false},
     volumes: undefined,
     audioDevices: undefined,
     effectsSettings: undefined,
 };
 
 export const audioEvents: EventHandlers<AudioState> = {
-    "audio:keys": payload => ({audioKeys: payload as AudioKeys}),
+    "audio:options": payload => ({audioOptions: payload as AudioOptions}),
     "audio:volumes": payload => ({volumes: payload as AudioVolumes}),
     "audio:devices": payload => ({audioDevices: payload as AudioDevices}),
     "audio:effects": payload => ({effectsSettings: payload as EffectsSettings}),

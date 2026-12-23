@@ -5,6 +5,7 @@ import AddFrequencyDialog from "../components/AddFrequencyDialog.tsx";
 import Button from "../components/Button.tsx";
 import RemoveFrequencyDialog from "../components/RemoveFrequencyDialog.tsx";
 import {useBlockedFlash} from "../lib/blink.ts";
+import {shownBlocked} from "../lib/features/alerts.ts";
 import {setReceive, useVscsStore} from "../lib/store.ts";
 import {useTxKey} from "../lib/tx-key.ts";
 import type {RadioStation} from "../lib/types.ts";
@@ -20,7 +21,7 @@ function RadioPage({split = false}: {split?: boolean}) {
     const stations = useVscsStore(state => state.stations);
     const transmitting = useVscsStore(state => state.transmitting);
     // A frequency where a station is blocking the controller flashes red
-    const blockedFrequencies = useVscsStore(state => state.blocked.frequencies);
+    const blockedFrequencies = useVscsStore(state => shownBlocked(state).frequencies);
     const flash = useBlockedFlash();
     const [adding, setAdding] = useState(false);
     const [removing, setRemoving] = useState<RadioStation | undefined>();

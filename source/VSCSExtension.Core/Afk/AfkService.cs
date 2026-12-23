@@ -5,9 +5,9 @@ using VSCSExtension.Core.Messaging;
 namespace VSCSExtension.Core.Afk;
 
 /// <summary>
-/// The AFK key: away from the keyboard.
+/// AFK: the controller is away from the keyboard.
 /// <list type="bullet">
-/// <item>Turning it on or off publishes <see cref="AfkChanged"/>: PLAY BACK keeps what is recorded while away until the
+/// <item>Turning it on or off publishes <see cref="AfkChanged"/>: Playback keeps what is recorded while away until the
 /// usual keep time after AFK is turned off.</item>
 /// <item>Turns on the controller's Request Break (<see cref="IRequestBreak"/>), as soon as they're connected as ATC if
 /// they aren't yet. Turning AFK off turns Request Break off.</item>
@@ -139,7 +139,7 @@ public sealed class AfkService : IStartable, IDisposable
 
         if (!_attempted)
         {
-            // Once per connection, so it never keeps clicking if vatSys won't
+            // Once per connection, so it never keeps trying if vatSys won't
             _attempted = true;
             _setBreak = true;
         }

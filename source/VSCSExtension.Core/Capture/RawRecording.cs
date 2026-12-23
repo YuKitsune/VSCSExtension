@@ -25,7 +25,7 @@ public sealed class RawRecording
     /// <summary>Some of it came in while you were transmitting (you blocked each other).</summary>
     public bool BlockedWhileTransmitting;
 
-    /// <summary>Your own voice (PTT on frequency, or your side of a line).</summary>
+    /// <summary>Your own voice (your transmission, or your side of a line).</summary>
     public bool IsOwn;
 
     /// <summary>For a line call: "Hotline" or "Coldline", if known.</summary>

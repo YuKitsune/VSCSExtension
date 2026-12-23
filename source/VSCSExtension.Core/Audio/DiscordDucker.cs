@@ -24,7 +24,7 @@ public interface IAppVolume
     DiscordState Probe();
 }
 
-/// <summary>What Duck Discord can see, for the status line on the Media tab.</summary>
+/// <summary>What Duck Discord can see.</summary>
 public enum DiscordState
 {
     /// <summary>Duck Discord is switched off.</summary>

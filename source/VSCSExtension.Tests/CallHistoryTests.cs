@@ -19,7 +19,7 @@ public class CallHistoryTests
     }
 
     // The lines as Coordination publishes them
-    void Lines(IReadOnlyList<CoordinationLine> lines) => _bus.Publish(new LinesChanged(lines, []));
+    void Lines(IReadOnlyList<CoordinationLine> lines) => _bus.Publish(new LinesChanged(lines));
 
     static CoordinationLine Line(string id, LineState state) =>
         new(new LineKey("test", id), [id], id + "_CTR", LineType.Coldline, state, true);

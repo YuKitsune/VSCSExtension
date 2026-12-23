@@ -91,7 +91,6 @@ public class CoordinationServiceTests
 
         published.Count.ShouldBe(2);
         published[^1].Lines.Select(l => l.Key.Id).ShouldBe(["SDY", "BYP"]);
-        published[^1].Tabs.ShouldNotBeEmpty();
     }
 
     [Fact]

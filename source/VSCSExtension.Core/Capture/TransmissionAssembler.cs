@@ -18,7 +18,7 @@ public sealed class TransmissionAssembler(Action<RawRecording> kept)
     /// The longest a transmission waits for its copies, from when it ends. It waits while any receiver on its frequency is
     /// still receiving, but no longer than this.
     /// </summary>
-    public static readonly TimeSpan HoldLimit = TimeSpan.FromSeconds(2);
+    public static readonly TimeSpan CopyWaitLimit = TimeSpan.FromSeconds(2);
 
     /// <summary>How long a transmission is kept for <see cref="CallBleed"/>: longer than a line call can last.</summary>
     public static readonly TimeSpan RecentFor = TimeSpan.FromMinutes(10);
@@ -38,7 +38,7 @@ public sealed class TransmissionAssembler(Action<RawRecording> kept)
         var rms = AudioLevel.Rms(recording.Pcm);
         if (recording.IsOwn)
         {
-            // Push to talk held on a transmit frequency is a transmission, however quiet. Nobody else hears it to copy it.
+            // Transmitting on a transmit frequency makes a transmission, however quiet. Nobody else hears it to copy it.
             Keep(recording, rms);
             return;
         }
@@ -54,13 +54,13 @@ public sealed class TransmissionAssembler(Action<RawRecording> kept)
 
     /// <summary>
     /// Keeps the transmissions done waiting for their copies: those whose frequency no receiver is
-    /// <paramref name="receiving"/> on, and those that ended <see cref="HoldLimit"/> before <paramref name="now"/>.
+    /// <paramref name="receiving"/> on, and those that ended <see cref="CopyWaitLimit"/> before <paramref name="now"/>.
     /// </summary>
     public void Release(Func<uint, bool> receiving, DateTime now)
     {
         if (_waiting.Count == 0) return;
         var done = _waiting
-            .Where(w => !receiving(w.Recording.FrequencyHz) || now - w.Recording.EndUtc >= HoldLimit)
+            .Where(w => !receiving(w.Recording.FrequencyHz) || now - w.Recording.EndUtc >= CopyWaitLimit)
             .ToList();
         if (done.Count == 0) return;
         foreach (var w in done) _waiting.Remove(w);

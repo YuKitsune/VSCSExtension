@@ -34,9 +34,9 @@ public sealed class RadioMessageServiceTests : IDisposable
     void Stations(params RadioStation[] stations) => _bus.Publish(new RadioStationsChanged(stations));
 
     [Fact]
-    public void TheTitle_ListsTheFrequenciesReceived_InTheOrderOfTheVscs()
+    public void TheFrequenciesReceived_AreInTheOrderOfTheVscs()
     {
-        var before = _chat.State.Title;
+        var before = _chat.State.ReceiveFrequencies;
 
         Stations(
             Station("a", 124_200_000, receive: true, transmit: false),
@@ -44,8 +44,8 @@ public sealed class RadioMessageServiceTests : IDisposable
             Station("c", 118_500_000, receive: true, transmit: true),
             Station("d", 132_200_000, receive: false, transmit: false));
 
-        before.ShouldBe("Radio Messages");
-        _chat.State.Title.ShouldBe("Radio Messages - 124.200 / 118.500");
+        before.ShouldBeEmpty();
+        _chat.State.ReceiveFrequencies.ShouldBe([124_200_000u, 118_500_000u]);
     }
 
     [Fact]
@@ -62,12 +62,12 @@ public sealed class RadioMessageServiceTests : IDisposable
     }
 
     [Fact]
-    public void TheAddressee_IsTheSelectedAircraft_UntilDismissed_OrTheControllerConnectsOrDisconnects()
+    public void TheAddressee_IsTheSelectedAircraft_UntilCleared_OrTheControllerConnectsOrDisconnects()
     {
         Controller();
         _chat.Select(" qfa1 ");
         var selected = _chat.State.Addressee;
-        _chat.Dismiss();
+        _chat.ClearAddressee();
         var dismissed = _chat.State.Addressee;
         _chat.Select("VOZ2");
         var another = _chat.State.Addressee;
@@ -123,7 +123,7 @@ public sealed class RadioMessageServiceTests : IDisposable
     }
 
     [Fact]
-    public void TheWindowHears_WhenTheSessionOrStationsChangeWhatItShows()
+    public void ItsStateIsPublished_WhenTheSessionOrStationsChangeIt()
     {
         var published = new List<RadioMessagesState>();
         using var subscription = _bus.Subscribe<RadioMessagesChanged>(m => published.Add(m.State));
@@ -132,6 +132,6 @@ public sealed class RadioMessageServiceTests : IDisposable
         Stations(Station("a", 118_500_000, receive: true, transmit: true));
 
         published.Select(s => s.CanSend).ShouldBe([true, true]);
-        published[^1].Title.ShouldBe("Radio Messages - 118.500");
+        published[^1].ReceiveFrequencies.ShouldBe([118_500_000u]);
     }
 }

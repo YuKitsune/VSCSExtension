@@ -2,7 +2,7 @@ using VSCSExtension.Core.Capture.Messages;
 
 namespace VSCSExtension.Core.Playback;
 
-/// <summary>What a recording is, as the PLAY BACK list's first column shows it.</summary>
+/// <summary>What a recording is: a transmission received or made, or a line call.</summary>
 public enum RecordingDirection
 {
     /// <summary>A transmission received on a frequency.</summary>
@@ -16,7 +16,7 @@ public enum RecordingDirection
 }
 
 /// <summary>
-/// One recording, as the UI lists it: a transmission (received, or the controller's own) or a line call. No audio: the
+/// One recording: a transmission (received, or the controller's own) or a line call. No audio: the
 /// audio never leaves the extension.
 /// </summary>
 /// <param name="Id">The recording's ID, to select it and play it.</param>
@@ -45,8 +45,8 @@ public sealed record Recording(
     bool Silent);
 
 /// <summary>The recording being replayed.</summary>
-/// <param name="Recording">The recording, as the PLAY BACK list has it.</param>
-/// <param name="Paused">Held where it stopped.</param>
+/// <param name="Recording">The recording.</param>
+/// <param name="Paused">It is paused.</param>
 /// <param name="Continuous">It carries on into the next newer recording when it ends.</param>
 /// <param name="PositionSeconds">How far into it, in seconds of what is heard.</param>
 /// <param name="LengthSeconds">How long it plays for at the replay speed.</param>
@@ -57,7 +57,7 @@ public sealed record NowPlaying(
     double PositionSeconds,
     double LengthSeconds);
 
-/// <summary>Recording and replay, as the SAY AGAIN key and PLAY BACK show them (the list apart).</summary>
+/// <summary>Recording and replay: whether recording works, and what is replaying (the recordings apart).</summary>
 /// <param name="Available">Recording works with this vatSys. If not, <paramref name="DisabledReason"/> says why.</param>
 /// <param name="DisabledReason">Why recording is off, if it is.</param>
 /// <param name="Playing">The recording being replayed, or null.</param>

@@ -4,7 +4,7 @@ namespace VSCSExtension.Core.Capture;
 public interface IMicrophone
 {
     /// <summary>
-    /// A frequency transmission is going out now: push to talk is held, the voice server is connected, and it is not a
+    /// A frequency transmission is going out now: the controller is transmitting, the voice server is connected, and it is not a
     /// SELCAL.
     /// </summary>
     bool SendingOnFrequency { get; }

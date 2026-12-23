@@ -38,22 +38,6 @@ export type RadioStation = {
     receivingCallsigns: string[];
 };
 
-/** A line's key on a direct access tab, at its cell (from 0 at the top left). */
-export type DirectAccessKey = {
-    line: LineKey;
-    row: number;
-    column: number;
-};
-
-/** A page of direct access keys, chosen by its tab: a grid of rows by columns, some cells holding a key. */
-export type DirectAccessTab = {
-    id: string;
-    label: string;
-    rows: number;
-    columns: number;
-    keys: DirectAccessKey[];
-};
-
 export type SessionInfo = {
     connected: boolean;
     callsign: string | null;
@@ -82,10 +66,9 @@ export type StateSnapshot = {
     session: SessionInfo;
     selectedPilot: SelectedPilot | null;
     lines: CoordinationLine[];
-    tabs: DirectAccessTab[];
     stations: RadioStation[];
     transmitting: boolean;
-    audioKeys: AudioKeys;
+    audioOptions: AudioOptions;
     calls: CallRecord[];
     playback: PlaybackSnapshot;
     afk: AfkState;
@@ -145,7 +128,6 @@ export type EventPayloads = {
     session: SessionInfo;
     "radar:selected_pilot": SelectedPilot | null;
     "coordination:lines": CoordinationLine[];
-    "coordination:tabs": DirectAccessTab[];
     "radio:stations": RadioStation[];
     "radio:transmitting": boolean;
     "window:fullscreen": boolean;
@@ -154,7 +136,7 @@ export type EventPayloads = {
     "calls:history": CallRecord[];
     "audio:input_level": number;
     "audio:volumes": AudioVolumes;
-    "audio:keys": AudioKeys;
+    "audio:options": AudioOptions;
     "audio:devices": AudioDevices;
     "audio:effects": EffectsSettings;
     remote_access: RemoteAccessInfo;
@@ -177,13 +159,13 @@ export type RemoteAccessInfo = {
     urls: string[];
 };
 
-/** The function row's audio keys: the microphone muted, and the VSCS's tones also on the speaker. */
-export type AudioKeys = {
+/** The microphone muted, and the VSCS's tones also on the speaker. */
+export type AudioOptions = {
     muteInput: boolean;
     speakerTones: boolean;
 };
 
-/** Every volume, as a slider's position from 0 (the bottom) to 1 (the top). */
+/** Every volume, as a level from 0 (lowest) to 1 (highest). */
 export type AudioVolumes = {
     radio: number;
     microphone: number;
@@ -316,9 +298,6 @@ export type PlaybackState = {
 };
 
 export type PlaybackSettings = {
-    /** The keybinds, set in vatSys's Keyboard window. Changes from the UI are ignored. */
-    replayBinding: string;
-    coordReplayBinding: string;
     /** 1-5. */
     retentionMinutes: number;
     /** 1-10. */
@@ -339,21 +318,23 @@ export type PlaybackSnapshot = {
 
 // The alerts (VSCSExtension.Core/Alerts/AlertService.cs and AlertSettings.cs)
 
-/** Who blocked the controller, while the SAY AGAIN key shows BLOCKED; and the frequencies being blocked
- * the controller right now (in Hz), which flash red. */
+/** Who blocked the controller's last transmission, until a few seconds after it ended; and the frequencies on
+ * which the controller is being blocked right now (in Hz). */
 export type BlockedState = {
     transmission: {callsign: string; where: string} | null;
     frequencies: number[];
 };
 
-/** When the Blocked tone plays: never, as soon as a station blocks the controller, or at PTT release. */
+/** When the Blocked tone plays: never, as soon as a station blocks the controller, or when
+ * the controller's transmission ends. */
 export type BlockedTone = "off" | "during" | "after";
 
 export type AlertSettings = {
     handoffAlert: boolean;
     /** 3-10, or REPEAT_OFF. */
     handoffRepeatSeconds: number;
-    /** BLOCKED on the SAY AGAIN key, and the frequency flashing red. */
+    /** The UI shows Blocked: BLOCKED on the SAY AGAIN key, and the blocked frequency flashing red. Kept by the
+     * extension, so every UI follows it. */
     showBlocked: boolean;
     blockedTone: BlockedTone;
 };

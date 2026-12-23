@@ -1,6 +1,7 @@
 import {clsx} from "clsx";
 import mission from "../assets/mission.svg";
 import wrenchAndDriver from "../assets/wrench-and-driver.svg";
+import {shownBlocked} from "../lib/features/alerts.ts";
 import {callsigns, frequencies, positions} from "../lib/recordings.ts";
 import type {Recording} from "../lib/types.ts";
 import {
@@ -74,7 +75,7 @@ function MiniKey() {
 
 // Mutes the microphone, as vatSys's Mute Input key: blue while muted
 function MuteInputKey() {
-    const on = useVscsStore(state => state.audioKeys.muteInput);
+    const on = useVscsStore(state => state.audioOptions.muteInput);
     const linked = useVscsStore(state => state.linked);
 
     return (
@@ -95,7 +96,7 @@ function MuteInputKey() {
 
 // Plays the VSCS's tones on the speaker too, as vatSys's Speaker Tones key: blue while on
 function SpeakerTonesKey() {
-    const on = useVscsStore(state => state.audioKeys.speakerTones);
+    const on = useVscsStore(state => state.audioOptions.speakerTones);
     const linked = useVscsStore(state => state.linked);
 
     return (
@@ -154,7 +155,7 @@ function PlayBackKey() {
 // right click, so PLAY BACK's Stop key stops a replay.
 function SayAgainKey() {
     const state = useVscsStore(state => state.playback);
-    const blocked = useVscsStore(state => state.blocked.transmission);
+    const blocked = useVscsStore(state => shownBlocked(state).transmission);
     const usable = state?.available === true;
     const playback = state?.playing ?? null;
 

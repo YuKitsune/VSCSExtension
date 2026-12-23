@@ -1,4 +1,5 @@
 import {create} from "zustand";
+import {directAccessTabs} from "./direct-access.ts";
 import {afkEvents, afkUnlinked, type AfkFeatureState} from "./features/afk.ts";
 import {alertsEvents, alertsUnlinked, type AlertsState} from "./features/alerts.ts";
 import {atisEvents, atisUnlinked, type AtisState} from "./features/atis.ts";
@@ -216,6 +217,7 @@ export function connectToExtension() {
                 >("state_get");
                 useVscsStore.setState({
                     ...snapshot,
+                    tabs: directAccessTabs(snapshot.lines),
                     lineColours: snapshot.lineColours ?? DEFAULT_LINE_COLOURS,
                     playback: playback.state,
                     playbackRecordings: playback.recordings,

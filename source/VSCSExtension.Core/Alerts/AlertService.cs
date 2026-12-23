@@ -10,9 +10,10 @@ namespace VSCSExtension.Core.Alerts;
 /// <summary>A station that blocked the controller's transmission: who, and on which frequency.</summary>
 public sealed record BlockedTransmission(string Callsign, string Where);
 
-/// <summary>Blocked, as the UI shows it.</summary>
-/// <param name="Transmission">Who blocked the controller, while the SAY AGAIN key should show BLOCKED; otherwise null.</param>
-/// <param name="Frequencies">The frequencies on which the controller is being blocked right now (they flash red).</param>
+/// <summary>Whether the controller is being blocked, or was a moment ago.</summary>
+/// <param name="Transmission">Who blocked the controller's last transmission, until <see cref="BlockedAlert.ReportFor"/>
+/// after it ended; otherwise null.</param>
+/// <param name="Frequencies">The frequencies on which the controller is being blocked right now.</param>
 public sealed record BlockedState(BlockedTransmission? Transmission, IReadOnlyList<uint> Frequencies);
 
 /// <summary>The alerts' part of the state the UI loads when it connects.</summary>
@@ -22,8 +23,8 @@ public sealed record AlertsSnapshot(BlockedState Blocked, AlertSettings Settings
 /// The alerts: Blocked, when a station blocks the controller's transmission, and the tones for it and for handoffs.
 /// </summary>
 /// <remarks>
-/// It hears from the bus when the controller is blocked (<see cref="BlockingStarted"/>, from capture), and what vatSys
-/// shows of handoffs (<see cref="HandoffsSeen"/>, <see cref="HandoffRefused"/>), and plays the tones for them. Publishes
+/// It hears from the bus when the controller is blocked (<see cref="BlockingStarted"/>, from capture), and vatSys's
+/// handoffs (<see cref="HandoffsSeen"/>, <see cref="HandoffRefused"/>), and plays the tones for them. Publishes
 /// <see cref="BlockedChanged"/> and <see cref="AlertSettingsChanged"/>. Thread-safe.
 /// </remarks>
 public sealed class AlertService : IStartable, IDisposable
@@ -114,14 +115,11 @@ public sealed class AlertService : IStartable, IDisposable
         }
 
         _store.Save(applied);
-        PublishBlocked();
         return applied.Clone();
     }
 
     public BlockedState GetBlocked()
     {
-        if (!Settings.ShowBlocked) return new BlockedState(null, []);
-
         BlockedTransmission? transmission = null;
         if (_blocked.Current(Now()) is { } current) transmission = new BlockedTransmission(current.Callsign, current.Where);
 
@@ -132,7 +130,7 @@ public sealed class AlertService : IStartable, IDisposable
     }
 
     // The first station to block a transmission is reported: with a Blocked tone, it plays now if
-    // its timing is During, otherwise when the controller lets go of push to talk.
+    // its timing is During, otherwise when the controller's transmission ends.
     void OnBlockingStarted(BlockingStarted message)
     {
         bool first, transmitting;

@@ -21,8 +21,8 @@ public sealed record RecentTransmission(
 /// Keeps frequency and line calls apart. vatSys lines are open mics, so the same speech can reach the controller both
 /// ways:
 /// <list type="bullet">
-/// <item>a controller with a line open to the controller keys push to talk: their transmission arrives on frequency and
-/// on the line (and the same for the controller, keying push to talk with a line open);</item>
+/// <item>a controller with a line open to the controller transmits: their transmission arrives on frequency and on the
+/// line (and the same for the controller, transmitting with a line open);</item>
 /// <item>vatSys mixes each controller's frequency audio into what they send on a line (at 1.4%), so transmissions can
 /// turn up faintly in a line's audio.</item>
 /// </list>

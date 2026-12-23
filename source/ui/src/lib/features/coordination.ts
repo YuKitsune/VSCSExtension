@@ -1,9 +1,10 @@
-import type {CallRecord, CoordinationLine, DirectAccessTab, LineColours} from "../types.ts";
+import {directAccessTabs, type DirectAccessTab} from "../direct-access.ts";
+import type {CallRecord, CoordinationLine, LineColours} from "../types.ts";
 import type {EventHandlers} from "./feature.ts";
 
 export type CoordinationState = {
     lines: CoordinationLine[];
-    /** The direct access tabs, with their keys at their cells. */
+    /** The direct access tabs the lines make, with their keys at their cells. */
     tabs: DirectAccessTab[];
     /** The ID of the chosen tab. The first tab, if it is not there. */
     activeTab: string | undefined;
@@ -30,7 +31,9 @@ export const coordinationUnlinked: CoordinationState = {
 };
 
 export const coordinationEvents: EventHandlers<CoordinationState> = {
-    "coordination:lines": payload => ({lines: payload as CoordinationLine[]}),
-    "coordination:tabs": payload => ({tabs: payload as DirectAccessTab[]}),
+    "coordination:lines": payload => {
+        const lines = payload as CoordinationLine[];
+        return {lines, tabs: directAccessTabs(lines)};
+    },
     "calls:history": payload => ({calls: payload as CallRecord[]}),
 };

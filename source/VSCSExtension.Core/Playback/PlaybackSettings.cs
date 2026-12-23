@@ -1,7 +1,7 @@
 namespace VSCSExtension.Core.Playback;
 
 /// <summary>
-/// Recording and replay: the SAY AGAIN key, PLAY BACK, and the replay keybinds. No audio, callsigns or anything about
+/// Recording and replay. No audio, callsigns or anything about
 /// transmissions is ever stored here.
 /// </summary>
 /// <remarks>
@@ -10,12 +10,6 @@ namespace VSCSExtension.Core.Playback;
 /// </remarks>
 public sealed class PlaybackSettings
 {
-    /// <summary>vatSys-format InputMap JSON for the Replay Last key, or empty. Set in vatSys's Keyboard window.</summary>
-    public string ReplayBinding { get; set; } = "";
-
-    /// <summary>vatSys-format InputMap JSON for the Replay Coord key, or empty. Set in vatSys's Keyboard window.</summary>
-    public string CoordReplayBinding { get; set; } = "";
-
     /// <summary>How long transmissions are kept: 1-5 minutes.</summary>
     public int RetentionMinutes { get; set; } = 5;
 
@@ -25,7 +19,7 @@ public sealed class PlaybackSettings
     /// <summary>Stop a replay as soon as a transmission is received, or someone speaks on a line.</summary>
     public bool StopOnNewAudio { get; set; } = true;
 
-    /// <summary>Highlight the selected aircraft's transmissions in the PLAY BACK list.</summary>
+    /// <summary>The UI highlights the selected aircraft's transmissions in its list. Kept here, so every UI follows it.</summary>
     public bool HighlightSelectedPilot { get; set; } = true;
 
     /// <summary>Replay volume, 0-200 percent, on top of the vatSys output volume.</summary>
@@ -41,8 +35,6 @@ public sealed class PlaybackSettings
         CoordRetentionMinutes = Math.Max(1, Math.Min(10, CoordRetentionMinutes));
         VolumePercent = Math.Max(0, Math.Min(200, VolumePercent));
         SpeedPercent = Math.Max(100, Math.Min(200, SpeedPercent));
-        ReplayBinding ??= "";
-        CoordReplayBinding ??= "";
     }
 
     /// <summary>A copy, so a change can be checked before it is applied.</summary>

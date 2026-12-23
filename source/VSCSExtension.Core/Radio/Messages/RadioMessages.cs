@@ -12,6 +12,6 @@ public sealed record OwnTransmissionEnded;
 public sealed record RadioStationsChanged(IReadOnlyList<RadioStation> Stations);
 
 /// <summary>
-/// What the Radio Messages window shows changed: its title, whether the controller may send, or who to.
+/// Radio Messages' state changed: the frequencies received, whether the controller may send, or who to.
 /// </summary>
 public sealed record RadioMessagesChanged(RadioMessagesState State);

@@ -87,7 +87,7 @@ public sealed class TransmissionAssemblerTests
     public void ATransmission_WaitsNoLongerThanTheLimit()
     {
         _assembler.Add(Copy(0.1));
-        _assembler.Release(_ => true, _now + TransmissionAssembler.HoldLimit);
+        _assembler.Release(_ => true, _now + TransmissionAssembler.CopyWaitLimit);
 
         _kept.ShouldHaveSingleItem();
     }

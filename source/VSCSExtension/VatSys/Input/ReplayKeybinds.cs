@@ -1,41 +1,35 @@
 using Microsoft.Extensions.Logging;
 using VatSysExtensions.Core;
-using VSCSExtension.Core.Messaging;
 using VSCSExtension.Core.Playback;
-using VSCSExtension.Core.Playback.Messages;
 
 namespace VSCSExtension.VatSys.Input;
 
 /// <summary>
-/// Replay Last and Replay Coord: the keybinds set in vatSys's Keyboard window. Publishes <see cref="ReplayKeyPressed"/>
-/// when one is pressed, and <see cref="ReplayKeybindsChanged"/> when one is set, for Playback to act on and keep.
+/// Replay Last and Replay Coord: the keybinds set in vatSys's Keyboard window, kept in
+/// <see cref="ExtensionSettings.Keybinds"/>. Each acts as the SAY AGAIN key does: it pauses or resumes the replay, else
+/// plays the newest transmission received (or line call from someone else).
 /// </summary>
-sealed class ReplayKeybinds(PlaybackService playback, IMessageBus bus, ILoggerFactory loggerFactory, IErrorWindow errorWindow)
+sealed class ReplayKeybinds(
+    PlaybackService playback,
+    ExtensionSettings settings,
+    ILoggerFactory loggerFactory,
+    IErrorWindow errorWindow)
     : IDisposable
 {
     readonly Stack<Action> _stopActions = new();
-
-    // The bindings as last set: on vatSys's UI thread only
-    string _replay = "";
-    string _lineCallReplay = "";
+    readonly ILogger _logger = loggerFactory.CreateLogger<ReplayKeybinds>();
 
     /// <summary>Starts listening for the keybinds, and adds them to the Keyboard window. Call on vatSys's UI thread.</summary>
     public void Start()
     {
-        var settings = playback.GetSettings();
-        _replay = settings.ReplayBinding;
-        _lineCallReplay = settings.CoordReplayBinding;
-
         var inputLogger = loggerFactory.CreateLogger<InputPoller>();
-        var replay = new InputPoller(() => VatSysBridge.MainForm,
-            () => bus.Publish(new ReplayKeyPressed(ReplayKey.Transmission)), inputLogger);
-        replay.SetBinding(_replay);
+        var replay = new InputPoller(() => VatSysBridge.MainForm, ReplayLast, inputLogger);
+        replay.SetBinding(settings.Keybinds.ReplayLast);
         replay.Start();
         _stopActions.Push(replay.Dispose);
 
-        var lineCall = new InputPoller(() => VatSysBridge.MainForm,
-            () => bus.Publish(new ReplayKeyPressed(ReplayKey.LineCall)), inputLogger);
-        lineCall.SetBinding(_lineCallReplay);
+        var lineCall = new InputPoller(() => VatSysBridge.MainForm, ReplayCoord, inputLogger);
+        lineCall.SetBinding(settings.Keybinds.ReplayCoord);
         lineCall.Start();
         _stopActions.Push(lineCall.Dispose);
 
@@ -44,24 +38,47 @@ sealed class ReplayKeybinds(PlaybackService playback, IMessageBus bus, ILoggerFa
             loggerFactory.CreateLogger<KeybindInjector>(),
             errorWindow,
             new KeybindInjector.Binding("Replay Last", "sayAgainReplayKeyButton", replay,
-                () => _replay,
-                value =>
-                {
-                    _replay = value ?? "";
-                    Publish();
-                }),
+                () => settings.Keybinds.ReplayLast,
+                value => Save(s => s.Keybinds.ReplayLast = value ?? "")),
             new KeybindInjector.Binding("Replay Coord", "sayAgainReplayCoordKeyButton", lineCall,
-                () => _lineCallReplay,
-                value =>
-                {
-                    _lineCallReplay = value ?? "";
-                    Publish();
-                }));
+                () => settings.Keybinds.ReplayCoord,
+                value => Save(s => s.Keybinds.ReplayCoord = value ?? "")));
         injector.Start();
         _stopActions.Push(injector.Dispose);
     }
 
-    void Publish() => bus.Publish(new ReplayKeybindsChanged(_replay, _lineCallReplay));
+    void ReplayLast()
+    {
+        if (!PauseOrResume()) playback.PlayLatest();
+    }
+
+    void ReplayCoord()
+    {
+        if (!PauseOrResume()) playback.PlayLatestCoord();
+    }
+
+    // Pauses the replay, or resumes it if paused. False if nothing is replaying.
+    bool PauseOrResume()
+    {
+        var playing = playback.GetState().Playing;
+        if (playing is null) return false;
+        if (playing.Paused) playback.Resume();
+        else playback.Pause();
+        return true;
+    }
+
+    // The change is kept while vatSys runs, even if the file cannot be written
+    void Save(Action<ExtensionSettings> change)
+    {
+        try
+        {
+            settings.Save(change);
+        }
+        catch (Exception ex)
+        {
+            errorWindow.ShowError(_logger, "The keybinds could not be saved.", ex);
+        }
+    }
 
     /// <summary>Stops listening, and takes the keybinds out of the Keyboard window, on vatSys's UI thread.</summary>
     public void Dispose() => VatSysThread.Run(() =>

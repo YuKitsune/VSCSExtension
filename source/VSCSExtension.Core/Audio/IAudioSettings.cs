@@ -1,6 +1,6 @@
 namespace VSCSExtension.Core.Audio;
 
-/// <summary>The volumes the settings page offers.</summary>
+/// <summary>The volumes that can be set.</summary>
 public enum VolumeKind
 {
     /// <summary>The frequencies (Audio for Voice).</summary>
@@ -20,19 +20,18 @@ public enum VolumeKind
 }
 
 /// <summary>
-/// Every volume, each as a slider's position from 0 (the bottom) to 1 (the top). The provider maps the positions to
-/// its own scales.
+/// Every volume, each as a level from 0 (lowest) to 1 (highest). The provider maps the levels to its own scales.
 /// </summary>
 public sealed record AudioVolumes(double Radio, double Microphone, double Coordination, double Tones, double Alerts);
 
-/// <summary>The VSCS's audio keys, on the function row.</summary>
+/// <summary>Whether the microphone is muted, and where the VSCS's tones play.</summary>
 /// <param name="MuteInput">The microphone is muted, on the frequencies and the lines.</param>
 /// <param name="SpeakerTones">The VSCS's tones (ringing, call sounds) also play on the speaker.</param>
-public sealed record AudioKeys(bool MuteInput, bool SpeakerTones);
+public sealed record AudioOptions(bool MuteInput, bool SpeakerTones);
 
 /// <summary>An audio device the controller can choose.</summary>
 /// <param name="Id">The device's ID, to choose it by.</param>
-/// <param name="Name">Its name, as Windows shows it.</param>
+/// <param name="Name">Its name, as Windows has it.</param>
 public sealed record AudioDeviceInfo(string Id, string Name);
 
 /// <summary>
@@ -62,16 +61,16 @@ public enum AudioDeviceKind
 }
 
 /// <summary>
-/// The audio settings: the volumes and the audio devices, on the settings page, and the function row's audio keys. A
-/// provider publishes <see cref="Messages.AudioKeysChanged"/> and <see cref="Messages.AudioDevicesChanged"/> when they
-/// change outside these settings (in the provider's own), and when devices are plugged in, or locked or unlocked.
+/// The audio settings: the volumes, the audio devices, and the <see cref="AudioOptions"/>. A provider publishes
+/// <see cref="Messages.AudioOptionsChanged"/> and <see cref="Messages.AudioDevicesChanged"/> when they change outside
+/// these settings (in the provider's own), and when devices are plugged in, or locked or unlocked.
 /// </summary>
 public interface IAudioSettings
 {
     Task<AudioVolumes> GetVolumes(CancellationToken cancellationToken);
 
-    /// <summary>Sets a volume, as a slider's position from 0 to 1. Returns every volume as it now is.</summary>
-    Task<AudioVolumes> SetVolume(VolumeKind kind, double position, CancellationToken cancellationToken);
+    /// <summary>Sets a volume, as a level from 0 to 1. Returns every volume as it now is.</summary>
+    Task<AudioVolumes> SetVolume(VolumeKind kind, double level, CancellationToken cancellationToken);
 
     Task<AudioDevices> GetDevices(CancellationToken cancellationToken);
 
@@ -85,17 +84,17 @@ public interface IAudioSettings
     Task<AudioDevices> SetRealisticHf(bool value, CancellationToken cancellationToken);
 
     /// <summary>Mute Input and Speaker Tones, as they are now. Can be called on any thread, and returns at once.</summary>
-    AudioKeys GetKeys();
+    AudioOptions GetOptions();
 
-    /// <summary>Mutes the microphone, or unmutes it. Returns the keys as they now are.</summary>
-    Task<AudioKeys> SetMuteInput(bool value, CancellationToken cancellationToken);
+    /// <summary>Mutes the microphone, or unmutes it. Returns the options as they now are.</summary>
+    Task<AudioOptions> SetMuteInput(bool value, CancellationToken cancellationToken);
 
-    /// <summary>Plays the VSCS's tones on the speaker too, or not. Returns the keys as they now are.</summary>
-    Task<AudioKeys> SetSpeakerTones(bool value, CancellationToken cancellationToken);
+    /// <summary>Plays the VSCS's tones on the speaker too, or not. Returns the options as they now are.</summary>
+    Task<AudioOptions> SetSpeakerTones(bool value, CancellationToken cancellationToken);
 
     /// <summary>
     /// The microphone's peak level, from 0 to 1 (1 is clipping), many times a second while it is open. Raised on any
-    /// thread. Listen only while it is shown: the provider may only follow the level while there are listeners.
+    /// thread. Listen only while it is needed: the provider may only follow the level while there are listeners.
     /// </summary>
     event Action<double>? InputLevel;
 }

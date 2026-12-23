@@ -5,7 +5,7 @@ using VSCSExtension.Core.AudioProcessing;
 namespace VSCSExtension.Core.Capture;
 
 /// <summary>
-/// Cuts one controller's line audio into utterances. vatSys streams an open line all the time, with no push to talk and
+/// Cuts one controller's line audio into utterances. vatSys streams an open line all the time, with no transmit gate
 /// no gate (mic noise, and a faint copy of the other controller's frequency audio), so speech is found by its level
 /// against the controller's own noise. Publishes <see cref="LineSpeechStarted"/>.
 /// </summary>

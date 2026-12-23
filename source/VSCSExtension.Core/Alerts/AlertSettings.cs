@@ -3,13 +3,13 @@ namespace VSCSExtension.Core.Alerts;
 /// <summary>When the Blocked tone plays.</summary>
 public enum BlockedTone
 {
-    /// <summary>No tone: Blocked is only shown.</summary>
+    /// <summary>No tone.</summary>
     Off,
 
     /// <summary>As soon as a station blocks the controller, while they still transmit.</summary>
     During,
 
-    /// <summary>When the controller lets go of push to talk.</summary>
+    /// <summary>When the controller's transmission ends.</summary>
     After,
 }
 
@@ -33,8 +33,8 @@ public sealed class AlertSettings
         HandoffRepeatSeconds <= RepeatOff ? null : TimeSpan.FromSeconds(HandoffRepeatSeconds);
 
     /// <summary>
-    /// Display the Blocked alert: BLOCKED on the SAY AGAIN key, and the blocked frequency flashing red. On by
-    /// default.
+    /// The UI displays Blocked. On by default. The extension only keeps it, for every UI to follow: Blocked is reported
+    /// either way.
     /// </summary>
     public bool ShowBlocked { get; set; } = true;
 

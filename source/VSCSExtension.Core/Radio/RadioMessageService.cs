@@ -14,25 +14,23 @@ public interface IFrequencyText
     void Send(IReadOnlyList<uint> frequenciesHz, string message);
 }
 
-/// <summary>Radio Messages as its window shows it.</summary>
-/// <param name="Title">The window's title, with the frequencies the controller receives on.</param>
+/// <summary>Radio Messages: where the text is heard, whether the controller may send, and who to.</summary>
+/// <param name="ReceiveFrequencies">The frequencies the controller receives on (in Hz), in the order of the VSCS.</param>
 /// <param name="CanSend">The controller may send: only a controller may, not an observer.</param>
 /// <param name="Addressee">The callsign a message is addressed to, or null.</param>
-public sealed record RadioMessagesState(string Title, bool CanSend, string? Addressee);
+public sealed record RadioMessagesState(IReadOnlyList<uint> ReceiveFrequencies, bool CanSend, string? Addressee);
 
 /// <summary>
-/// Radio Messages, the text chat with the pilots on the controller's frequencies: what its window shows (the title,
-/// whether the controller may send, and who a message is addressed to), and sending. The window shows the messages,
-/// and tells this which aircraft is selected.
+/// Radio Messages, the text chat with the pilots on the controller's frequencies: its state (the frequencies received,
+/// whether the controller may send, and who a message is addressed to), and sending. It is told which aircraft is
+/// selected.
 /// </summary>
 /// <remarks>
 /// It follows <see cref="SessionChanged"/> and <see cref="RadioStationsChanged"/>, and publishes
-/// <see cref="RadioMessagesChanged"/> when they change what the window shows. Thread-safe.
+/// <see cref="RadioMessagesChanged"/> when they change its state. Thread-safe.
 /// </remarks>
 public sealed class RadioMessageService : IDisposable
 {
-    public const string Title = "Radio Messages";
-
     readonly IFrequencyText _text;
     readonly IMessageBus _bus;
     readonly IDisposable[] _subscriptions;
@@ -40,7 +38,7 @@ public sealed class RadioMessageService : IDisposable
     SessionInfo _session = new(false, null);
     IReadOnlyList<RadioStation> _stations = [];
     string? _selected;
-    bool _dismissed;
+    bool _isAddresseeCleared;
 
     public RadioMessageService(IFrequencyText text, IMessageBus bus)
     {
@@ -51,7 +49,7 @@ public sealed class RadioMessageService : IDisposable
             bus.Subscribe<SessionChanged>(m => Change(() =>
             {
                 // A track still selected when the controller connects or disconnects is not an aircraft to talk to
-                if (m.Session.Connected != _session.Connected) _dismissed = true;
+                if (m.Session.Connected != _session.Connected) _isAddresseeCleared = true;
                 _session = m.Session;
             })),
             bus.Subscribe<RadioStationsChanged>(m => Change(() => _stations = m.Stations)),
@@ -64,32 +62,30 @@ public sealed class RadioMessageService : IDisposable
         {
             lock (_sync)
             {
-                // The frequencies with RX on, in the order of the VSCS: "Radio Messages - 118.500 / 124.200"
-                var frequencies = _stations.Where(s => s.Receive).Select(s => FrequencyFormat.Megahertz(s.Frequency))
-                    .Distinct().ToList();
-                var title = frequencies.Count > 0 ? $"{Title} - {string.Join(" / ", frequencies)}" : Title;
-                var addressee = _dismissed || !_session.Connected ? null : _selected;
-                return new RadioMessagesState(title, _session.CanTransmit, addressee);
+                // The frequencies with RX on, in the order of the VSCS
+                var frequencies = _stations.Where(s => s.Receive).Select(s => s.Frequency).Distinct().ToList();
+                var addressee = _isAddresseeCleared || !_session.Connected ? null : _selected;
+                return new RadioMessagesState(frequencies, _session.CanTransmit, addressee);
             }
         }
     }
 
     /// <summary>
-    /// The aircraft selected now (its callsign), or none. A new selection brings back a dismissed one.
+    /// The aircraft selected now (its callsign), or none. A new selection is the addressee, even if it was cleared.
     /// </summary>
     public void Select(string? callsign)
     {
         lock (_sync)
         {
             _selected = string.IsNullOrWhiteSpace(callsign) ? null : callsign!.Trim().ToUpperInvariant();
-            _dismissed = false;
+            _isAddresseeCleared = false;
         }
     }
 
-    /// <summary>The controller dismissed the addressee: none until the selection changes.</summary>
-    public void Dismiss()
+    /// <summary>Clears the addressee: none until the selection changes.</summary>
+    public void ClearAddressee()
     {
-        lock (_sync) _dismissed = true;
+        lock (_sync) _isAddresseeCleared = true;
     }
 
     /// <summary>
