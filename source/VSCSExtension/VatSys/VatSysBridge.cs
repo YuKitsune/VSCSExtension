@@ -369,6 +369,40 @@ internal static class VatSysBridge
         return sound;
     }
 
+    // Optional: the tones vatSys plays as a hotline or coldline rings in (Audio.InboundVSCSLine), which it plays just
+    // after it raises the line's StateChanged
+    private static readonly FieldInfo AudioHotlineTone = typeof(vatsys.Audio).GetField("hotlineTone", Inst)!;
+    private static readonly FieldInfo AudioColdlineTone = typeof(vatsys.Audio).GetField("coldlineTone", Inst)!;
+
+    /// <summary>
+    /// Swaps the tone vatSys plays as a line of this type rings in for silence, and returns what puts it back, or null
+    /// if this vatSys has no such tone. UI thread only.
+    /// </summary>
+    public static Action? SilenceRingTone(vatsys.VSCSLineTypes type)
+    {
+        var field = type switch
+        {
+            vatsys.VSCSLineTypes.Hotline => AudioHotlineTone,
+            vatsys.VSCSLineTypes.Coldline => AudioColdlineTone,
+            _ => null
+        };
+        if (field == null || field.FieldType != CachedSoundType || CachedSoundData == null || CachedSoundFormat == null
+            || CachedSoundDuration == null)
+            return null;
+
+        var audio = AudioInstance.GetValue(null);
+        if (audio == null || field.GetValue(audio) is not { } tone || CachedSoundFormat.GetValue(tone) is not WaveFormat format)
+            return null;
+
+        // In the tone's own format: vatSys's mixer takes only inputs in its format
+        var silence = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(CachedSoundType);
+        CachedSoundData.SetValue(silence, Array.Empty<float>());
+        CachedSoundFormat.SetValue(silence, format);
+        CachedSoundDuration.SetValue(silence, 0d);
+        field.SetValue(audio, silence);
+        return () => field.SetValue(audio, tone);
+    }
+
     // Handoffs: which plans are being handed to or by you.
     /// <summary>Every flight plan vatSys has, and its handoff state. UI thread only.</summary>
     public static List<HandoffTrack> GetHandoffs()

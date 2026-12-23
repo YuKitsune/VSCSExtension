@@ -18,7 +18,7 @@ namespace VSCSExtension.VatSys;
 /// <list type="bullet">
 /// <item>A hotline that opens by itself while another hotline or coldline is open is rejected: it is reported as
 /// closed from the change it opens in, and hung up once vatSys is done taking it in, which closes the caller's line at
-/// once.</item>
+/// once. vatSys's ring tone is silenced for it, so the controller hears nothing.</item>
 /// <item>The inbound calls are queued in the order they rang in.</item>
 /// <item>A call this controller makes that closes by itself within <see cref="RejectedCallLength"/> of starting was
 /// rejected by the other end, so its line is busy for <see cref="BusyShownFor"/>, or until it is used again.</item>
@@ -55,6 +55,8 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
     readonly Dictionary<string, DateTimeOffset> _busyUntil = new(StringComparer.Ordinal);
     // The inbound calls, first in line first
     readonly List<string> _queue = [];
+    // What puts back the ring tones silenced for the calls just rejected
+    readonly List<Action> _silencedTones = [];
     ITimer? _busyEnds;
 
     public string Id => ProviderId;
@@ -168,6 +170,10 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
         if (!_started)
             return;
 
+        // vatSys plays a line's ring tone just after it raises the line's StateChanged, so by the next change it has
+        // played. A hotline's next change is vatSys opening it, straight after.
+        RestoreTones();
+
         List<(string Id, VSCSLine Line)> reject;
         try
         {
@@ -206,6 +212,15 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
 
             var now = time.GetUtcNow();
             reject = ApplyRules(snapshot, now).Select(id => (id, linesById[id])).ToList();
+            foreach (var (_, line) in reject)
+            {
+                // Rejected as it rings in: vatSys has yet to play its ring tone
+                if (line.State == VSCSLineStates.Inbound && VatSysBridge.SilenceRingTone(line.Type) is { } restore)
+                {
+                    _silencedTones.Add(restore);
+                }
+            }
+
             snapshot = Show(snapshot);
 
             _linesById = linesById;
@@ -235,6 +250,24 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
     }
 
     static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
+
+    void RestoreTones()
+    {
+        // Last silenced first, so a tone silenced twice ends up as vatSys's own
+        for (var i = _silencedTones.Count - 1; i >= 0; i--)
+        {
+            try
+            {
+                _silencedTones[i]();
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Cannot put back vatSys's ring tone");
+            }
+        }
+
+        _silencedTones.Clear();
+    }
 
     // Takes in the lines' changes, and returns the IDs of the calls to reject. The calls there already when the lines
     // are first read are not rejected.
@@ -449,6 +482,7 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
         
         _started = false;
 
+        RestoreTones();
         Audio.VSCSLinesChanged -= OnVatSysLinesChanged;
         foreach (var line in _linesById.Values)
         {
