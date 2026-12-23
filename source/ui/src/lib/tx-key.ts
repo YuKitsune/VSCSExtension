@@ -6,12 +6,14 @@ import type {RadioStation} from "./types.ts";
 /** How long a Tx key is held before it transmits on its frequency alone. */
 export const HOLD_MS = 1000;
 
-// Push to talk on the frequency alone, as the PTT button is on the frequencies with TX on
-const setPushToTalk = (value: boolean, stationId?: string) => transport.invoke("radio_ptt", {value, id: stationId});
+// Transmitting on the frequency alone, as the PTT button does on the frequencies with TX on
+const beginTransmitting = (stationId: string) => transport.invoke("radio_transmit_begin", {id: stationId});
+const endTransmitting = () => transport.invoke("radio_transmit_end");
 
 /**
- * A frequency's Tx key. A click turns its TX on or off. Held for HOLD_MS, it is push to talk on that frequency alone
- * (radio_ptt with its id) until let go. A press shorter than that is a click, and nothing goes out.
+ * A frequency's Tx key. A click turns its TX on or off. Held for HOLD_MS, it transmits on that frequency alone
+ * (radio_transmit_begin with its id) until let go (radio_transmit_end). A press shorter than that is a click, and
+ * nothing goes out.
  *
  * As push to talk, it holds the pointer while pressed, so sliding off the key does not lose the release, and lets go if
  * the page is hidden or loses focus, or the key can no longer transmit. If this device drops off the network while
@@ -38,7 +40,7 @@ export function useTxKey(station: RadioStation, isEnabled: boolean) {
         if (id === undefined) return;
         transmittingId.current = undefined;
         setIsHeld(false);
-        void setPushToTalk(false).catch(setError);
+        void endTransmitting().catch(setError);
     };
 
     const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
@@ -52,7 +54,7 @@ export function useTxKey(station: RadioStation, isEnabled: boolean) {
             const id = current.current.id;
             transmittingId.current = id;
             setIsHeld(true);
-            setPushToTalk(true, id).catch((e: unknown) => {
+            beginTransmitting(id).catch((e: unknown) => {
                 // Refused (already transmitting, an observer): nothing to end
                 if (transmittingId.current === id) {
                     transmittingId.current = undefined;

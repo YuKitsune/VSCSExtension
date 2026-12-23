@@ -64,7 +64,7 @@ public class RemoteHubTests
         var effects = new AudioEffects(new FakeSettingsProvider<EffectsSettings>(), _bus, _time,
             NullLogger<AudioEffects>.Instance);
         var atis = _atisMonitor = new AtisMonitorService(_atis, _bus, NullLogger<AtisMonitorService>.Instance);
-        return new RemoteHub(coordination, calls, _radio, new PushToTalk(_radio), _session, _selectedPilot, audio,
+        return new RemoteHub(coordination, calls, _radio, new Transmitter(_radio), _session, _selectedPilot, audio,
             new InputLevelMeter(audio, _bus), playback, afk, alerts, effects, atis, _bus, window, remoteAccess, lineColours);
     }
 
@@ -480,49 +480,49 @@ public class RemoteHubTests
     }
 
     [Fact]
-    public async Task PushToTalk_TransmitsWhileAnyUiHoldsIt()
+    public async Task ATransmission_GoesOnWhileAnyUiIsTransmitting()
     {
         using var hub = CreateHub();
-        const string press = """{"type":"invoke","id":"1","cmd":"radio_ptt","args":{"value":true}}""";
-        const string release = """{"type":"invoke","id":"2","cmd":"radio_ptt","args":{"value":false}}""";
+        const string begin = """{"type":"invoke","id":"1","cmd":"radio_transmit_begin","args":{}}""";
+        const string end = """{"type":"invoke","id":"2","cmd":"radio_transmit_end","args":{}}""";
 
-        await hub.HandleMessage(press, "ipad", CancellationToken.None);
-        await hub.HandleMessage(press, "desktop", CancellationToken.None);
-        await hub.HandleMessage(release, "ipad", CancellationToken.None);
-        _radio.PushToTalk.ShouldBe([true]);
+        await hub.HandleMessage(begin, "ipad", CancellationToken.None);
+        await hub.HandleMessage(begin, "desktop", CancellationToken.None);
+        await hub.HandleMessage(end, "ipad", CancellationToken.None);
+        _radio.Transmissions.ShouldBe([true]);
 
-        await hub.HandleMessage(release, "desktop", CancellationToken.None);
-        _radio.PushToTalk.ShouldBe([true, false]);
+        await hub.HandleMessage(end, "desktop", CancellationToken.None);
+        _radio.Transmissions.ShouldBe([true, false]);
     }
 
     [Fact]
-    public async Task PushToTalk_IsReleased_WhenTheUiHoldingItDisconnects()
+    public async Task ATransmission_Ends_WhenTheUiTransmittingDisconnects()
     {
         using var hub = CreateHub();
 
-        await hub.HandleMessage("""{"type":"invoke","id":"1","cmd":"radio_ptt","args":{"value":true}}""", "ipad",
+        await hub.HandleMessage("""{"type":"invoke","id":"1","cmd":"radio_transmit_begin","args":{}}""", "ipad",
             CancellationToken.None);
         await hub.ClientDisconnected("desktop");
-        _radio.PushToTalk.ShouldBe([true]);
+        _radio.Transmissions.ShouldBe([true]);
 
         await hub.ClientDisconnected("ipad");
-        _radio.PushToTalk.ShouldBe([true, false]);
+        _radio.Transmissions.ShouldBe([true, false]);
     }
 
     [Fact]
-    public async Task PushToTalk_OnOneFrequency_GoesToTheRadio_WithTheFrequency()
+    public async Task ATransmission_OnOneFrequency_GoesToTheRadio_WithTheFrequency()
     {
         using var hub = CreateHub();
 
-        await hub.HandleMessage("""{"type":"invoke","id":"1","cmd":"radio_ptt","args":{"value":true,"id":"7:BIK"}}""",
+        await hub.HandleMessage("""{"type":"invoke","id":"1","cmd":"radio_transmit_begin","args":{"id":"7:BIK"}}""",
             "ipad", CancellationToken.None);
-        await hub.HandleMessage("""{"type":"invoke","id":"2","cmd":"radio_ptt","args":{"value":false}}""", "ipad",
+        await hub.HandleMessage("""{"type":"invoke","id":"2","cmd":"radio_transmit_end","args":{}}""", "ipad",
             CancellationToken.None);
-        await hub.HandleMessage("""{"type":"invoke","id":"3","cmd":"radio_ptt","args":{"value":true}}""", "ipad",
+        await hub.HandleMessage("""{"type":"invoke","id":"3","cmd":"radio_transmit_begin","args":{}}""", "ipad",
             CancellationToken.None);
 
-        _radio.PushToTalk.ShouldBe([true, false, true]);
-        _radio.PushToTalkStations.ShouldBe(["7:BIK", null]);
+        _radio.Transmissions.ShouldBe([true, false, true]);
+        _radio.TransmissionStations.ShouldBe(["7:BIK", null]);
     }
 
     [Fact]

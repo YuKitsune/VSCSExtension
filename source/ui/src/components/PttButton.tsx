@@ -4,7 +4,8 @@ import {setError, useVscsStore} from "../lib/store.ts";
 import {transport} from "../lib/transport.ts";
 import Button from "./Button.tsx";
 
-const setPushToTalk = (value: boolean) => transport.invoke("radio_ptt", {value}).catch(setError);
+const beginTransmitting = () => transport.invoke("radio_transmit_begin").catch(setError);
+const endTransmitting = () => transport.invoke("radio_transmit_end").catch(setError);
 
 // Push to talk: hold it down to transmit on the frequencies with TX on, as with the PTT key. Cornflower while
 // transmitting, as the vacs client shows transmitting.
@@ -26,14 +27,14 @@ function PttButton() {
         event.currentTarget.setPointerCapture(event.pointerId);
         heldRef.current = true;
         setHeld(true);
-        void setPushToTalk(true);
+        void beginTransmitting();
     };
 
     const release = () => {
         if (!heldRef.current) return;
         heldRef.current = false;
         setHeld(false);
-        void setPushToTalk(false);
+        void endTransmitting();
     };
 
     useEffect(() => {
