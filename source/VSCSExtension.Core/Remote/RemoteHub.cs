@@ -68,20 +68,11 @@ public sealed class RemoteHub : IDisposable
         public const string AddStation = "radio_add";
 
         /// <summary>
-        /// Presses or releases push to talk for this UI. Args: <c>{value}</c>. The controller transmits while any UI holds
-        /// it, and a UI that disconnects lets go.
+        /// Presses or releases push to talk for this UI. Args: <c>{value, id?}</c>; with a frequency's <c>id</c>, it
+        /// transmits on that frequency alone. The controller transmits while any UI holds it, and a UI that disconnects
+        /// lets go.
         /// </summary>
         public const string PushToTalk = "radio_ptt";
-
-        /// <summary>
-        /// Begins transmitting on one frequency alone, for this UI (<see cref="IRadioProvider.BeginTransmission"/>).
-        /// Args: <c>{id}</c>. One at a time; it ends with <see cref="EndTransmission"/> from this UI, or when this UI
-        /// disconnects.
-        /// </summary>
-        public const string BeginTransmission = "radio_transmit_begin";
-
-        /// <summary>Ends this UI's transmission on one frequency alone. Args: <c>{id}</c>.</summary>
-        public const string EndTransmission = "radio_transmit_end";
 
         /// <summary>Removes a frequency. Args: <c>{id}</c>.</summary>
         public const string RemoveStation = "radio_remove";
@@ -312,7 +303,6 @@ public sealed class RemoteHub : IDisposable
     readonly CallHistory _calls;
     readonly IRadioProvider _radio;
     readonly PushToTalk _pushToTalk;
-    readonly SingleFrequencyTransmitter _singleFrequency;
     readonly ISessionProvider _session;
     readonly ISelectedPilotProvider _selectedPilot;
     readonly IDesktopWindow? _window;
@@ -335,7 +325,6 @@ public sealed class RemoteHub : IDisposable
         CallHistory calls,
         IRadioProvider radio,
         PushToTalk pushToTalk,
-        SingleFrequencyTransmitter singleFrequency,
         ISessionProvider session,
         ISelectedPilotProvider selectedPilot,
         IAudioSettings audio,
@@ -354,7 +343,6 @@ public sealed class RemoteHub : IDisposable
         _calls = calls;
         _radio = radio;
         _pushToTalk = pushToTalk;
-        _singleFrequency = singleFrequency;
         _session = session;
         _selectedPilot = selectedPilot;
         _window = window;
@@ -501,15 +489,7 @@ public sealed class RemoteHub : IDisposable
                 return null;
 
             case Commands.PushToTalk:
-                await _pushToTalk.Set(clientId, GetBool(args, "value"), cancellationToken);
-                return null;
-
-            case Commands.BeginTransmission:
-                await _singleFrequency.Begin(clientId, GetString(args, "id"), cancellationToken);
-                return null;
-
-            case Commands.EndTransmission:
-                await _singleFrequency.End(clientId, GetString(args, "id"));
+                await _pushToTalk.Set(clientId, GetBool(args, "value"), GetOptionalString(args, "id"), cancellationToken);
                 return null;
 
             case Commands.RemoveStation:
@@ -684,6 +664,13 @@ public sealed class RemoteHub : IDisposable
             ? value.GetString()!
             : throw new ArgumentException($"The argument {name} is missing");
 
+    static string? GetOptionalString(JsonElement args, string name) =>
+        args.ValueKind == JsonValueKind.Object
+        && args.TryGetProperty(name, out var value)
+        && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
     static long GetLong(JsonElement args, string name) =>
         args.ValueKind == JsonValueKind.Object
         && args.TryGetProperty(name, out var value)
@@ -745,20 +732,13 @@ public sealed class RemoteHub : IDisposable
     static string Serialize(object value) => JsonSerializer.Serialize(value, JsonOptions);
 
     /// <summary>
-    /// The UI <paramref name="clientId"/> has gone: its meter stops, it lets go of push to talk, and its transmission
-    /// on one frequency alone ends, so a dropped tablet cannot leave the controller transmitting.
+    /// The UI <paramref name="clientId"/> has gone: its meter stops, and it lets go of push to talk, so a dropped tablet
+    /// cannot leave the controller transmitting.
     /// </summary>
-    public async Task ClientDisconnected(string clientId)
+    public Task ClientDisconnected(string clientId)
     {
         _meter.Stop(clientId);
-        try
-        {
-            await _pushToTalk.Release(clientId);
-        }
-        finally
-        {
-            await _singleFrequency.Release(clientId);
-        }
+        return _pushToTalk.Release(clientId);
     }
 
     public void Dispose()

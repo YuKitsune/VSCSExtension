@@ -23,8 +23,8 @@ namespace VSCSExtension.VatSys;
 /// frequency like any other.
 /// </para>
 /// <para>
-/// Transmitting on one frequency alone follows <see cref="SingleFrequencyTransmission"/>, which switches TX on every
-/// frequency in one change, and is told when the controller stops transmitting.
+/// Push to talk on one frequency alone moves TX there for the transmission, in one change, and gives back the TX the
+/// controller had when the transmission is over (when vatSys says it stopped transmitting: a PTT key may still be down).
 /// </para>
 /// </remarks>
 sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
@@ -43,14 +43,12 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
     bool _isTransmitting;
     bool _isStarted;
 
-    // Only on vatSys's UI thread: push to talk from this is on; a single-frequency transmission
-    // keyed the radio
+    // Only on vatSys's UI thread: push to talk from this is on; and, after push to talk on one frequency alone, the TX to
+    // give back when the transmission is over, with the frequency it was on
     bool _isPushToTalkActive;
-    bool _isKeyedForTransmission;
+    (VSCSFrequency Frequency, IReadOnlyList<VSCSFrequency> Earlier)? _transmitToGiveBack;
 
     // Only on vatSys's UI thread
-    readonly SingleFrequencyTransmission _transmission = new();
-    Switchboard? _switchboard;
     bool _isRefreshing;
     bool _shouldRefreshAgain;
     bool _shouldFollowFrequencies;
@@ -61,8 +59,6 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
 
     static bool IsAdditionalSupported => AdditionalMissing.Value is null;
     static bool IsSwitchTransmitSupported => SwitchTransmitMissing.Value is null;
-
-    Switchboard Board => _switchboard ??= new Switchboard(this);
 
     // vatSys's PTT keys set Audio.Transmitting, whose setter keys the radio (AFV) and raises TransmittingChanged. vatSys
     // has no public way to do this, so push to talk sets it as the keys do.
@@ -281,31 +277,81 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
         });
     }
 
-    public Task SetPushToTalk(bool pressed, CancellationToken cancellationToken)
+    public Task SetPushToTalk(bool isOn, string? stationId, CancellationToken cancellationToken)
     {
         return VatSysThread.Run(() =>
         {
-            if (pressed)
-            {
-                // Already transmitting (the PTT key is down): leave it to the key, and do not let go of it later
-                if (_isPushToTalkActive || Audio.Transmitting)
-                    return;
-
-                if (!Network.IsConnected)
-                    throw new InvalidOperationException("Connect to VATSIM to transmit");
-
-                EnsureMayTransmit();
-
-                var setTransmitting = SetTransmitting.Value
-                    ?? throw new InvalidOperationException("This version of vatSys does not let the VSCS transmit");
-                setTransmitting(true);
-                _isPushToTalkActive = true;
-            }
-            else
+            if (!isOn)
             {
                 ReleasePushToTalk();
+                return;
             }
+
+            if (_isPushToTalkActive)
+                return;
+
+            // Already transmitting (the PTT key is down): leave it to the key, and do not let go of it later. TX cannot
+            // move to one frequency in the middle of it.
+            if (Audio.Transmitting)
+            {
+                if (stationId is not null)
+                    throw new InvalidOperationException("Already transmitting");
+
+                return;
+            }
+
+            if (!Network.IsConnected)
+                throw new InvalidOperationException("Connect to VATSIM to transmit");
+
+            EnsureMayTransmit();
+
+            var setTransmitting = SetTransmitting.Value
+                ?? throw new InvalidOperationException("This version of vatSys does not let the VSCS transmit");
+            if (stationId is not null)
+            {
+                TransmitOnlyOn(GetFrequency(stationId));
+            }
+
+            try
+            {
+                setTransmitting(true);
+            }
+            catch
+            {
+                GiveBackTransmit();
+                throw;
+            }
+
+            _isPushToTalkActive = true;
         });
+    }
+
+    // Moves TX to the frequency alone, for push to talk on it, and keeps the TX the controller had to give back. Pressed
+    // again before that came back, it is still the TX to give back. Call on vatSys's UI thread.
+    void TransmitOnlyOn(VSCSFrequency frequency)
+    {
+        if (!IsSwitchTransmitSupported)
+            throw new InvalidOperationException("This version of vatSys does not let the VSCS transmit on one frequency alone");
+
+        var earlier = _transmitToGiveBack?.Earlier ?? Audio.VSCSFrequencies.Where(f => f is { Transmit: true }).ToList();
+        SwitchTransmit([frequency]);
+        _transmitToGiveBack = (frequency, earlier);
+    }
+
+    // After push to talk on one frequency alone: the TX the controller had, back on the frequencies still on the VSCS.
+    // Not if TX was turned on elsewhere meanwhile (another UI, vatSys's own VSCS): that is the controller's choice now.
+    // Call on vatSys's UI thread, when the transmission is over.
+    void GiveBackTransmit()
+    {
+        if (_transmitToGiveBack is not var (frequency, earlier))
+            return;
+
+        _transmitToGiveBack = null;
+        var all = Audio.VSCSFrequencies.Where(f => f is not null).ToList();
+        if (all.Any(f => f != frequency && f.Transmit))
+            return;
+
+        SwitchTransmit(earlier.Where(all.Contains).ToList());
     }
 
     // As vatSys's own VSCS, which keys TX only for a controller: an observer may listen, but not transmit. Disconnected,
@@ -316,8 +362,7 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
             throw new InvalidOperationException("Observers cannot transmit");
     }
 
-    // Connected as an observer: no TX on any frequency, and push to talk and a single-frequency transmission let go.
-    // Call on vatSys's UI thread.
+    // Connected as an observer: no TX on any frequency, and push to talk let go. Call on vatSys's UI thread.
     void OnValidAtcChanged(object? sender, EventArgs e)
     {
         if (!Network.IsConnected || Network.ValidATC)
@@ -326,11 +371,7 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
         try
         {
             ReleasePushToTalk();
-            if (_transmission.FrequencyId is { } frequencyId)
-            {
-                _transmission.End(Board, frequencyId);
-            }
-
+            _transmitToGiveBack = null;
             foreach (var frequency in Audio.VSCSFrequencies.Where(f => f is { Transmit: true }))
             {
                 frequency.Transmit = false;
@@ -342,75 +383,22 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
         }
     }
 
-    // Call on vatSys's UI thread
+    // Lets go of the radio, and gives back the TX after push to talk on one frequency alone, unless a PTT key keeps the
+    // transmission going: then it comes back when vatSys says the transmission is over. Call on vatSys's UI thread.
     void ReleasePushToTalk()
     {
         if (!_isPushToTalkActive)
             return;
 
         _isPushToTalkActive = false;
-        if (Audio.Transmitting && !_isKeyedForTransmission)
+        if (Audio.Transmitting)
         {
             SetTransmitting.Value?.Invoke(false);
         }
-    }
 
-    public Task BeginTransmission(string stationId, CancellationToken cancellationToken)
-    {
-        return VatSysThread.Run(() =>
+        if (!Audio.Transmitting)
         {
-            if (!IsSwitchTransmitSupported)
-                throw new InvalidOperationException("This version of vatSys does not let the VSCS transmit on one frequency alone");
-
-            _transmission.Begin(Board, stationId);
-            _logger.LogInformation("Transmitting on {Id} alone", stationId);
-        });
-    }
-
-    public Task EndTransmission(string stationId, CancellationToken cancellationToken)
-    {
-        return VatSysThread.Run(() =>
-        {
-            if (_transmission.FrequencyId != stationId)
-                return;
-
-            _transmission.End(Board, stationId);
-            _logger.LogInformation("Transmitting on {Id} alone ended", stationId);
-        });
-    }
-
-    // Why the controller cannot key the radio now, or null. Call on vatSys's UI thread.
-    static string? CannotKeyReason()
-    {
-        if (!Network.IsConnected)
-            return "Connect to VATSIM to transmit";
-
-        if (!Network.ValidATC)
-            return "Observers cannot transmit";
-
-        return SetTransmitting.Value is null ? "This version of vatSys does not let the VSCS transmit" : null;
-    }
-
-    // A single-frequency transmission keys the radio as push to talk does, apart from it: neither lets go of the
-    // other's transmission. Call on vatSys's UI thread.
-    void SetKeyedForTransmission(bool isKeyed)
-    {
-        var setTransmitting = SetTransmitting.Value
-            ?? throw new InvalidOperationException("This version of vatSys does not let the VSCS transmit");
-        if (isKeyed)
-        {
-            setTransmitting(true);
-            _isKeyedForTransmission = true;
-            return;
-        }
-
-        if (!_isKeyedForTransmission)
-            return;
-
-        _isKeyedForTransmission = false;
-        if (Audio.Transmitting && !_isPushToTalkActive)
-        {
-            setTransmitting(false);
+            GiveBackTransmit();
         }
     }
 
@@ -503,16 +491,19 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
             _isTransmitting = isTransmitting;
         }
 
-        // vatSys's PTT keys change it on its input thread. A single-frequency transmission hears of it on the UI thread,
-        // with whether the controller was transmitting then: a short one may be over by the time it does.
+        if (isTransmitting)
+            return;
+
+        // The transmission is over: the TX after push to talk on one frequency alone comes back. vatSys's PTT keys change
+        // it on its input thread, so this goes to the UI thread, where a new transmission may have begun meanwhile.
         _ = VatSysThread.Run(() =>
         {
-            if (!_isStarted)
+            if (!_isStarted || _isPushToTalkActive || Audio.Transmitting)
                 return;
 
             try
             {
-                _transmission.OnTransmittingChanged(Board, isTransmitting);
+                GiveBackTransmit();
             }
             catch (Exception ex)
             {
@@ -701,16 +692,11 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
         }
     }
 
-    // SingleFrequencyTransmission's one change: TX on these frequencies, and off on every other. Call on vatSys's UI
-    // thread.
-    void SwitchTransmit(IReadOnlyCollection<string> frequencyIds)
+    // TX on these frequencies, and off on every other, as one change: vatSys tells Audio for VATSIM and the network only
+    // the final state. Additional frequencies first take the primary as alias. Call on vatSys's UI thread.
+    void SwitchTransmit(IReadOnlyCollection<VSCSFrequency> on)
     {
-        // Everything is found before anything changes. Additional frequencies first take the primary as alias.
         var all = Audio.VSCSFrequencies.Where(f => f is not null).Distinct().ToList();
-        var on = frequencyIds
-            .Select(id => all.FirstOrDefault(f => IdOf(f) == id)
-                          ?? throw new KeyNotFoundException($"vatSys has no frequency {id}"))
-            .ToList();
         var stations = StationFrequencies();
         foreach (var frequency in on.Where(IsAdditional))
         {
@@ -753,15 +739,16 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
             _logger.LogError(ex, "Cannot release push to talk");
         }
 
-        // A single-frequency transmission ends, and the TX the controller had comes back at once. Additional
-        // frequencies stay, as frequencies the controller added: the next start (a reload) takes them on again.
+        // After push to talk on one frequency alone, the TX the controller had comes back at once, even if a PTT key is
+        // down. Additional frequencies stay, as frequencies the controller added: the next start (a reload) takes them
+        // on again.
         try
         {
-            _transmission.Stop(Board);
+            GiveBackTransmit();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Cannot end the transmission on one frequency alone");
+            _logger.LogError(ex, "Cannot give back the TX after transmitting on one frequency alone");
         }
 
         _isStarted = false;
@@ -782,23 +769,5 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
     public void Dispose()
     {
         VatSysThread.Run(Stop);
-    }
-
-    /// <summary>vatSys's VSCS as <see cref="SingleFrequencyTransmission"/> switches it. Use on vatSys's UI thread only.</summary>
-    sealed class Switchboard(VatSysRadioProvider provider) : IRadioSwitchboard
-    {
-        public IReadOnlyList<string> Frequencies =>
-            Audio.VSCSFrequencies.Where(f => f is not null).Select(IdOf).Distinct().ToList();
-
-        public bool IsTransmitOn(string frequencyId) =>
-            Audio.VSCSFrequencies.FirstOrDefault(f => f is not null && IdOf(f) == frequencyId) is { Transmit: true };
-
-        public bool IsTransmitting => Audio.Transmitting;
-
-        public string? CannotTransmitReason => CannotKeyReason();
-
-        public void SwitchTransmit(IReadOnlyCollection<string> frequencyIds) => provider.SwitchTransmit(frequencyIds);
-
-        public void SetKeyed(bool isKeyed) => provider.SetKeyedForTransmission(isKeyed);
     }
 }

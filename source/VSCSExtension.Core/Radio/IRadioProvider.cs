@@ -62,24 +62,12 @@ public interface IRadioProvider
     Task AddStation(string stationName, bool group, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Presses or releases push to talk, as the controller's PTT key does: while pressed, the controller transmits on the
-    /// frequencies with TX on. Releasing only ends a transmission that this started, never one from the PTT key.
+    /// Turns push to talk on or off, as the controller's PTT key does: while on, the controller transmits on the
+    /// frequencies with TX on, or, given <paramref name="stationId"/>, on that frequency alone: TX moves there for the
+    /// transmission, and the TX the controller had comes back when it is over. Turning it off only ends a transmission
+    /// that this started, never one from the PTT key.
     /// </summary>
-    Task SetPushToTalk(bool pressed, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Begins transmitting on one frequency alone, until <see cref="EndTransmission"/>: its TX on, TX off on every
-    /// other, and the radio keyed. See <see cref="SingleFrequencyTransmission"/> for the rules.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">Already transmitting on another frequency alone, or the controller
-    /// cannot transmit or is transmitting already. Nothing changed.</exception>
-    Task BeginTransmission(string stationId, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Ends the transmission on the frequency alone: lets go of the radio, and gives back the TX the controller had when
-    /// the transmission is over. Nothing happens if it is not transmitting on that frequency alone.
-    /// </summary>
-    Task EndTransmission(string stationId, CancellationToken cancellationToken);
+    Task SetPushToTalk(bool isOn, string? stationId, CancellationToken cancellationToken);
 
     /// <summary>Removes a frequency from the VSCS. It goes, through <see cref="RadioStationsChanged"/>.</summary>
     Task RemoveStation(string stationId, CancellationToken cancellationToken);
