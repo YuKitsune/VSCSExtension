@@ -14,239 +14,106 @@
 
 </h3>
 
-TODO: Re-write the template stuff
+The VSCS Extension replaces the VSCS of vatSys.
+It uses the frequencies, hotlines, and coldlines of vatSys, so you can use it with all vatSys profiles.
 
-## What's Included
+The extension also:
 
-- **[vatSys Extensions](https://github.com/YuKitsune/vatSysToolbox):** The common code that vatSys extensions need. Used for showing errors, WPF views, background work, and inter-plugin messaging.
-- **[MediatR](https://github.com/LuckyPennySoftware/MediatR):** Handles commands and requests between the extension and `MyExtension.Core`. It also handles the messages from other plugins.
-- **[MVVM Community Toolkit](https://learn.microsoft.com/dotnet/communitytoolkit/mvvm/):** Provides MVVM primitives and lightweight messaging for the WPF views.
-- **[Polyfill](https://github.com/SimonCropp/Polyfill):** Adds the newer C# features and .NET APIs to .NET Framework 4.7.2.
-- **[xUnit](https://xunit.net/), [Shouldly](https://docs.shouldly.org/), and [NSubstitute](https://nsubstitute.github.io/):** Test `MyExtension.Core`. The tests do not need vatSys, so they run on Windows, macOS, and Linux.
-- **[Fallout](https://github.com/Fallout-build/Fallout):** Builds the extension. It compiles, tests, installs, packages, and releases the extension.
-- **[ILRepack](https://github.com/gluck/il-repack):** Merges the dependencies into the extension assembly to prevent dependency conflicts with other extensions and plugins. See [ILRepack](#ilrepack).
-- **[release-please](https://github.com/googleapis/release-please):** Creates releases, manages the changelog, and the version files. See [Distribution](#distribution).
-- **GitHub workflows:** Build and test each push and pull request, and upload the extension and the plugin to each release.
+- Records the frequencies, so that you can replay the transmissions with **PLAY BACK** and **SAY AGAIN**.
+- Lets you use the VSCS from a tablet or another computer on the same network.
 
-## Getting Started
+## Installation
 
-### Prerequisites
+Download the latest version from the [releases page](https://github.com/YuKitsune/VSCSExtension/releases).
+Each release has two files:
 
-You can build and test _most_ of the extension on Windows, macOS, or Linux using the [.NET SDK 10.0.401 or later](https://dotnet.microsoft.com/download).
+- `VSCSExtension.<version>.vsext`: The extension. Use this file if you have the vatSys Extension Host.
+- `VSCSPlugin.<version>.zip`: The plugin. Use this file if you do not have the vatSys Extension Host.
 
-To build the extension, a Windows computer with [.NET Framework 4.7.2](https://dotnet.microsoft.com/download/dotnet-framework) or later is required.
-If vatSys is not installed, it will be downloaded during the build process.
+> [!WARNING]
+> Install the extension **or** the plugin. Do not install both.
 
-To run the extension in vatSys, the [vatSys Extension Host](https://github.com/YuKitsune/vatSysToolbox/tree/main/source/VatSysExtensionHost) must be installed in vatSys.
+> [!NOTE]
+> The VSCS Extension records and replays transmissions in the same way as the Say Again plugin.
+> If the Say Again plugin is installed, the VSCS Extension does not record the frequencies.
+> Remove the Say Again plugin to use **PLAY BACK** and **SAY AGAIN** in the VSCS.
 
-### Creating your repository
+### As an extension (recommended)
 
-Select **Use this template** on GitHub to make your repository, then clone it.
+1. Install the [vatSys Extension Host](https://github.com/YuKitsune/vatSysToolbox/tree/main/source/VatSysExtensionHost).
+2. Download `VSCSExtension.<version>.vsext`.
+3. Copy the file into the `Plugins` folder of your profile: `Documents\vatSys Files\Profiles\<profile name>\Plugins`.
+4. Start vatSys, or select **Reload** in the Extension Manager if vatSys is open.
 
-### Installing Fallout
+To update the extension, replace the `.vsext` file with the new one, then select **Reload** in the Extension Manager.
 
-The build process uses [Fallout](https://github.com/Fallout-build/Fallout).
-To install it, run this command in the root of the repository:
+### As a plugin
 
-```shell
-dotnet tool restore
-```
+1. Close vatSys.
+2. Download `VSCSPlugin.<version>.zip`.
+3. Extract the zip file into the `Plugins` folder of your profile: `Documents\vatSys Files\Profiles\<profile name>\Plugins\VSCSPlugin`.
+4. In the `VSCSPlugin` folder, run `unblock-dlls.bat`. Windows blocks files that you download from the internet. This script unblocks them, so that vatSys can load them.
+5. Start vatSys.
 
-Then run the build targets with `dotnet fallout <target>`. For example:
+To update the plugin, close vatSys, and then do the steps again.
 
-```shell
-dotnet fallout Compile
-```
+## User guide
 
-If you do not want to install the tool, use the build scripts in place of `dotnet fallout`: `./build.sh` on macOS and Linux, or `.\build.cmd` on Windows.
+To open the VSCS, select **Windows** > **VSCS Extension** in vatSys.
+The VSCS of vatSys is hidden. To show it again, select **Windows** > **Default VSCS**.
 
-### Configuring GitHub
+### Adding frequencies
 
-release-please opens the release pull request with the `GITHUB_TOKEN` of the workflow. 
-GitHub does not let `GITHUB_TOKEN` open pull requests unless you allow it.
-In **Settings** > **Actions** > **General**, select **Allow GitHub Actions to create and approve pull requests**.
+1. On the radio panel (on the left), select **+ Add**.
+2. Select one or more stations from the lists:
+    - **Your position**: The stations of your position.
+    - **Profile**: All the sectors of the profile. To find a sector, type its callsign or its frequency.
+    - **Additional**: The additional frequencies from the settings.
+3. Select **Add**.
 
-### Bootstrapping the extension
+Select **Rx** to receive on a frequency, and **Tx** to transmit on it.
+Hold **Tx** to momentarily transmit on that frequency.
+To remove a frequency, select its name.
 
-The template uses these names:
+### Making a call
 
-- `My Extension`: The display name of the extension shown in vatSys.
-- `MyExtension`: The name of the projects, the solution, the assemblies, the root namespaces, and the extension directory. **It must be a valid C# namespace.**
-- `dev.example.my-extension`: The extension ID, and mailbox name. Other plugins use this name to send messages to your extension. Use a lowercase [reverse DNS name](https://en.wikipedia.org/wiki/Reverse_domain_name_notation).
+The hotlines and coldlines of your position are on the **COORD** tabs.
 
-To replace them with the names of your extension:
+- To call a position, select its key.
+- To end the call, select the key again.
 
-1. Run the `Bootstrap` target:
+You can also call a position that is not on the **COORD** tabs:
 
-    ```shell
-    dotnet fallout Bootstrap --extension-name "Hold Extension" --project-name HoldExtension --mailbox-name dev.example.hold
-    ```
+1. Select the telephone key (on the right).
+2. Select **Dir.**, and find the position.
+3. Select **Call**.
 
-2. Commit the changes.
+**Call List** shows the calls of this session. You can call a position again from the list.
 
-The `Bootstrap` target will configure the project with the values you provide.
+### Receiving a call
 
-### Installing the extension
+An incoming call flashes on its key, and on an answer key in the call queue.
+The first call in the queue is at the bottom.
 
-To compile the extension and install it into vatSys for testing, run this command on Windows:
+- To answer a call, select its answer key or its key on the **COORD** tab.
+- To end the call, select its key again.
 
-```shell
-dotnet fallout install-extension --profile-name "<profile name>"
-```
+The current call shows at the bottom of the call queue.
 
-The `Debug` configuration installs the extension package to `Documents\vatSys Files\Profiles\<profile name>\Plugins\MyExtension - Debug.vsext`.
-Without `--profile-name`, the build installs the extension globally, to `<vatSys directory>\bin\Plugins`.
-The vatSys directory is usually in Program Files, which may require administrator privileges.
+### Remote access
 
-The `install-extension` target installs the extension.
-While vatSys runs, you can run `install-extension` again, and then select **Reload** in the Extension Manager to load the new build.
+You can use the VSCS from a tablet or another computer on the same network as the vatSys computer.
 
-The [vatSys Extension Host](https://github.com/YuKitsune/vatSysToolbox/tree/main/source/VatSysExtensionHost) must be installed to load it.
-To install the plugin instead, use `install-plugin`.
-**Do not install both, because vatSys will run the extension twice.**
+1. In the VSCS on the vatSys computer, select the settings key (the wrench and screwdriver).
+2. Select **Remote Control**.
+3. Select **Allow remote control from another device**.
+4. On the other device, scan the QR code with the camera. Or, select **Copy URL**, and open the URL in the browser of the other device.
 
-To remove the extension:
+To disconnect all other devices, clear **Allow remote control from another device**.
+The QR code and the URL then stop working.
 
-```shell
-dotnet fallout Uninstall --profile-name "<profile name>"
-```
+If the other device cannot connect, make sure that Windows Firewall lets vatSys accept connections on TCP port 9610.
 
-### Testing the extension
+## Support
 
-To run the tests:
-
-```shell
-dotnet fallout Test
-```
-
-The tests do not use vatSys. You can run them on Windows, macOS, and Linux.
-
-The `build` workflow runs the tests for each push and pull request to `main`.
-The `Package` target also runs them, so the tests must pass before the extension can be released.
-
-## Project Structure
-
-- `MyExtension`: The vatSys extension. It connects vatSys to the logic in `MyExtension.Core`. This is the only project that references vatSys.
-- `MyExtension.Core`: The logic of the extension. It targets .NET Framework 4.7.2 for the extension, and .NET 10, so you can develop it on Windows, macOS, and Linux.
-- `MyExtension.Tests`: The xUnit tests of `MyExtension.Core`.
-- `build`: The Fallout build. It compiles, tests, installs, packages, and releases the extension.
-
-```mermaid
-flowchart LR
-    vatSys["vatSys"]
-    Extension["MyExtension"]
-    Core["MyExtension.Core"]
-    Tests["MyExtension.Tests"]
-
-    Extension --> vatSys
-    Extension --> Core
-    Tests --> Core
-```
-
-### The example counter
-
-The template contains a small example, so you can see how the projects work together. 
-Replace it with the functionality of your extension.
-
-1. In vatSys, select `My Extension` in the `Tools` menu. The extension opens the counter window.
-2. The window shows the value of the counter. When you click `INCREMENT`, the `CounterViewModel` sends an `IncrementCounterRequest` using MediatR.
-3. The `IncrementCounterHandler` in `MyExtension.Core` adds one to the `Counter`, and returns the new value.
-4. The view model sets its `Count` property to the new value, and the window shows it.
-
-```mermaid
-flowchart LR
-    subgraph Extension["MyExtension"]
-        View["CounterView"]
-        ViewModel["CounterViewModel"]
-    end
-    subgraph Core["MyExtension.Core"]
-        Handler["IncrementCounterHandler"]
-        Counter["Counter"]
-    end
-
-    View -- binds to --> ViewModel
-    ViewModel -- IncrementCounterRequest --> Handler
-    Handler --> Counter
-```
-
-The view model uses the [MVVM Community Toolkit](https://learn.microsoft.com/dotnet/communitytoolkit/mvvm/).
-`MyExtension.Tests` tests the handlers and the counter.
-
-## Extension and plugin
-
-The extension is the main build. The plugin build exists only for compatibility: it is for the users who do not use the vatSys Extension Host.
-
-Each user makes one of these two choices:
-
-1. Install the vatSys Extension Host, and your extension (the `.vsext` file).
-2. Install your plugin (the `.zip` file), without the extension host.
-
-A user cannot do both. If both are installed, vatSys runs your extension two times.
-
-```mermaid
-flowchart LR
-    subgraph WithHost["Choice 1: with the extension host"]
-        vatSys1["vatSys"] -- loads --> Host["vatSys Extension Host"]
-        Host -- "starts, stops, reloads" --> Extension["MyExtension.vsext"]
-    end
-
-    subgraph WithoutHost["Choice 2: without the extension host"]
-        vatSys2["vatSys"] -- loads --> Plugin["MyPlugin.dll"]
-    end
-```
-
-`MyExtension` builds in two ways:
-
-- **Extension** (the default build): `Extension` implements `IExtension`, and `extension.json` describes it. The [vatSys Extension Host](https://github.com/YuKitsune/vatSysToolbox/tree/main/source/VatSysExtensionHost) loads it, and can start, stop, and reload it while vatSys runs.
-- **Plugin** (`-p:BuildAsPlugin=true`): Adds a `Plugin` class inheriting from `ExtensionToPluginAdapter`, which runs the extension as a traditional vatSys plugin. vatSys loads it when it starts, without the extension host.
-
-`Extension.StopAsync` must undo everything that `Extension.StartAsync` did, suhc as removing the menu items, closing windows, unsubscribe from the events, etc.
-`Extension` keeps an undo action for each step of the start. See [VatSysExtensions.Hosting](https://github.com/YuKitsune/vatSysToolbox/blob/main/source/VatSysExtensions.Hosting/README.md) for the details.
-
-The `Compile` target makes both builds.
-The `Package` target makes a `.vsext` package for the extension and a zip file for the plugin. Both are uploaded in the GitHub release.
-To make only one of them, set `--build-extension false` or `--build-plugin false`.
-
-## Distribution
-
-The template uses [release-please](https://github.com/googleapis/release-please) and [Conventional Commits](https://www.conventionalcommits.org/) to make releases:
-
-1. When you push commits to `main`, the `build` workflow compiles the extension and runs the tests.
-2. The `release-please` workflow opens or updates the release pull request. The pull request updates `CHANGELOG.md` from the commit messages, and updates `version.txt` and `extension.json` with the next version number.
-3. When you merge the release pull request, release-please creates the `v<version>` tag and the GitHub release. The release notes are the new entry in `CHANGELOG.md`.
-4. The `release-please` workflow then starts the `release` workflow on the tag. The `Release` target builds the extension and the plugin, and uploads both to the release.
-
-The release contains two files:
-
-- `MyExtension.<version>.vsext`: The extension which for the extension host to load.
-- `MyPlugin.<version>.zip`: The plugin. It contains the plugin assembly, `unblock-dlls.bat`, `CHANGELOG.md`, and `version.txt`.
-
-On `main` and on release tags, the build uses the version in `version.txt`.
-On other branches, the version is `0.0.0-dev.<UTC time of the build>+<short commit hash>` (for example, `0.0.0-dev.20260101120000+1a2b3c4`). So each build has a different version. To force a specific version, set `--force-version`.
-
-### ILRepack
-
-All plugins and extensions are loaded into the same process.
-If two extensions or plugins use different versions of the same assembly (for example, VatSysExtensions.Core or MediatR), only one of those versions can be loaded, so one of the plugins would end up with the incorrect version.
-
-To prevent this, the build uses [ILRepack](https://github.com/gluck/il-repack) to merge all the other dependencies into the assembly of each build: `MyExtension.dll` for the extension, and `MyPlugin.dll` for the plugin.
-Each extension then has its own copy of its dependencies, inside its own assembly.
-
-Some assemblies must stay separate.
-For example, [Harmony](https://github.com/pardeike/Harmony) shares the patches of all the plugins that use it.
-If you merge it into your extension, that shared state can break.
-
-To keep an assembly separate, add its file name to `RepackExcludedAssemblyFileNames` in `build/Build.cs`.
-
-```csharp
-static readonly string[] RepackExcludedAssemblyFileNames =
-[
-    // Harmony must stay a separate assembly. Do not merge it into the extension assembly.
-    "0Harmony.dll",
-];
-```
-
-## Resources
-
-- [vatSys Extensions](https://github.com/YuKitsune/vatSysToolbox)
-- [Fallout](https://github.com/Fallout-build/Fallout)
+If you find a problem, or you have a request, [open an issue](https://github.com/YuKitsune/VSCSExtension/issues).
