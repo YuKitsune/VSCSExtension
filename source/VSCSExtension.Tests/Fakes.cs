@@ -90,8 +90,14 @@ sealed class FakeRadioProvider : IRadioProvider
 
     public void RaiseTransmittingChanged()
     {
-        if (Transmitting) Bus?.Publish(new OwnTransmissionStarted());
-        else Bus?.Publish(new OwnTransmissionEnded());
+        if (Transmitting)
+        {
+            Bus?.Publish(new OwnTransmissionStarted());
+        }
+        else
+        {
+            Bus?.Publish(new OwnTransmissionEnded());
+        }
     }
 
     public Task SetReceive(string stationId, bool receive, CancellationToken cancellationToken)
@@ -147,7 +153,11 @@ sealed class FakeRadioProvider : IRadioProvider
     void Replace(string stationId, Func<RadioStation, RadioStation> change)
     {
         var index = Stations.FindIndex(s => s.Id == stationId);
-        if (index < 0) throw new KeyNotFoundException(stationId);
+        if (index < 0)
+        {
+            throw new KeyNotFoundException(stationId);
+        }
+
         Stations[index] = change(Stations[index]);
     }
 }
@@ -180,7 +190,11 @@ sealed class FakeRequestBreak : IRequestBreak
     {
         Setting.Set();
         Gate?.Wait();
-        if (Available) On = on;
+        if (Available)
+        {
+            On = on;
+        }
+
         return Task.CompletedTask;
     }
 }
@@ -207,7 +221,10 @@ sealed class FakeAlertOutput : IAlertOutput
 
     public void Play(AlertTone tone, float volume)
     {
-        lock (Played) Played.Add(tone);
+        lock (Played)
+        {
+            Played.Add(tone);
+        }
     }
 }
 
@@ -416,7 +433,9 @@ sealed class FakeAtisProvider : IAtisProvider
     public Task Listen(AtisStation station, CancellationToken cancellationToken)
     {
         if (Failing)
+        {
             return Task.FromException(new InvalidOperationException("vatSys changed"));
+        }
 
         Log.Add($"listen {station.Callsign}");
         ReceiveFrequency = station.Frequency;

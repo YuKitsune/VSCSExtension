@@ -60,15 +60,15 @@ public sealed class DiscordDucker : IDisposable
     /// <summary>The longest shutdown waits for Discord's volume to be put back, so vatSys's exit is never held up.</summary>
     public static readonly TimeSpan ShutdownLimit = TimeSpan.FromSeconds(1);
 
-    private readonly IAppVolume app;
-    private readonly ILogger logger;
-    private readonly IEffectsState effects;
-    private readonly TimeProvider time;
-    private readonly object sync = new object();
-    private DateTime lastBusyUtc, lastDuckUtc, lastProbeUtc = DateTime.MinValue;
-    private volatile DiscordState state = DiscordState.Off;
-    private int duckedPercent = -1; // compared as a whole number: on 32-bit vatSys a float like 0.1 can differ from itself
-    private int lastCount = -1;
+    readonly IAppVolume app;
+    readonly ILogger logger;
+    readonly IEffectsState effects;
+    readonly TimeProvider time;
+    readonly object sync = new object();
+    DateTime lastBusyUtc, lastDuckUtc, lastProbeUtc = DateTime.MinValue;
+    volatile DiscordState state = DiscordState.Off;
+    int duckedPercent = -1; // compared as a whole number: on 32-bit vatSys a float like 0.1 can differ from itself
+    int lastCount = -1;
 
     public DiscordDucker(IAppVolume app, IEffectsState effects, TimeProvider time, ILogger logger)
     {
@@ -78,7 +78,7 @@ public sealed class DiscordDucker : IDisposable
         this.logger = logger;
     }
 
-    private DateTime Now() => time.GetUtcNow().UtcDateTime;
+    DateTime Now() => time.GetUtcNow().UtcDateTime;
 
     /// <summary>True while this has Discord lowered.</summary>
     public bool Ducked { get; private set; }
@@ -88,7 +88,11 @@ public sealed class DiscordDucker : IDisposable
 
     public void Tick()
     {
-        if (!Monitor.TryEnter(sync)) return;
+        if (!Monitor.TryEnter(sync))
+        {
+            return;
+        }
+
         try
         {
             var now = Now();
@@ -101,7 +105,10 @@ public sealed class DiscordDucker : IDisposable
                 catch (Exception ex) { logger.LogWarning("ducking check failed: {Error}", ex.GetType().Name); }
             }
 
-            if (isBusy) lastBusyUtc = now;
+            if (isBusy)
+            {
+                lastBusyUtc = now;
+            }
 
             if (!on && !Ducked)
             {
@@ -126,7 +133,10 @@ public sealed class DiscordDucker : IDisposable
                 }
                 // The amount changed, or Discord may have started more audio since.
                 int wanted = Percent();
-                if (wanted != duckedPercent || now - lastDuckUtc >= Rescan) Duck(wanted, now);
+                if (wanted != duckedPercent || now - lastDuckUtc >= Rescan)
+                {
+                    Duck(wanted, now);
+                }
             }
             else if (isBusy)
             {
@@ -146,22 +156,29 @@ public sealed class DiscordDucker : IDisposable
         }
     }
 
-    private int Percent() => Math.Max(0, Math.Min(100, effects.Settings.DuckPercent));
+    int Percent() => Math.Max(0, Math.Min(100, effects.Settings.DuckPercent));
 
-    private void Duck(int byPercent, DateTime now)
+    void Duck(int byPercent, DateTime now)
     {
         duckedPercent = byPercent;
         float wanted = 1f - byPercent / 100f;
         lastDuckUtc = now; // a failed attempt is tried again at the next rescan, not every tick
         int n = -1;
         Safe(() => n = app.Duck(wanted));
-        if (n >= 0 && n != lastCount) logger.LogInformation("Duck Discord: lowered to {Volume:P0} ({Sessions} Discord audio session(s))", wanted, n);
-        if (n >= 0) lastCount = n;
+        if (n >= 0 && n != lastCount)
+        {
+            logger.LogInformation("Duck Discord: lowered to {Volume:P0} ({Sessions} Discord audio session(s))", wanted, n);
+        }
+
+        if (n >= 0)
+        {
+            lastCount = n;
+        }
         // "Ducked now" only when Discord really was lowered.
         state = n > 0 ? DiscordState.Lowered : n == 0 ? DiscordState.NoAudio : DiscordState.Unknown;
     }
 
-    private void Safe(Action a)
+    void Safe(Action a)
     {
         try { a(); }
         catch (Exception ex) { logger.LogWarning("Discord volume change failed: {Error}: {Detail}", ex.GetType().Name, ex.Message); }
@@ -176,7 +193,10 @@ public sealed class DiscordDucker : IDisposable
             restore = Ducked;
             Ducked = false;
         }
-        if (!restore) return;
+        if (!restore)
+        {
+            return;
+        }
         // On its own thread with a time limit: if Windows audio is slow, vatSys still closes on time.
         var t = new Thread(() => Safe(app.Restore)) { IsBackground = true, Name = "VSCS Discord restore" };
         t.Start();

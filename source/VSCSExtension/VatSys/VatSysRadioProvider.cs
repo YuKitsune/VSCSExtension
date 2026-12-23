@@ -106,7 +106,9 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
     public void Start()
     {
         if (_isStarted)
+        {
             return;
+        }
 
         _isStarted = true;
         Audio.VSCSFrequenciesChanged += OnFrequenciesChanged;
@@ -281,20 +283,26 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
         return VatSysThread.Run(() =>
         {
             if (_hasBegunTransmitting)
+            {
                 return;
+            }
 
             // Already transmitting (the PTT key is down): leave it to the key, and do not let go of it later. TX cannot
             // move to one frequency in the middle of it.
             if (Audio.Transmitting)
             {
                 if (stationId is not null)
+                {
                     throw new InvalidOperationException("Already transmitting");
+                }
 
                 return;
             }
 
             if (!Network.IsConnected)
+            {
                 throw new InvalidOperationException("Connect to VATSIM to transmit");
+            }
 
             EnsureMayTransmit();
 
@@ -326,7 +334,9 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
     void TransmitOnlyOn(VSCSFrequency frequency)
     {
         if (!IsSwitchTransmitSupported)
+        {
             throw new InvalidOperationException("This version of vatSys does not let the VSCS transmit on one frequency alone");
+        }
 
         var earlier = _transmitToGiveBack?.Earlier ?? Audio.VSCSFrequencies.Where(f => f is { Transmit: true }).ToList();
         SwitchTransmit([frequency]);
@@ -339,12 +349,16 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
     void GiveBackTransmit()
     {
         if (_transmitToGiveBack is not var (frequency, earlier))
+        {
             return;
+        }
 
         _transmitToGiveBack = null;
         var all = Audio.VSCSFrequencies.Where(f => f is not null).ToList();
         if (all.Any(f => f != frequency && f.Transmit))
+        {
             return;
+        }
 
         SwitchTransmit(earlier.Where(all.Contains).ToList());
     }
@@ -354,14 +368,18 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
     static void EnsureMayTransmit()
     {
         if (Network.IsConnected && !Network.ValidATC)
+        {
             throw new InvalidOperationException("Observers cannot transmit");
+        }
     }
 
     // Connected as an observer: no TX on any frequency, and the transmission ended. Call on vatSys's UI thread.
     void OnValidAtcChanged(object? sender, EventArgs e)
     {
         if (!Network.IsConnected || Network.ValidATC)
+        {
             return;
+        }
 
         try
         {
@@ -383,7 +401,9 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
     void EndOwnTransmission()
     {
         if (!_hasBegunTransmitting)
+        {
             return;
+        }
 
         _hasBegunTransmitting = false;
         if (Audio.Transmitting)
@@ -442,11 +462,15 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
     void AddAdditional(string name, uint hz)
     {
         if (!IsAdditionalSupported)
+        {
             throw new InvalidOperationException("This version of vatSys does not let the VSCS add additional frequencies");
+        }
 
         var stations = StationFrequencies();
         if (!VatSysBridge.HasSites(stations))
+        {
             throw new InvalidOperationException($"{name} uses the transceivers of your frequencies: add one of them first");
+        }
 
         VatSysBridge.AddToVscs(VatSysBridge.NewFrequency(name, hz, PrimaryFrequency(stations), stations));
         _logger.LogInformation("Added the additional frequency {Name} ({Frequency})", name, hz);
@@ -479,22 +503,32 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
             isTransmitting = Audio.Transmitting;
             if (isTransmitting != _isTransmitting)
             {
-                if (isTransmitting) _bus.Publish(new OwnTransmissionStarted());
-                else _bus.Publish(new OwnTransmissionEnded());
+                if (isTransmitting)
+                {
+                    _bus.Publish(new OwnTransmissionStarted());
+                }
+                else
+                {
+                    _bus.Publish(new OwnTransmissionEnded());
+                }
             }
 
             _isTransmitting = isTransmitting;
         }
 
         if (isTransmitting)
+        {
             return;
+        }
 
         // The transmission is over: the TX after transmitting on one frequency alone comes back. vatSys's PTT keys change
         // it on its input thread, so this goes to the UI thread, where a new transmission may have begun meanwhile.
         _ = VatSysThread.Run(() =>
         {
             if (!_isStarted || _hasBegunTransmitting || Audio.Transmitting)
+            {
                 return;
+            }
 
             try
             {
@@ -512,7 +546,9 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
     void Refresh(bool shouldFollowFrequencies)
     {
         if (!_isStarted)
+        {
             return;
+        }
 
         _shouldFollowFrequencies |= shouldFollowFrequencies;
         if (_isRefreshing)
@@ -556,11 +592,15 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
             foreach (var frequency in Audio.VSCSFrequencies.ToArray())
             {
                 if (frequency is null)
+                {
                     continue;
+                }
 
                 var id = IdOf(frequency);
                 if (frequenciesById.ContainsKey(id))
+                {
                     continue;
+                }
 
                 frequenciesById.Add(id, frequency);
                 Subscribe(frequency);
@@ -619,10 +659,14 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
     static uint PrimaryFrequency(IReadOnlyList<VSCSFrequency> stations, uint? current = null)
     {
         if (stations.FirstOrDefault(f => f.Transmit) is { } transmitting)
+        {
             return NetworkFrequency(transmitting);
+        }
 
         if (current is { } c && stations.Any(f => NetworkFrequency(f) == c))
+        {
             return c;
+        }
 
         return stations.FirstOrDefault() is { } first ? NetworkFrequency(first) : VatSysBridge.NoFrequency;
     }
@@ -636,13 +680,17 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
     void FollowStationFrequencies()
     {
         if (_additional.Count == 0 || !IsAdditionalSupported)
+        {
             return;
+        }
 
         try
         {
             var additional = Audio.VSCSFrequencies.Where(f => f is not null && IsAdditional(f)).ToList();
             if (additional.Count == 0)
+            {
                 return;
+            }
 
             var stations = StationFrequencies();
             if (VatSysBridge.HasSites(stations))
@@ -677,7 +725,9 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
         {
             var alias = PrimaryFrequency(stations, frequency.AliasFrequency);
             if (alias == frequency.AliasFrequency)
+            {
                 continue;
+            }
 
             VatSysBridge.SetAlias(frequency, alias);
             if (frequency.Transmit)
@@ -722,7 +772,9 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
     public void Stop()
     {
         if (!_isStarted)
+        {
             return;
+        }
 
         // An old build must not leave the controller transmitting
         try

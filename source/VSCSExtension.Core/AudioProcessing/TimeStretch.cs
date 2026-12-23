@@ -4,37 +4,41 @@ namespace VSCSExtension.Core.AudioProcessing;
 /// Speeds speech up without changing its pitch (WSOLA: overlap-add of short windows, each one nudged to line up with
 /// the waveform of the last so there is no warble), as it is read, so that a long recording is never held whole.
 /// </summary>
-internal sealed class TimeStretch
+sealed class TimeStretch
 {
-    private const int Window = 960;          // 20 ms at 48 kHz
-    private const int Hop = Window / 2;      // output step, 50% overlap
-    private const int Search = 240;          // ±5 ms alignment search
-    private const int Stride = 2;            // correlation decimation, plenty for speech
+    const int Window = 960;          // 20 ms at 48 kHz
+    const int Hop = Window / 2;      // output step, 50% overlap
+    const int Search = 240;          // ±5 ms alignment search
+    const int Stride = 2;            // correlation decimation, plenty for speech
 
-    private static readonly float[] Hann = MakeHann();
+    static readonly float[] Hann = MakeHann();
 
-    private readonly Func<float[], int, int, int> read;
-    private readonly int inputLength;
-    private readonly double analysisHop;
+    readonly Func<float[], int, int, int> read;
+    readonly int inputLength;
+    readonly double analysisHop;
 
     // The input that the windows still to come can be taken from: from inputStart, inputCount samples long
-    private float[] input = new float[8192];
-    private int inputStart;
-    private int inputCount;
+    float[] input = new float[8192];
+    int inputStart;
+    int inputCount;
 
     // The output from the last window's start, a window long. Its first `ready` samples are final, and `taken` of those
     // have been read.
-    private readonly float[] output = new float[Window];
-    private int ready;
-    private int taken;
-    private int step;     // the last window added
-    private int prevSrc;  // where it came from
-    private bool ended;   // no more windows: the rest is what is in output, then silence
+    readonly float[] output = new float[Window];
+    int ready;
+    int taken;
+    int step;     // the last window added
+    int prevSrc;  // where it came from
+    bool ended;   // no more windows: the rest is what is in output, then silence
 
-    private static float[] MakeHann()
+    static float[] MakeHann()
     {
         var w = new float[Window];
-        for (int i = 0; i < Window; i++) w[i] = (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * i / Window));
+        for (int i = 0; i < Window; i++)
+        {
+            w[i] = (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * i / Window));
+        }
+
         return w;
     }
 
@@ -53,7 +57,11 @@ internal sealed class TimeStretch
 
         // Seed with the first window unchanged.
         Need(0, Window);
-        for (int i = 0; i < Window; i++) output[i] = input[i] * Hann[i];
+        for (int i = 0; i < Window; i++)
+        {
+            output[i] = input[i] * Hann[i];
+        }
+
         ready = Hop;
     }
 
@@ -69,7 +77,11 @@ internal sealed class TimeStretch
         int done = 0;
         while (done < count && Position < Length)
         {
-            if (taken == ready) Advance();
+            if (taken == ready)
+            {
+                Advance();
+            }
+
             int n = Math.Min(Math.Min(count - done, ready - taken), Length - Position);
             Array.Copy(output, taken, buffer, offset + done, n);
             taken += n;
@@ -89,7 +101,7 @@ internal sealed class TimeStretch
     }
 
     // Makes more of the output final
-    private void Advance()
+    void Advance()
     {
         // Move on past what has been read
         Array.Copy(output, ready, output, 0, Window - ready);
@@ -109,17 +121,23 @@ internal sealed class TimeStretch
     }
 
     // Adds window k, whose output starts at the start of output. False if there is none.
-    private bool AddWindow(int k)
+    bool AddWindow(int k)
     {
         int outPos = k * Hop;
-        if (outPos > Length) return false;
+        if (outPos > Length)
+        {
+            return false;
+        }
 
         // The natural continuation of the last window is what we try to match.
         int natural = prevSrc + Hop;
         int nominal = (int)(k * analysisHop);
         int lo = Math.Max(0, nominal - Search);
         int hi = Math.Min(inputLength - Window, nominal + Search);
-        if (lo > hi || natural + Hop > inputLength) return false;
+        if (lo > hi || natural + Hop > inputLength)
+        {
+            return false;
+        }
 
         Need(Math.Min(natural, lo), Math.Max(natural + Hop, hi + Window));
         int best = Math.Max(lo, Math.Min(hi, nominal));
@@ -127,19 +145,27 @@ internal sealed class TimeStretch
         for (int cand = lo; cand <= hi; cand += Stride)
         {
             double score = 0;
-            for (int i = 0; i < Hop; i += Stride) score += In(natural + i) * In(cand + i);
+            for (int i = 0; i < Hop; i += Stride)
+            {
+                score += In(natural + i) * In(cand + i);
+            }
+
             if (score > bestScore) { bestScore = score; best = cand; }
         }
 
-        for (int i = 0; i < Window; i++) output[i] += In(best + i) * Hann[i];
+        for (int i = 0; i < Window; i++)
+        {
+            output[i] += In(best + i) * Hann[i];
+        }
+
         prevSrc = best;
         return true;
     }
 
-    private float In(int i) => input[i - inputStart];
+    float In(int i) => input[i - inputStart];
 
     // Holds the input from `from` (which never goes back) up to `to`. Input that can't be read is silence.
-    private void Need(int from, int to)
+    void Need(int from, int to)
     {
         int drop = Math.Min(inputCount, from - inputStart);
         if (drop > 0)
@@ -151,12 +177,24 @@ internal sealed class TimeStretch
         }
 
         int more = to - (inputStart + inputCount);
-        if (more <= 0) return;
-        if (inputCount + more > input.Length) Array.Resize(ref input, Math.Max(input.Length * 2, inputCount + more));
+        if (more <= 0)
+        {
+            return;
+        }
+
+        if (inputCount + more > input.Length)
+        {
+            Array.Resize(ref input, Math.Max(input.Length * 2, inputCount + more));
+        }
+
         while (more > 0)
         {
             int n = read(input, inputCount, more);
-            if (n <= 0) break;
+            if (n <= 0)
+            {
+                break;
+            }
+
             inputCount += n;
             more -= n;
         }

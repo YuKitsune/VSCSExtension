@@ -82,7 +82,10 @@ public sealed class PlaybackService : IStartable, IDisposable
     {
         get
         {
-            lock (_settingsSync) return _settings;
+            lock (_settingsSync)
+            {
+                return _settings;
+            }
         }
     }
 
@@ -116,10 +119,20 @@ public sealed class PlaybackService : IStartable, IDisposable
         lock (_replaySync)
         {
             var replaying = Replayer.Status() is { Paused: false };
-            if (replaying == _replaying) return;
+            if (replaying == _replaying)
+            {
+                return;
+            }
+
             _replaying = replaying;
-            if (replaying) _bus.Publish(new ReplayStarted());
-            else _bus.Publish(new ReplayEnded());
+            if (replaying)
+            {
+                _bus.Publish(new ReplayStarted());
+            }
+            else
+            {
+                _bus.Publish(new ReplayEnded());
+            }
         }
     }
 
@@ -173,7 +186,11 @@ public sealed class PlaybackService : IStartable, IDisposable
     /// <summary>Plays the newest transmission received, if there is one.</summary>
     public void PlayLatest()
     {
-        if (DisabledReason is not null) return;
+        if (DisabledReason is not null)
+        {
+            return;
+        }
+
         Replayer.PlayLatest(lineCall: false);
         OnStateChanged();
     }
@@ -181,7 +198,11 @@ public sealed class PlaybackService : IStartable, IDisposable
     /// <summary>Plays the newest line call from someone else, if there is one.</summary>
     public void PlayLatestCoord()
     {
-        if (DisabledReason is not null) return;
+        if (DisabledReason is not null)
+        {
+            return;
+        }
+
         Replayer.PlayLatest(lineCall: true);
         OnStateChanged();
     }
@@ -219,14 +240,22 @@ public sealed class PlaybackService : IStartable, IDisposable
 
     void OnIncomingTransmissionStarted(IncomingTransmissionStarted message)
     {
-        if (!Settings.StopOnNewAudio) return;
+        if (!Settings.StopOnNewAudio)
+        {
+            return;
+        }
+
         Replayer.StopTransmission();
         FollowReplay();
     }
 
     void OnLineSpeechStarted(LineSpeechStarted message)
     {
-        if (!Settings.StopOnNewAudio) return;
+        if (!Settings.StopOnNewAudio)
+        {
+            return;
+        }
+
         Replayer.StopLineCall();
         FollowReplay();
     }
@@ -253,8 +282,14 @@ public sealed class PlaybackService : IStartable, IDisposable
     // Capture wiped: so are the recordings it made. On an AFV disconnect, transmissions; on a network disconnect, all.
     void OnCaptureWiped(CaptureWiped message)
     {
-        if (message.Kind == WipeKind.Transmissions) WipeTransmissions();
-        else WipeAll();
+        if (message.Kind == WipeKind.Transmissions)
+        {
+            WipeTransmissions();
+        }
+        else
+        {
+            WipeAll();
+        }
     }
 
     // The transmissions go: they can no longer be played
@@ -278,7 +313,9 @@ public sealed class PlaybackService : IStartable, IDisposable
     {
         NowPlaying? playing = null;
         if (Replayer.Status() is { } status)
+        {
             playing = new NowPlaying(ToRecording(status.Clip), status.Paused, status.Continuous, status.Position, status.Length);
+        }
 
         return new PlaybackState(DisabledReason is null, DisabledReason, playing);
     }
@@ -320,12 +357,20 @@ public sealed class PlaybackService : IStartable, IDisposable
 
     void Tick()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         try
         {
             Recordings.Prune();
 
-            if (Interlocked.Exchange(ref _recordingsChanged, 0) == 1) _bus.Publish(new RecordingsChanged(GetRecordings()));
+            if (Interlocked.Exchange(ref _recordingsChanged, 0) == 1)
+            {
+                _bus.Publish(new RecordingsChanged(GetRecordings()));
+            }
+
             OnStateChanged();
         }
         catch (Exception ex)
@@ -337,9 +382,17 @@ public sealed class PlaybackService : IStartable, IDisposable
     /// <summary>Stops everything and wipes every recording. The extension unhooks vatSys before this.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
-        foreach (var subscription in _subscriptions) subscription.Dispose();
+        foreach (var subscription in _subscriptions)
+        {
+            subscription.Dispose();
+        }
+
         Try(() => _timer?.Dispose());
         Try(WipeAll);
 

@@ -17,7 +17,10 @@ public class PcmBufferTests
         together.Add(samples, 0, 100);
         together.Add(samples, 100, samples.Length - 100);
         var singly = new PcmBuffer();
-        foreach (var sample in samples) singly.Add(sample);
+        foreach (var sample in samples)
+        {
+            singly.Add(sample);
+        }
 
         together.Length.ShouldBe(samples.Length);
         singly.Length.ShouldBe(samples.Length);
@@ -38,7 +41,10 @@ public class PcmBufferTests
 
         buffer.Length.ShouldBe(PcmBuffer.ChunkSize + 990);
         buffer[PcmBuffer.ChunkSize - 11].ShouldNotBe((short)0);
-        for (var i = PcmBuffer.ChunkSize - 10; i < buffer.Length; i++) buffer[i].ShouldBe((short)0);
+        for (var i = PcmBuffer.ChunkSize - 10; i < buffer.Length; i++)
+        {
+            buffer[i].ShouldBe((short)0);
+        }
     }
 
     [Fact]
@@ -49,6 +55,9 @@ public class PcmBufferTests
         // New buffers reuse the chunks given back
         var reused = new PcmBuffer();
         reused.AddSilence(PcmBuffer.ChunkSize * 3);
-        for (var i = 0; i < reused.Length; i++) reused[i].ShouldBe((short)0);
+        for (var i = 0; i < reused.Length; i++)
+        {
+            reused[i].ShouldBe((short)0);
+        }
     }
 }

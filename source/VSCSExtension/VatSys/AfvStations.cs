@@ -29,7 +29,9 @@ static class AfvStations
         var instance = typeof(AFV).GetField("instance", BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null);
         var client = instance?.GetType().GetField("Client", Private)?.GetValue(instance);
         if (client is null || client.GetType().GetProperty("IsConnected")?.GetValue(client) is not true)
+        {
             return null;
+        }
 
         return client.GetType().GetProperty("ApiServerConnection")?.GetValue(client);
     }
@@ -67,13 +69,17 @@ static class AfvStations
     static async Task<uint?> FrequencyOf(object api, string station)
     {
         if (Frequencies.TryGetValue(station, out var known))
+        {
             return known;
+        }
 
         try
         {
             var method = api.GetType().GetMethod("GetStation", [typeof(string)]);
             if (method?.Invoke(api, [station]) is not Task task)
+            {
                 return null;
+            }
 
             await task.ConfigureAwait(false);
             var dto = task.GetType().GetProperty("Result")?.GetValue(task);

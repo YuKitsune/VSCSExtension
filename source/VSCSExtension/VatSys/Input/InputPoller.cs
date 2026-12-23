@@ -10,23 +10,23 @@ namespace VSCSExtension.VatSys.Input;
 /// Watches the Replay binding with DirectInput, the same way vatSys watches PTT,
 /// so it works even when vatSys isn't the focused window.
 /// </summary>
-internal sealed class InputPoller : IDisposable
+sealed class InputPoller : IDisposable
 {
     // DirectInput buffers every press between polls, so polling 50 times a second misses none, and answers within 20 ms
-    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(20);
+    static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(20);
 
-    private readonly Func<Control?> owner;
-    private readonly Action onPressed;
-    private readonly ILogger logger;
-    private readonly Thread thread;
-    private readonly object sync = new object();
-    private DirectInput? directInput;
-    private Device? device;
-    private InputBinding? binding;
-    private bool bindingChanged;
-    private volatile bool paused;
-    private volatile bool disposed;
-    private bool isDown;
+    readonly Func<Control?> owner;
+    readonly Action onPressed;
+    readonly ILogger logger;
+    readonly Thread thread;
+    readonly object sync = new object();
+    DirectInput? directInput;
+    Device? device;
+    InputBinding? binding;
+    bool bindingChanged;
+    volatile bool paused;
+    volatile bool disposed;
+    bool isDown;
 
     public InputPoller(Func<Control?> owner, Action onPressed, ILogger logger)
     {
@@ -50,7 +50,7 @@ internal sealed class InputPoller : IDisposable
     /// <summary>Stops listening while a new key is being captured.</summary>
     public bool Paused { get => paused; set => paused = value; }
 
-    private void Loop()
+    void Loop()
     {
         while (!disposed)
         {
@@ -91,46 +91,75 @@ internal sealed class InputPoller : IDisposable
         directInput?.Dispose();
     }
 
-    private void PollOnce(InputBinding b)
+    void PollOnce(InputBinding b)
     {
         device!.Poll();
         switch (device)
         {
             case Keyboard kb:
                 foreach (var u in kb.GetBufferedData())
-                    if (u.Key == b.Key) Edge(u.IsPressed);
+                {
+                    if (u.Key == b.Key)
+                    {
+                        Edge(u.IsPressed);
+                    }
+                }
+
                 break;
             case Mouse mouse:
                 foreach (var u in mouse.GetBufferedData())
-                    if (u.Offset == b.MouseButton) Edge(u.Value > 0);
+                {
+                    if (u.Offset == b.MouseButton)
+                    {
+                        Edge(u.Value > 0);
+                    }
+                }
+
                 break;
             case Joystick joy:
                 foreach (var u in joy.GetBufferedData())
-                    if (u.Offset == b.JoystickButton) Edge(u.Value > 0);
+                {
+                    if (u.Offset == b.JoystickButton)
+                    {
+                        Edge(u.Value > 0);
+                    }
+                }
+
                 break;
         }
     }
 
-    private void Edge(bool pressed)
+    void Edge(bool pressed)
     {
         if (pressed && !isDown && !disposed)
         {
             ThreadPool.QueueUserWorkItem(_ =>
             {
-                try { if (!disposed) onPressed(); }
+                try { if (!disposed)
+                    {
+                        onPressed();
+                    }
+                }
                 catch (Exception ex) { logger.LogWarning("replay press failed: {Error}", ex.GetType().Name); }
             });
         }
         isDown = pressed;
     }
 
-    private bool TryCreateDevice(InputBinding b)
+    bool TryCreateDevice(InputBinding b)
     {
         var form = owner();
-        if (form == null || form.IsDisposed || !form.IsHandleCreated) return false;
+        if (form == null || form.IsDisposed || !form.IsHandleCreated)
+        {
+            return false;
+        }
+
         directInput = directInput ?? new DirectInput();
 
-        if (b.InputType == InputBinding.Kind.Joystick && !directInput.IsDeviceAttached(b.DeviceGuid)) return false;
+        if (b.InputType == InputBinding.Kind.Joystick && !directInput.IsDeviceAttached(b.DeviceGuid))
+        {
+            return false;
+        }
 
         Device? created = null;
         form.Invoke((MethodInvoker)(() =>
@@ -150,9 +179,13 @@ internal sealed class InputPoller : IDisposable
         return device != null;
     }
 
-    private void ReleaseDevice()
+    void ReleaseDevice()
     {
-        if (device == null) return;
+        if (device == null)
+        {
+            return;
+        }
+
         try { device.Unacquire(); } catch { }
         try { device.Dispose(); } catch { }
         device = null;
@@ -162,6 +195,9 @@ internal sealed class InputPoller : IDisposable
     public void Dispose()
     {
         disposed = true;
-        if (thread.IsAlive) thread.Join(500);
+        if (thread.IsAlive)
+        {
+            thread.Join(500);
+        }
     }
 }

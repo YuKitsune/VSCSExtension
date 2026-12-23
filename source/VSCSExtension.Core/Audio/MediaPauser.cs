@@ -25,12 +25,12 @@ public interface IMediaControl
 /// </summary>
 public sealed class MediaPauser : IDisposable
 {
-    private readonly IMediaControl media;
-    private readonly ILogger logger;
-    private readonly IEffectsState effects;
-    private readonly TimeProvider time;
-    private readonly object sync = new object();
-    private DateTime lastBusyUtc;
+    readonly IMediaControl media;
+    readonly ILogger logger;
+    readonly IEffectsState effects;
+    readonly TimeProvider time;
+    readonly object sync = new object();
+    DateTime lastBusyUtc;
 
     public MediaPauser(IMediaControl media, IEffectsState effects, TimeProvider time, ILogger logger)
     {
@@ -40,14 +40,18 @@ public sealed class MediaPauser : IDisposable
         this.logger = logger;
     }
 
-    private DateTime Now() => time.GetUtcNow().UtcDateTime;
+    DateTime Now() => time.GetUtcNow().UtcDateTime;
 
     /// <summary>True while this has media paused.</summary>
     public bool Paused { get; private set; }
 
     public void Tick()
     {
-        if (!Monitor.TryEnter(sync)) return;
+        if (!Monitor.TryEnter(sync))
+        {
+            return;
+        }
+
         try
         {
             var now = Now();

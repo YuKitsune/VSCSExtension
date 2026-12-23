@@ -30,7 +30,11 @@ public class ReplayerTests
     static List<byte[]> Tone(int samples = Samples)
     {
         var pcm = new short[samples];
-        for (var i = 0; i < pcm.Length; i++) pcm[i] = (short)(8000 * Math.Sin(2 * Math.PI * 1000 * i / AudioFormat.SampleRate));
+        for (var i = 0; i < pcm.Length; i++)
+        {
+            pcm[i] = (short)(8000 * Math.Sin(2 * Math.PI * 1000 * i / AudioFormat.SampleRate));
+        }
+
         return OpusCodec.Encode(PcmBuffer.From(pcm));
     }
 
@@ -129,8 +133,11 @@ public class ReplayerTests
         var random = new Random(1);
         var pcm = new short[samples];
         for (var i = 0; i < samples; i++)
+        {
             pcm[i] = (short)(6000 * Math.Sin(2 * Math.PI * (300 + 200 * Math.Sin(i / 9000.0)) * i / AudioFormat.SampleRate)
                              + random.Next(-500, 500));
+        }
+
         var clip = new Clip(_store.NextId(), Now.AddSeconds(-seconds), Now, 118_500_000, null,
             [new FrequencyParticipant("QFA1", null, 118_500_000)], false, OpusCodec.Encode(PcmBuffer.From(pcm)), samples);
         _store.Add(clip);

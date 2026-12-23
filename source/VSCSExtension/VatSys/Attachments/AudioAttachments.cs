@@ -98,10 +98,18 @@ sealed class AudioAttachments(
             {
                 var subscription = VatSysBridge.SubscribeCoordAudio(protocol, (user, audio) =>
                 {
-                    if (user is null || audio is null || string.IsNullOrEmpty(user.Name)) return;
+                    if (user is null || audio is null || string.IsNullOrEmpty(user.Name))
+                    {
+                        return;
+                    }
+
                     lock (tapSync)
                     {
-                        if (samples.Length < audio.Length / 2) samples = new short[audio.Length / 2];
+                        if (samples.Length < audio.Length / 2)
+                        {
+                            samples = new short[audio.Length / 2];
+                        }
+
                         var count = CaptureFormat.FromPcm16(audio, 0, audio.Length, samples);
                         capture.Audio(SourceId.RemoteLine(user.Name), samples, count);
                     }
@@ -144,7 +152,10 @@ sealed class AudioAttachments(
             }, _logger));
 
         AddMainsNoise();
-        if (lines) AddLineMicrophone();
+        if (lines)
+        {
+            AddLineMicrophone();
+        }
     }
 
     // The mains background noise, while it is turned on: in the AFV mic mix, so it goes out with the controller's
@@ -179,10 +190,18 @@ sealed class AudioAttachments(
             {
                 var subscription = VatSysBridge.SubscribeInput(microphone.Mix, (buffer, offset, length) =>
                 {
-                    if (!VatSysBridge.IsCoordSending(microphone.Mumble)) return;
+                    if (!VatSysBridge.IsCoordSending(microphone.Mumble))
+                    {
+                        return;
+                    }
+
                     lock (tapSync)
                     {
-                        if (samples.Length < length / 2) samples = new short[length / 2];
+                        if (samples.Length < length / 2)
+                        {
+                            samples = new short[length / 2];
+                        }
+
                         capture.Audio(SourceId.OwnLine, samples, CaptureFormat.FromPcm16(buffer, offset, length, samples));
                     }
                 }, _logger);
@@ -197,15 +216,26 @@ sealed class AudioAttachments(
 
     void Add(IAttachment attachment)
     {
-        lock (_sync) _attachments.Add(attachment);
+        lock (_sync)
+        {
+            _attachments.Add(attachment);
+        }
     }
 
     void Tick()
     {
         lock (_sync)
         {
-            if (_disposed) return;
-            foreach (var attachment in _attachments) attachment.Tick();
+            if (_disposed)
+            {
+                return;
+            }
+
+            foreach (var attachment in _attachments)
+            {
+                attachment.Tick();
+            }
+
             _ownVoice?.Tick();
         }
     }
@@ -216,9 +246,17 @@ sealed class AudioAttachments(
         _timer?.Dispose();
         lock (_sync)
         {
-            if (_disposed) return;
+            if (_disposed)
+            {
+                return;
+            }
+
             _disposed = true;
-            foreach (var attachment in _attachments) attachment.Dispose();
+            foreach (var attachment in _attachments)
+            {
+                attachment.Dispose();
+            }
+
             _attachments.Clear();
         }
     }

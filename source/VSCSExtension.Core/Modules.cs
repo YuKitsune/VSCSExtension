@@ -36,6 +36,9 @@ public static class Modules
     public static void StartModules(this IServiceProvider services)
     {
         var modules = services.GetServices<Module>().Select(m => services.GetRequiredService(m.Type)).ToList();
-        foreach (var startable in modules.OfType<IStartable>()) startable.Start();
+        foreach (var startable in modules.OfType<IStartable>())
+        {
+            startable.Start();
+        }
     }
 }

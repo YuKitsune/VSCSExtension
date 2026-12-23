@@ -56,7 +56,11 @@ public sealed class Replayer
     {
         lock (sync)
         {
-            if (clip is null || stream is null) return null;
+            if (clip is null || stream is null)
+            {
+                return null;
+            }
+
             return new ReplayStatus(
                 clip,
                 paused,
@@ -73,7 +77,10 @@ public sealed class Replayer
     /// </summary>
     public void Play(Clip recording, bool continuously)
     {
-        lock (commands) Load(recording, continuously);
+        lock (commands)
+        {
+            Load(recording, continuously);
+        }
     }
 
     /// <summary>
@@ -83,26 +90,40 @@ public sealed class Replayer
     public void PlayLatest(bool lineCall)
     {
         var latest = store.Snapshot().FirstOrDefault(c => c.IsCoord == lineCall && !c.IsOwn && c.IsPlayable);
-        if (latest is not null) Play(latest, false);
+        if (latest is not null)
+        {
+            Play(latest, false);
+        }
     }
 
     /// <summary>Pauses the recording playing. Does nothing if nothing is playing.</summary>
     public void Pause()
     {
         lock (sync)
-            if (stream is not null) paused = true;
+        {
+            if (stream is not null)
+            {
+                paused = true;
+            }
+        }
     }
 
     /// <summary>Carries on with the paused recording. Does nothing if nothing is paused.</summary>
     public void Resume()
     {
-        lock (sync) paused = false;
+        lock (sync)
+        {
+            paused = false;
+        }
     }
 
     /// <summary>Stops the replay, and continuous play.</summary>
     public void Stop()
     {
-        lock (sync) Wipe();
+        lock (sync)
+        {
+            Wipe();
+        }
     }
 
     /// <summary>Stops the replay, and continuous play, if it is a transmission.</summary>
@@ -114,15 +135,28 @@ public sealed class Replayer
     void StopIf(bool lineCall)
     {
         lock (sync)
-            if (clip is not null && clip.IsCoord == lineCall) Wipe();
+        {
+            if (clip is not null && clip.IsCoord == lineCall)
+            {
+                Wipe();
+            }
+        }
     }
 
     // Under commands
     void Load(Clip recording, bool continuously)
     {
-        if (!recording.IsPlayable) return;
+        if (!recording.IsPlayable)
+        {
+            return;
+        }
+
         var loaded = new ReplayStream(recording, Speed);
-        if (loaded.Length == 0) return;
+        if (loaded.Length == 0)
+        {
+            return;
+        }
+
         lock (sync)
         {
             Wipe();
@@ -144,19 +178,34 @@ public sealed class Replayer
             {
                 var volume = Volume;
                 written = stream.Read(buffer, offset, count);
-                for (var i = 0; i < written; i++) buffer[offset + i] *= volume;
+                for (var i = 0; i < written; i++)
+                {
+                    buffer[offset + i] *= volume;
+                }
+
                 if (stream.Position >= stream.Length || written < count)
                 {
-                    if (continuous) finished = clip;
+                    if (continuous)
+                    {
+                        finished = clip;
+                    }
+
                     Wipe();
                 }
             }
 
-            if (written < count) Array.Clear(buffer, offset + written, count - written);
+            if (written < count)
+            {
+                Array.Clear(buffer, offset + written, count - written);
+            }
         }
 
         // Looking through the recordings for the next is too slow to do on the audio thread
-        if (finished is not null) ThreadPool.QueueUserWorkItem(_ => CarryOn(finished));
+        if (finished is not null)
+        {
+            ThreadPool.QueueUserWorkItem(_ => CarryOn(finished));
+        }
+
         return count;
     }
 
@@ -168,16 +217,31 @@ public sealed class Replayer
             {
                 // Something else started meanwhile
                 lock (sync)
-                    if (stream is not null) return;
+                {
+                    if (stream is not null)
+                    {
+                        return;
+                    }
+                }
 
                 // Newest first, so the next newer is the nearest playable one before it. Nothing if it is no longer kept.
                 var items = store.Snapshot();
                 var at = -1;
                 for (var i = 0; i < items.Count && at < 0; i++)
-                    if (ReferenceEquals(items[i], finished)) at = i;
+                {
+                    if (ReferenceEquals(items[i], finished))
+                    {
+                        at = i;
+                    }
+                }
+
                 for (var next = at - 1; next >= 0; next--)
                 {
-                    if (!items[next].IsPlayable) continue;
+                    if (!items[next].IsPlayable)
+                    {
+                        continue;
+                    }
+
                     Load(items[next], true);
                     return;
                 }

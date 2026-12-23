@@ -8,12 +8,12 @@ namespace VSCSExtension.VatSys.Input;
 /// Our own reading of vatSys's InputMap JSON (same format vatSys stores PTT in),
 /// so the plugin doesn't depend on vatSys's internal class at runtime.
 /// </summary>
-internal sealed class InputBinding
+sealed class InputBinding
 {
     public enum Kind { Keyboard = 0, Mouse = 1, Joystick = 2 }
 
-    private const int MouseButtonOffset = 12;
-    private const int JoystickButtonOffset = 48;
+    const int MouseButtonOffset = 12;
+    const int JoystickButtonOffset = 48;
 
     [JsonProperty("InputType")] public Kind InputType { get; set; }
     [JsonProperty("Key")] public Key Key { get; set; }
@@ -25,7 +25,11 @@ internal sealed class InputBinding
 
     public static InputBinding? Parse(string? json)
     {
-        if (string.IsNullOrWhiteSpace(json)) return null;
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
         try
         {
             var b = JsonConvert.DeserializeObject<InputBinding>(json);
@@ -40,7 +44,11 @@ internal sealed class InputBinding
     /// <summary>Same wording vatSys uses on its keybind buttons.</summary>
     public override string ToString()
     {
-        if (IsNone) return "";
+        if (IsNone)
+        {
+            return "";
+        }
+
         switch (InputType)
         {
             case Kind.Keyboard: return Key.ToString();

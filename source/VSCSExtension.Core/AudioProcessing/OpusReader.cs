@@ -22,7 +22,7 @@ public interface IOpusFrames
 /// Decodes Opus frames to 48 kHz as they are read, a 20 ms frame at a time, so that long audio is never held decoded
 /// whole. Ends early if the audio is wiped.
 /// </summary>
-internal sealed class OpusReader
+sealed class OpusReader
 {
     readonly IOpusFrames clip;
     readonly OpusDecoder decoder = OpusDecoder.Create(OpusCodec.StoredRate, 1);
@@ -81,7 +81,11 @@ internal sealed class OpusReader
         while (lowStart + lowCount <= k && nextFrame < clip.FrameCount)
         {
             var length = clip.ReadFrame(nextFrame, packet);
-            if (length < 0) return false;
+            if (length < 0)
+            {
+                return false;
+            }
+
             var decoded = decoder.Decode(packet, 0, length, frame, 0, OpusCodec.StoredFrame);
             Array.Clear(packet, 0, length);
             nextFrame++;
@@ -100,7 +104,10 @@ internal sealed class OpusReader
             Array.Clear(low, lowCount - drop, drop);
             lowStart += drop;
             lowCount -= drop;
-            if (lowCount + count > low.Length) Array.Resize(ref low, Math.Max(low.Length * 2, lowCount + count));
+            if (lowCount + count > low.Length)
+            {
+                Array.Resize(ref low, Math.Max(low.Length * 2, lowCount + count));
+            }
         }
 
         Array.Copy(frame, 0, low, lowCount, count);

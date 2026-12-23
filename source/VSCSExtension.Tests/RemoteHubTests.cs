@@ -50,9 +50,20 @@ public class RemoteHubTests
         ILineColourProvider? lineColours = null)
     {
         audio ??= new FakeAudioSettings();
-        if (audio is FakeAudioSettings fakeAudio) fakeAudio.Bus = _bus;
-        if (window is FakeDesktopWindow fakeWindow) fakeWindow.Bus = _bus;
-        if (remoteAccess is FakeRemoteAccess fakeRemoteAccess) fakeRemoteAccess.Bus = _bus;
+        if (audio is FakeAudioSettings fakeAudio)
+        {
+            fakeAudio.Bus = _bus;
+        }
+
+        if (window is FakeDesktopWindow fakeWindow)
+        {
+            fakeWindow.Bus = _bus;
+        }
+
+        if (remoteAccess is FakeRemoteAccess fakeRemoteAccess)
+        {
+            fakeRemoteAccess.Bus = _bus;
+        }
 
         var coordination = new CoordinationService([_vatSys], _bus);
         var calls = new CallHistory(_time, _bus);
@@ -317,7 +328,10 @@ public class RemoteHubTests
         audio.RaiseLevel(0.2);
 
         var deadline = DateTime.UtcNow.AddSeconds(2);
-        while (sent.IsEmpty && DateTime.UtcNow < deadline) await Task.Delay(10);
+        while (sent.IsEmpty && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
 
         sent.TryDequeue(out var first).ShouldBeTrue();
         first.Clients.ShouldBe(["tablet"]);
@@ -693,8 +707,15 @@ public class RemoteHubTests
         _bus.Publish(new BlockingStarted(118_500_000, "QFA1"));
         _bus.Settle();
 
-        if (network) _bus.Publish(new NetworkDisconnected());
-        else _bus.Publish(new AfvDisconnected());
+        if (network)
+        {
+            _bus.Publish(new NetworkDisconnected());
+        }
+        else
+        {
+            _bus.Publish(new AfvDisconnected());
+        }
+
         _bus.Settle();
 
         (await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}"""))

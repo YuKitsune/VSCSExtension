@@ -25,7 +25,11 @@ sealed class ImmediateMessageBus : IMessageBus
         {
             _deliveries.Enqueue(failures => Hand(message, failures));
             // A subscriber is publishing: the message is handed on after the one being handed on now
-            if (_delivering) return;
+            if (_delivering)
+            {
+                return;
+            }
+
             _delivering = true;
         }
 
@@ -47,8 +51,15 @@ sealed class ImmediateMessageBus : IMessageBus
             delivery(failures);
         }
 
-        if (failures.Count == 1) throw failures[0];
-        if (failures.Count > 1) throw new AggregateException(failures);
+        if (failures.Count == 1)
+        {
+            throw failures[0];
+        }
+
+        if (failures.Count > 1)
+        {
+            throw new AggregateException(failures);
+        }
     }
 
     public IDisposable Subscribe<T>(Action<T> handler) where T : notnull
@@ -56,7 +67,11 @@ sealed class ImmediateMessageBus : IMessageBus
         var subscription = new Subscription(handler, this, typeof(T));
         lock (_sync)
         {
-            if (!_subscriptions.TryGetValue(typeof(T), out var list)) _subscriptions[typeof(T)] = list = [];
+            if (!_subscriptions.TryGetValue(typeof(T), out var list))
+            {
+                _subscriptions[typeof(T)] = list = [];
+            }
+
             list.Add(subscription);
         }
 
@@ -68,13 +83,21 @@ sealed class ImmediateMessageBus : IMessageBus
         Subscription[] subscriptions;
         lock (_sync)
         {
-            if (!_subscriptions.TryGetValue(typeof(T), out var list)) return;
+            if (!_subscriptions.TryGetValue(typeof(T), out var list))
+            {
+                return;
+            }
+
             subscriptions = [.. list];
         }
 
         foreach (var subscription in subscriptions)
         {
-            if (subscription.Disposed) continue;
+            if (subscription.Disposed)
+            {
+                continue;
+            }
+
             try
             {
                 ((Action<T>)subscription.Handler)(message);
@@ -97,7 +120,10 @@ sealed class ImmediateMessageBus : IMessageBus
             lock (bus._sync)
             {
                 Disposed = true;
-                if (bus._subscriptions.TryGetValue(type, out var list)) list.Remove(this);
+                if (bus._subscriptions.TryGetValue(type, out var list))
+                {
+                    list.Remove(this);
+                }
             }
         }
     }

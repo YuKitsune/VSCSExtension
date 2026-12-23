@@ -41,7 +41,10 @@ public sealed class LineCallAssembler(Func<IReadOnlyList<RecentTransmission>> tr
         {
             var start = _parts.Min(p => p.StartUtc);
             // The line closing ends a call in Tick, so a gap only cuts it when the line closed in between
-            if (utterance.StartUtc - LastActivity() > Gap || utterance.EndUtc - start > MaxLength) Flush(now);
+            if (utterance.StartUtc - LastActivity() > Gap || utterance.EndUtc - start > MaxLength)
+            {
+                Flush(now);
+            }
         }
 
         _parts.Add(utterance);
@@ -57,13 +60,24 @@ public sealed class LineCallAssembler(Func<IReadOnlyList<RecentTransmission>> tr
     public void Tick(IReadOnlyList<CallLine> lines, bool lineAudio, DateTime now)
     {
         var open = lines.Where(l => l.IsOpen).ToList();
-        if (open.Count > 0 && _callLines.Count == 0) _callOpenedUtc = now;
-        foreach (var line in open)
+        if (open.Count > 0 && _callLines.Count == 0)
         {
-            if (!_callLines.Contains(line)) _callLines.Add(line);
+            _callOpenedUtc = now;
         }
 
-        if (open.Count > 0 || lineAudio) _lastOpenUtc = now;
+        foreach (var line in open)
+        {
+            if (!_callLines.Contains(line))
+            {
+                _callLines.Add(line);
+            }
+        }
+
+        if (open.Count > 0 || lineAudio)
+        {
+            _lastOpenUtc = now;
+        }
+
         if (_parts.Count > 0 && now - LastActivity() > Gap)
         {
             Flush(now);
@@ -71,7 +85,11 @@ public sealed class LineCallAssembler(Func<IReadOnlyList<RecentTransmission>> tr
         else if (_parts.Count == 0 && _callLines.Count > 0 && now - _lastOpenUtc > Gap)
         {
             // A line that opened and closed with nobody talking
-            if (!_callHadSpeech) finished(SilentCall(_callLines.ToList()));
+            if (!_callHadSpeech)
+            {
+                finished(SilentCall(_callLines.ToList()));
+            }
+
             _callLines.Clear();
             _callHadSpeech = false;
         }
@@ -80,7 +98,11 @@ public sealed class LineCallAssembler(Func<IReadOnlyList<RecentTransmission>> tr
     /// <summary>Drops the call in progress.</summary>
     public void Reset()
     {
-        foreach (var part in _parts) part.Pcm.Clear();
+        foreach (var part in _parts)
+        {
+            part.Pcm.Clear();
+        }
+
         _parts.Clear();
         _callLines.Clear();
         _callHadSpeech = false;
@@ -100,8 +122,14 @@ public sealed class LineCallAssembler(Func<IReadOnlyList<RecentTransmission>> tr
         var kept = new List<RawRecording>();
         foreach (var part in _parts)
         {
-            if (CallBleed.IsCopy(part, AudioLevel.Speech(part.Pcm), recent)) part.Pcm.Clear();
-            else kept.Add(part);
+            if (CallBleed.IsCopy(part, AudioLevel.Speech(part.Pcm), recent))
+            {
+                part.Pcm.Clear();
+            }
+            else
+            {
+                kept.Add(part);
+            }
         }
 
         _parts.Clear();
@@ -121,7 +149,11 @@ public sealed class LineCallAssembler(Func<IReadOnlyList<RecentTransmission>> tr
         // Everything said was frequency bleed: still a line call, just a silent one
         if (kept.Count == 0)
         {
-            if (withLines.Count > 0) finished(SilentCall(withLines));
+            if (withLines.Count > 0)
+            {
+                finished(SilentCall(withLines));
+            }
+
             return;
         }
 
@@ -151,7 +183,10 @@ public sealed class LineCallAssembler(Func<IReadOnlyList<RecentTransmission>> tr
 
         var speakers = utterances.Where(p => !p.IsOwn).Select(p => p.Callsigns.FirstOrDefault()).OfType<string>().Distinct().ToList();
         var names = WhoWith(withLines, speakers);
-        foreach (var utterance in utterances) utterance.Pcm.Clear();
+        foreach (var utterance in utterances)
+        {
+            utterance.Pcm.Clear();
+        }
 
         return new RawRecording
         {
@@ -202,7 +237,11 @@ public sealed class LineCallAssembler(Func<IReadOnlyList<RecentTransmission>> tr
     static double BoostFor(RawRecording utterance)
     {
         var speech = AudioLevel.Speech(utterance.Pcm);
-        if (speech <= 1e-6) return 1;
+        if (speech <= 1e-6)
+        {
+            return 1;
+        }
+
         return Math.Max(1, Math.Min(MaxBoost, TargetSpeechLevel / speech));
     }
 }

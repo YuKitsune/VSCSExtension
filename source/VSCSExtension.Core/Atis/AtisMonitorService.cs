@@ -60,7 +60,9 @@ public sealed class AtisMonitorService : IDisposable
         try
         {
             if (Find(State(), callsign) is not { } station)
+            {
                 return;
+            }
 
             lock (_gate)
             {
@@ -111,7 +113,9 @@ public sealed class AtisMonitorService : IDisposable
             }
 
             if (chosen is null)
+            {
                 return;
+            }
 
             if (Find(changed, chosen) is not { } station)
             {
@@ -164,7 +168,9 @@ public sealed class AtisMonitorService : IDisposable
                 .Select(s => new AtisMonitor(s.Callsign, s.Aerodrome, ReferenceEquals(s, received)))
                 .ToList();
             if (monitors.SequenceEqual(_monitors))
+            {
                 return;
+            }
 
             _monitors = monitors;
         }
@@ -177,10 +183,14 @@ public sealed class AtisMonitorService : IDisposable
     static AtisStation? Received(AtisStateChanged state, string? chosen)
     {
         if (state.ReceiveFrequency is not { } frequency)
+        {
             return null;
+        }
 
         if (chosen is not null && Find(state, chosen) is { } station && station.Frequency == frequency)
+        {
             return station;
+        }
 
         return state.Stations.FirstOrDefault(s => s.Frequency == frequency);
     }

@@ -15,16 +15,16 @@ namespace VSCSExtension.Media;
 /// Calls run in order on a background task, never on vatSys's threads. Windows 10 1809 or later;
 /// on anything older it logs once and does nothing.
 /// </summary>
-internal sealed class WindowsMedia : IMediaControl, IDisposable
+sealed class WindowsMedia : IMediaControl, IDisposable
 {
-    private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(3);
+    static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(3);
 
-    private readonly object sync = new object();
-    private readonly List<GlobalSystemMediaTransportControlsSession> paused = new List<GlobalSystemMediaTransportControlsSession>();
-    private Task queue = Task.CompletedTask;
-    private GlobalSystemMediaTransportControlsSessionManager? manager;
-    private bool unavailable;
-    private readonly ILogger logger;
+    readonly object sync = new object();
+    readonly List<GlobalSystemMediaTransportControlsSession> paused = new List<GlobalSystemMediaTransportControlsSession>();
+    Task queue = Task.CompletedTask;
+    GlobalSystemMediaTransportControlsSessionManager? manager;
+    bool unavailable;
+    readonly ILogger logger;
 
     public WindowsMedia(ILogger logger) => this.logger = logger;
 
@@ -38,11 +38,15 @@ internal sealed class WindowsMedia : IMediaControl, IDisposable
     public void Dispose()
     {
         Task t;
-        lock (sync) t = queue;
+        lock (sync)
+        {
+            t = queue;
+        }
+
         try { t.Wait(TimeSpan.FromSeconds(2)); } catch { }
     }
 
-    private void Enqueue(Func<Task> work)
+    void Enqueue(Func<Task> work)
     {
         lock (sync)
         {
@@ -54,9 +58,13 @@ internal sealed class WindowsMedia : IMediaControl, IDisposable
         }
     }
 
-    private async Task<GlobalSystemMediaTransportControlsSessionManager?> TryGetManager()
+    async Task<GlobalSystemMediaTransportControlsSessionManager?> TryGetManager()
     {
-        if (manager != null || unavailable) return manager;
+        if (manager != null || unavailable)
+        {
+            return manager;
+        }
+
         try
         {
             manager = await WithTimeout(GlobalSystemMediaTransportControlsSessionManager.RequestAsync().AsTask()).ConfigureAwait(false);
@@ -70,17 +78,27 @@ internal sealed class WindowsMedia : IMediaControl, IDisposable
         return manager;
     }
 
-    private async Task Pause()
+    async Task Pause()
     {
         var m = await TryGetManager().ConfigureAwait(false);
-        if (m == null) return;
+        if (m == null)
+        {
+            return;
+        }
+
         foreach (var session in m.GetSessions())
         {
             try
             {
-                if (session.GetPlaybackInfo()?.PlaybackStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) continue;
+                if (session.GetPlaybackInfo()?.PlaybackStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                {
+                    continue;
+                }
+
                 if (await WithTimeout(session.TryPauseAsync().AsTask()).ConfigureAwait(false))
+                {
                     paused.Add(session);
+                }
             }
             catch (Exception ex)
             {
@@ -89,7 +107,7 @@ internal sealed class WindowsMedia : IMediaControl, IDisposable
         }
     }
 
-    private async Task Resume()
+    async Task Resume()
     {
         var toResume = paused.ToArray();
         paused.Clear();
@@ -97,7 +115,11 @@ internal sealed class WindowsMedia : IMediaControl, IDisposable
         {
             try
             {
-                if (session.GetPlaybackInfo()?.PlaybackStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused) continue;
+                if (session.GetPlaybackInfo()?.PlaybackStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused)
+                {
+                    continue;
+                }
+
                 await WithTimeout(session.TryPlayAsync().AsTask()).ConfigureAwait(false);
             }
             catch (Exception ex)
@@ -107,9 +129,13 @@ internal sealed class WindowsMedia : IMediaControl, IDisposable
         }
     }
 
-    private static async Task<T> WithTimeout<T>(Task<T> task)
+    static async Task<T> WithTimeout<T>(Task<T> task)
     {
-        if (await Task.WhenAny(task, Task.Delay(CallTimeout)).ConfigureAwait(false) != task) throw new TimeoutException();
+        if (await Task.WhenAny(task, Task.Delay(CallTimeout)).ConfigureAwait(false) != task)
+        {
+            throw new TimeoutException();
+        }
+
         return await task.ConfigureAwait(false);
     }
 }

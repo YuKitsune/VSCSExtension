@@ -27,8 +27,15 @@ sealed class VatSysAudio(
 
     public void Start()
     {
-        if (!guard.Claim()) return;
-        if (!attachments.Start()) return;
+        if (!guard.Claim())
+        {
+            return;
+        }
+
+        if (!attachments.Start())
+        {
+            return;
+        }
 
         mediaEffects.Start();
         try
@@ -49,6 +56,9 @@ sealed class VatSysAudio(
     // The rest are disposed by the container. The handoff monitor's timer is vatSys's UI thread's.
     public void Dispose()
     {
-        if (_handoffs is { } handoffs) VatSysThread.Run(handoffs.Dispose);
+        if (_handoffs is { } handoffs)
+        {
+            VatSysThread.Run(handoffs.Dispose);
+        }
     }
 }

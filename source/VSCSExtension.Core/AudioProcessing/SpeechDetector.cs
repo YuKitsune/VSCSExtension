@@ -19,9 +19,19 @@ public sealed class SpeechDetector(double absoluteRms, double floorRatio)
     {
         var rms = AudioLevel.Rms(block, count);
 
-        if (_floor < 0) _floor = rms;
-        else if (rms < _floor) _floor += (rms - _floor) * 0.2;
-        else _floor += (rms - _floor) * 0.002;
+        if (_floor < 0)
+        {
+            _floor = rms;
+        }
+        else if (rms < _floor)
+        {
+            _floor += (rms - _floor) * 0.2;
+        }
+        else
+        {
+            _floor += (rms - _floor) * 0.002;
+        }
+
         _floor = Math.Max(_floor, 1e-5);
 
         return rms > absoluteRms && rms > _floor * floorRatio;

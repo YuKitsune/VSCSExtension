@@ -304,8 +304,14 @@ public sealed class BlockingCaptureTests
     {
         Speakers(Rx1, whileTransmitting: true, "QFA1");
 
-        if (wiped) _capture.Capture.Wipe(WipeKind.Transmissions);
-        else _capture.Capture.Gone(Rx1);
+        if (wiped)
+        {
+            _capture.Capture.Wipe(WipeKind.Transmissions);
+        }
+        else
+        {
+            _capture.Capture.Gone(Rx1);
+        }
 
         _blocking.ShouldBe([new BlockingStarted(Frequency, "QFA1"), new BlockingEnded(Frequency)]);
     }

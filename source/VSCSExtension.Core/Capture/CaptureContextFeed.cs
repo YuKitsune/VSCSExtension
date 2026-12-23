@@ -56,6 +56,9 @@ public sealed class CaptureContextFeed : IDisposable
 
     public void Dispose()
     {
-        foreach (var subscription in _subscriptions) subscription.Dispose();
+        foreach (var subscription in _subscriptions)
+        {
+            subscription.Dispose();
+        }
     }
 }

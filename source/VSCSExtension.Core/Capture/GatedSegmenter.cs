@@ -31,7 +31,11 @@ public sealed class GatedSegmenter(Action<RawRecording> finished)
     public void Gate(bool open)
     {
         _open = open;
-        if (open) return;
+        if (open)
+        {
+            return;
+        }
+
         _isIgnoringGate = false;
         Finish();
     }
@@ -40,7 +44,11 @@ public sealed class GatedSegmenter(Action<RawRecording> finished)
     public void Audio(short[] samples, int count, DateTime at, CaptureContext context)
     {
         _lastAudioUtc = at;
-        if (!_open) return;
+        if (!_open)
+        {
+            return;
+        }
+
         if (_clip is null && (_isIgnoringGate || !Begin(at, context)))
         {
             // The gate is open, but nothing is transmitted: wait for it to close
@@ -49,13 +57,19 @@ public sealed class GatedSegmenter(Action<RawRecording> finished)
         }
 
         _clip!.Add(samples, 0, count);
-        if (_clip.Length >= MaxClipSamples) Finish();
+        if (_clip.Length >= MaxClipSamples)
+        {
+            Finish();
+        }
     }
 
     /// <summary>Ends the transmission if the audio has stopped. Call regularly.</summary>
     public void Tick(DateTime now)
     {
-        if (_clip is not null && now - _lastAudioUtc > StreamTimeout) Finish();
+        if (_clip is not null && now - _lastAudioUtc > StreamTimeout)
+        {
+            Finish();
+        }
     }
 
     /// <summary>Drops what is being said. The rest of the transmission, if it carries on, is a new recording.</summary>
@@ -67,7 +81,11 @@ public sealed class GatedSegmenter(Action<RawRecording> finished)
 
     bool Begin(DateTime at, CaptureContext context)
     {
-        if (context.TransmitFrequencies.Count == 0) return false;
+        if (context.TransmitFrequencies.Count == 0)
+        {
+            return false;
+        }
+
         _clip = new PcmBuffer();
         _startUtc = at;
         _frequenciesHz = context.TransmitFrequencies;
@@ -78,10 +96,18 @@ public sealed class GatedSegmenter(Action<RawRecording> finished)
 
     void Finish()
     {
-        if (_clip is null) return;
+        if (_clip is null)
+        {
+            return;
+        }
+
         var pcm = _clip;
         _clip = null;
-        if (pcm.Length == 0) return;
+        if (pcm.Length == 0)
+        {
+            return;
+        }
+
         finished(new RawRecording
         {
             Pcm = pcm,

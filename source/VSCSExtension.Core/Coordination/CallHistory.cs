@@ -60,7 +60,10 @@ public sealed class CallHistory : IDisposable
 
     public void Dispose()
     {
-        foreach (var subscription in _subscriptions) subscription.Dispose();
+        foreach (var subscription in _subscriptions)
+        {
+            subscription.Dispose();
+        }
     }
 
     // This controller called the line, so the call it makes counts as outgoing
@@ -98,7 +101,10 @@ public sealed class CallHistory : IDisposable
                 changed |= End(key);
             }
 
-            if (changed) Publish();
+            if (changed)
+            {
+                Publish();
+            }
         }
     }
 

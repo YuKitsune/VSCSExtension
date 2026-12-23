@@ -36,7 +36,10 @@ public sealed class CoordinationService : IDisposable
 
         _subscription = bus.Subscribe<ProviderLinesChanged>(m =>
         {
-            if (_providers.ContainsKey(m.ProviderId)) OnProviderLinesChanged();
+            if (_providers.ContainsKey(m.ProviderId))
+            {
+                OnProviderLinesChanged();
+            }
         });
     }
 
@@ -112,10 +115,20 @@ public sealed class CoordinationService : IDisposable
     void FollowLineCall(IReadOnlyList<CoordinationLine> lines)
     {
         var lineCall = lines.Any(l => l.Type is LineType.Hotline or LineType.Coldline && l.State == LineState.Connected);
-        if (lineCall == _lineCall) return;
+        if (lineCall == _lineCall)
+        {
+            return;
+        }
+
         _lineCall = lineCall;
-        if (lineCall) _bus.Publish(new LineCallStarted());
-        else _bus.Publish(new LineCallEnded());
+        if (lineCall)
+        {
+            _bus.Publish(new LineCallStarted());
+        }
+        else
+        {
+            _bus.Publish(new LineCallEnded());
+        }
     }
 
     public void Dispose() => _subscription.Dispose();

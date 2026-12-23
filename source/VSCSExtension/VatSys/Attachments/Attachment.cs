@@ -54,7 +54,10 @@ sealed class Attachment<T>(string name, Func<T?> find, Func<T, IDisposable> atta
         {
             Detach();
             _target = current;
-            if (current is not null) Attach(current);
+            if (current is not null)
+            {
+                Attach(current);
+            }
         }
 
         if (_attached is ITickable tickable)
@@ -88,7 +91,11 @@ sealed class Attachment<T>(string name, Func<T?> find, Func<T, IDisposable> atta
         var attached = _attached;
         _attached = null;
         _target = null;
-        if (attached is null) return;
+        if (attached is null)
+        {
+            return;
+        }
+
         try
         {
             attached.Dispose();

@@ -277,7 +277,9 @@ partial class Build : FalloutBuild
     string GetVersion()
     {
         if (!string.IsNullOrEmpty(ForceVersion))
+        {
             return ForceVersion;
+        }
 
         var releaseVersion = VersionFilePath.ReadAllText().Trim();
 

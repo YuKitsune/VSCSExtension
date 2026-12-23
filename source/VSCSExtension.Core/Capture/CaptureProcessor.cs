@@ -147,12 +147,20 @@ public sealed class CaptureProcessor : ICaptureWriter
 
     void OnWipe(WipeKind kind)
     {
-        foreach (var receiver in _receivers.Values) receiver.Discard();
+        foreach (var receiver in _receivers.Values)
+        {
+            receiver.Discard();
+        }
+
         _ownFrequency.Discard();
         _transmissions.Wipe();
         if (kind == WipeKind.All)
         {
-            foreach (var voice in _voices.Values) voice.Discard();
+            foreach (var voice in _voices.Values)
+            {
+                voice.Discard();
+            }
+
             _voices.Clear();
             EndLineAudioIfNone();
             _lineCalls.Reset();
@@ -190,7 +198,10 @@ public sealed class CaptureProcessor : ICaptureWriter
 
     VoiceSegmenter Voice(SourceId source)
     {
-        if (_voices.TryGetValue(source, out var voice)) return voice;
+        if (_voices.TryGetValue(source, out var voice))
+        {
+            return voice;
+        }
 
         var own = source.Kind == SourceKind.OwnLine;
         var user = own ? string.IsNullOrEmpty(_context.Callsign) ? "You" : _context.Callsign! : source.Key;
@@ -206,14 +217,21 @@ public sealed class CaptureProcessor : ICaptureWriter
 
     void EndLineAudioIfNone()
     {
-        if (!_lineAudio || _voices.Count > 0) return;
+        if (!_lineAudio || _voices.Count > 0)
+        {
+            return;
+        }
+
         _lineAudio = false;
         _bus.Publish(new LineAudioEnded());
     }
 
     void ReleaseTransmissions()
     {
-        if (_transmissions.Waiting) _transmissions.Release(Receiving, _now);
+        if (_transmissions.Waiting)
+        {
+            _transmissions.Release(Receiving, _now);
+        }
     }
 
     bool Receiving(uint frequencyHz) => _receivers.Values.Any(r => r.Active && r.FrequencyHz == frequencyHz);

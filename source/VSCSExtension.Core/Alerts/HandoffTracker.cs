@@ -21,10 +21,10 @@ public enum HandoffEvent { Incoming, Repeat, Accepted }
 /// </summary>
 public sealed class HandoffTracker
 {
-    private readonly HashSet<string> incoming = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> outgoing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    private DateTime lastAlert;
-    private bool wasEnabled;
+    readonly HashSet<string> incoming = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> outgoing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    DateTime lastAlert;
+    bool wasEnabled;
 
     /// <summary>Handoffs to you waiting to be accepted.</summary>
     public int Waiting => incoming.Count;
@@ -39,9 +39,16 @@ public sealed class HandoffTracker
 
         foreach (var t in tracks)
         {
-            if (string.IsNullOrEmpty(t.Callsign) || !seen.Add(t.Callsign)) continue;
+            if (string.IsNullOrEmpty(t.Callsign) || !seen.Add(t.Callsign))
+            {
+                continue;
+            }
 
-            if (t.HandoffOut) outgoing.Add(t.Callsign);
+            if (t.HandoffOut)
+            {
+                outgoing.Add(t.Callsign);
+            }
+
             if (outgoing.Contains(t.Callsign) && !t.TrackedByMe)
             {
                 outgoing.Remove(t.Callsign);
@@ -52,8 +59,15 @@ public sealed class HandoffTracker
                 outgoing.Remove(t.Callsign); // withdrawn, or refused and back with you
             }
 
-            if (t.HandoffIn) { if (incoming.Add(t.Callsign)) newIncoming = true; }
-            else incoming.Remove(t.Callsign); // accepted, refused or withdrawn
+            if (t.HandoffIn) { if (incoming.Add(t.Callsign))
+                {
+                    newIncoming = true;
+                }
+            }
+            else
+            {
+                incoming.Remove(t.Callsign); // accepted, refused or withdrawn
+            }
         }
 
         // Plans that have gone: forget them, silently.
@@ -62,7 +76,10 @@ public sealed class HandoffTracker
 
         bool justEnabled = enabled && !wasEnabled;
         wasEnabled = enabled;
-        if (!enabled) return new List<HandoffEvent>();
+        if (!enabled)
+        {
+            return new List<HandoffEvent>();
+        }
 
         if (incoming.Count > 0 && (newIncoming || justEnabled))
         {

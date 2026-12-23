@@ -24,7 +24,9 @@ sealed class VatSysSelectedPilotProvider(IMessageBus bus, ILogger<VatSysSelected
     public void Start()
     {
         if (_started)
+        {
             return;
+        }
 
         _started = true;
         MMI.SelectedTrackChanged += OnChanged;
@@ -61,7 +63,11 @@ sealed class VatSysSelectedPilotProvider(IMessageBus bus, ILogger<VatSysSelected
             : new SelectedPilot(track.Callsign, string.IsNullOrWhiteSpace(track.RealName) ? null : track.RealName);
         lock (_gate)
         {
-            if (pilot == _pilot) return;
+            if (pilot == _pilot)
+            {
+                return;
+            }
+
             _pilot = pilot;
         }
 
@@ -72,7 +78,9 @@ sealed class VatSysSelectedPilotProvider(IMessageBus bus, ILogger<VatSysSelected
     public void Stop()
     {
         if (!_started)
+        {
             return;
+        }
 
         _started = false;
         MMI.SelectedTrackChanged -= OnChanged;

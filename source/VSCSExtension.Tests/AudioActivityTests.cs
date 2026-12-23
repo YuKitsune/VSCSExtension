@@ -107,7 +107,10 @@ public sealed class AudioActivityTests : IDisposable
         segmenter.Audio(block, block.Length, now);
         segmenter.Speakers([], 118_500_000, whileTransmitting: false, now);
         var duringHangover = _tracker.Activity;
-        for (var i = 0; i * block.Length <= MarkedSegmenter.HangoverSamples; i++) segmenter.Audio(block, block.Length, now);
+        for (var i = 0; i * block.Length <= MarkedSegmenter.HangoverSamples; i++)
+        {
+            segmenter.Audio(block, block.Length, now);
+        }
 
         duringHangover.ShouldBe(AudioActivity.Receiving);
         _tracker.Activity.ShouldBe(AudioActivity.None);

@@ -49,21 +49,38 @@ sealed class ReplayKeybinds(
 
     void ReplayLast()
     {
-        if (!PauseOrResume()) playback.PlayLatest();
+        if (!PauseOrResume())
+        {
+            playback.PlayLatest();
+        }
     }
 
     void ReplayCoord()
     {
-        if (!PauseOrResume()) playback.PlayLatestCoord();
+        if (!PauseOrResume())
+        {
+            playback.PlayLatestCoord();
+        }
     }
 
     // Pauses the replay, or resumes it if paused. False if nothing is replaying.
     bool PauseOrResume()
     {
         var playing = playback.GetState().Playing;
-        if (playing is null) return false;
-        if (playing.Paused) playback.Resume();
-        else playback.Pause();
+        if (playing is null)
+        {
+            return false;
+        }
+
+        if (playing.Paused)
+        {
+            playback.Resume();
+        }
+        else
+        {
+            playback.Pause();
+        }
+
         return true;
     }
 

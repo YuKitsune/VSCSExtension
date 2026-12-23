@@ -45,7 +45,10 @@ public sealed class AlertSettings
     public void Normalise()
     {
         HandoffRepeatSeconds = Math.Max(RepeatOff, Math.Min(10, HandoffRepeatSeconds));
-        if (!Enum.IsDefined(typeof(BlockedTone), BlockedTone)) BlockedTone = BlockedTone.Off;
+        if (!Enum.IsDefined(typeof(BlockedTone), BlockedTone))
+        {
+            BlockedTone = BlockedTone.Off;
+        }
     }
 
     /// <summary>A copy, so a change can be checked before it is applied.</summary>

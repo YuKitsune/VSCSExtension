@@ -21,7 +21,10 @@ sealed class SayAgainPluginGuard(IMessageBus bus, ILogger<SayAgainPluginGuard> l
     public bool Claim()
     {
         var here = typeof(SayAgainPluginGuard).Assembly.Location;
-        if (string.IsNullOrEmpty(here)) here = Extension.Name;
+        if (string.IsNullOrEmpty(here))
+        {
+            here = Extension.Name;
+        }
 
         var first = AppDomain.CurrentDomain.GetData(LoadedFromKey) as string;
         var pluginLoaded = AppDomain.CurrentDomain.GetAssemblies()
@@ -44,7 +47,11 @@ sealed class SayAgainPluginGuard(IMessageBus bus, ILogger<SayAgainPluginGuard> l
     /// <summary>Gives the claim up, so that a reloaded build of the extension can claim it again.</summary>
     public void Dispose()
     {
-        if (_claimed is null) return;
+        if (_claimed is null)
+        {
+            return;
+        }
+
         if (AppDomain.CurrentDomain.GetData(LoadedFromKey) as string == _claimed)
         {
             AppDomain.CurrentDomain.SetData(LoadedFromKey, null);

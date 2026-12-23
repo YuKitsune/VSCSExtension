@@ -33,7 +33,10 @@ public sealed class MessageBus : IMessageBus, IDisposable
     {
         lock (_sync)
         {
-            if (!_subscriptions.ContainsKey(typeof(T))) return;
+            if (!_subscriptions.ContainsKey(typeof(T)))
+            {
+                return;
+            }
         }
 
         _deliveries.Writer.TryWrite(() => Hand(message));
@@ -62,7 +65,10 @@ public sealed class MessageBus : IMessageBus, IDisposable
         var reader = _deliveries.Reader;
         while (await reader.WaitToReadAsync().ConfigureAwait(false))
         {
-            while (reader.TryRead(out var delivery)) delivery();
+            while (reader.TryRead(out var delivery))
+            {
+                delivery();
+            }
         }
     }
 
@@ -70,12 +76,23 @@ public sealed class MessageBus : IMessageBus, IDisposable
     void Hand<T>(T message) where T : notnull
     {
         Subscription[]? subscriptions;
-        lock (_sync) _subscriptions.TryGetValue(typeof(T), out subscriptions);
-        if (subscriptions is null) return;
+        lock (_sync)
+        {
+            _subscriptions.TryGetValue(typeof(T), out subscriptions);
+        }
+
+        if (subscriptions is null)
+        {
+            return;
+        }
 
         foreach (var subscription in subscriptions)
         {
-            if (subscription.Disposed) continue;
+            if (subscription.Disposed)
+            {
+                continue;
+            }
+
             try
             {
                 ((Action<T>)subscription.Handler)(message);
@@ -92,8 +109,14 @@ public sealed class MessageBus : IMessageBus, IDisposable
         lock (_sync)
         {
             var left = SubscriptionsTo(subscription.Type).Where(s => !ReferenceEquals(s, subscription)).ToArray();
-            if (left.Length == 0) _subscriptions.Remove(subscription.Type);
-            else _subscriptions[subscription.Type] = left;
+            if (left.Length == 0)
+            {
+                _subscriptions.Remove(subscription.Type);
+            }
+            else
+            {
+                _subscriptions[subscription.Type] = left;
+            }
         }
     }
 
@@ -112,7 +135,10 @@ public sealed class MessageBus : IMessageBus, IDisposable
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0) bus.Unsubscribe(this);
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            {
+                bus.Unsubscribe(this);
+            }
         }
     }
 }

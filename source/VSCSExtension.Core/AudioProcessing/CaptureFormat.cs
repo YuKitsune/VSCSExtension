@@ -15,8 +15,15 @@ public static class CaptureFormat
         for (var i = 0; i < count; i++)
         {
             var f = mix[offset + i] / AudioFormat.StorageHeadroom;
-            if (f > 1f) f = 1f;
-            else if (f < -1f) f = -1f;
+            if (f > 1f)
+            {
+                f = 1f;
+            }
+            else if (f < -1f)
+            {
+                f = -1f;
+            }
+
             into[i] = (short)(f * short.MaxValue);
         }
 

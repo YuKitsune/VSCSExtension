@@ -19,12 +19,12 @@ public sealed class ClipStore
     /// <summary>Safety cap so a stuck stream can't grow memory without limit.</summary>
     public const int MaxClips = 200;
 
-    private readonly object sync = new object();
-    private readonly List<Clip> clips = new List<Clip>();
-    private readonly TimeProvider time;
-    private TimeSpan transmissionRetention = TransmissionCap;
-    private TimeSpan lineCallRetention = LineCallCap;
-    private long nextId;
+    readonly object sync = new object();
+    readonly List<Clip> clips = new List<Clip>();
+    readonly TimeProvider time;
+    TimeSpan transmissionRetention = TransmissionCap;
+    TimeSpan lineCallRetention = LineCallCap;
+    long nextId;
 
     /// <param name="time">The time, which recordings expire by.</param>
     public ClipStore(TimeProvider time)
@@ -37,10 +37,18 @@ public sealed class ClipStore
     /// <summary>How long transmissions are kept, up to <see cref="TransmissionCap"/>.</summary>
     public TimeSpan TransmissionRetention
     {
-        get { lock (sync) return transmissionRetention; }
+        get { lock (sync)
+            {
+                return transmissionRetention;
+            }
+        }
         set
         {
-            lock (sync) transmissionRetention = Limit(value, TransmissionCap);
+            lock (sync)
+            {
+                transmissionRetention = Limit(value, TransmissionCap);
+            }
+
             Prune();
         }
     }
@@ -48,18 +56,26 @@ public sealed class ClipStore
     /// <summary>How long line calls are kept, up to <see cref="LineCallCap"/>.</summary>
     public TimeSpan LineCallRetention
     {
-        get { lock (sync) return lineCallRetention; }
+        get { lock (sync)
+            {
+                return lineCallRetention;
+            }
+        }
         set
         {
-            lock (sync) lineCallRetention = Limit(value, LineCallCap);
+            lock (sync)
+            {
+                lineCallRetention = Limit(value, LineCallCap);
+            }
+
             Prune();
         }
     }
 
-    private static TimeSpan Limit(TimeSpan value, TimeSpan cap) =>
+    static TimeSpan Limit(TimeSpan value, TimeSpan cap) =>
         value <= TimeSpan.Zero ? TimeSpan.FromMinutes(1) : value > cap ? cap : value;
 
-    private bool isRetainingNew;
+    bool isRetainingNew;
 
     /// <summary>
     /// AFK: while on, recordings added are retained (never expire). Turned off, the retained recordings' keep time starts
@@ -67,16 +83,24 @@ public sealed class ClipStore
     /// </summary>
     public bool IsRetainingNew
     {
-        get { lock (sync) return isRetainingNew; }
+        get { lock (sync)
+            {
+                return isRetainingNew;
+            }
+        }
         set => SetRetainingNew(value);
     }
 
-    private void SetRetainingNew(bool isRetaining)
+    void SetRetainingNew(bool isRetaining)
     {
         var nowUtc = Now();
         lock (sync)
         {
-            if (isRetainingNew == isRetaining) return;
+            if (isRetainingNew == isRetaining)
+            {
+                return;
+            }
+
             isRetainingNew = isRetaining;
             if (!isRetaining)
             {
@@ -90,7 +114,7 @@ public sealed class ClipStore
         Prune();
     }
 
-    private DateTime Now() => time.GetUtcNow().UtcDateTime;
+    DateTime Now() => time.GetUtcNow().UtcDateTime;
 
     public long NextId() => System.Threading.Interlocked.Increment(ref nextId);
 
@@ -98,7 +122,11 @@ public sealed class ClipStore
     {
         lock (sync)
         {
-            if (isRetainingNew) clip.IsRetained = true;
+            if (isRetainingNew)
+            {
+                clip.IsRetained = true;
+            }
+
             clips.Add(clip);
             clips.Sort((a, b) => a.EndUtc.CompareTo(b.EndUtc));
             while (clips.Count > MaxClips)
@@ -113,23 +141,36 @@ public sealed class ClipStore
     public void Remove(Clip clip)
     {
         bool removed;
-        lock (sync) removed = clips.Remove(clip);
+        lock (sync)
+        {
+            removed = clips.Remove(clip);
+        }
+
         clip.Wipe();
-        if (removed) Changed?.Invoke(this, EventArgs.Empty);
+        if (removed)
+        {
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     public bool Contains(long id)
     {
-        lock (sync) return clips.Exists(c => c.Id == id);
+        lock (sync)
+        {
+            return clips.Exists(c => c.Id == id);
+        }
     }
 
     /// <summary>Newest first.</summary>
     public IReadOnlyList<Clip> Snapshot()
     {
-        lock (sync) return clips.AsEnumerable().Reverse().ToList();
+        lock (sync)
+        {
+            return clips.AsEnumerable().Reverse().ToList();
+        }
     }
 
-    public int Count { get { lock (sync) return clips.Count; } }
+    public int Count { get { lock (sync) { return clips.Count; } } }
 
     /// <summary>Wipes the recordings kept longer than the retention.</summary>
     public void Prune()
@@ -150,7 +191,10 @@ public sealed class ClipStore
                 }
             }
         }
-        if (changed) Changed?.Invoke(this, EventArgs.Empty);
+        if (changed)
+        {
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     /// <summary>Wipes every recording.</summary>
@@ -159,11 +203,15 @@ public sealed class ClipStore
     /// <summary>Wipes the transmissions, and keeps the line calls.</summary>
     public void ClearTransmissions() => Clear(c => !c.IsCoord);
 
-    private void Clear(Predicate<Clip> which)
+    void Clear(Predicate<Clip> which)
     {
         lock (sync)
         {
-            foreach (var c in clips.Where(c => which(c))) c.Wipe();
+            foreach (var c in clips.Where(c => which(c)))
+            {
+                c.Wipe();
+            }
+
             clips.RemoveAll(which);
         }
         Changed?.Invoke(this, EventArgs.Empty);

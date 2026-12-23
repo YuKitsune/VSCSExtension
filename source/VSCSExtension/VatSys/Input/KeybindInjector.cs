@@ -15,9 +15,9 @@ namespace VSCSExtension.VatSys.Input;
 /// right click to capture without joysticks, middle click to clear. Disposing takes the rows out again, so that a
 /// reloaded build of the extension adds its own.
 /// </summary>
-internal sealed class KeybindInjector : IDisposable
+sealed class KeybindInjector : IDisposable
 {
-    private const string WindowTypeName = "vatsys.KeyboardSettingsWindow";
+    const string WindowTypeName = "vatsys.KeyboardSettingsWindow";
 
     /// <summary>One key row: its label, the poller that listens for it, and where it's saved.</summary>
     internal sealed class Binding
@@ -33,15 +33,15 @@ internal sealed class KeybindInjector : IDisposable
         public Action<string> Set { get; }
     }
 
-    private readonly Binding[] bindings;
-    private readonly List<Injected> injected = new();
-    private readonly Action saveSettings;
-    private readonly ILogger logger;
-    private readonly IErrorWindow errorWindow;
-    private System.Windows.Forms.Timer? timer;
-    private CancellationTokenSource? capture;
-    private bool includeJoysticks = true;
-    private bool failedOnce;
+    readonly Binding[] bindings;
+    readonly List<Injected> injected = new();
+    readonly Action saveSettings;
+    readonly ILogger logger;
+    readonly IErrorWindow errorWindow;
+    System.Windows.Forms.Timer? timer;
+    CancellationTokenSource? capture;
+    bool includeJoysticks = true;
+    bool failedOnce;
 
     public KeybindInjector(Action saveSettings, ILogger logger, IErrorWindow errorWindow, params Binding[] bindings)
     {
@@ -59,12 +59,20 @@ internal sealed class KeybindInjector : IDisposable
         timer.Start();
     }
 
-    private void Scan()
+    void Scan()
     {
         foreach (Form form in Application.OpenForms)
         {
-            if (form.GetType().FullName != WindowTypeName || form.IsDisposed) continue;
-            if (form.Controls.Find(bindings[0].ButtonName, true).Length > 0) continue;
+            if (form.GetType().FullName != WindowTypeName || form.IsDisposed)
+            {
+                continue;
+            }
+
+            if (form.Controls.Find(bindings[0].ButtonName, true).Length > 0)
+            {
+                continue;
+            }
+
             injected.RemoveAll(i => i.Table.IsDisposed);
             try
             {
@@ -81,7 +89,7 @@ internal sealed class KeybindInjector : IDisposable
         }
     }
 
-    private void Inject(Form form)
+    void Inject(Form form)
     {
         var table = GetField<TableLayoutPanel>(form, "tableLayoutPanel1");
         var templateButton = GetField<CheckBox>(form, "textToggleButton");
@@ -111,7 +119,7 @@ internal sealed class KeybindInjector : IDisposable
             button.Text = InputBinding.Describe(binding.Get());
             button.MouseUp += Button_MouseUp;
             button.CheckedChanged += Button_CheckedChanged;
-            button.LostFocus += (s, e) => { if (button.Checked) button.Checked = false; };
+            button.LostFocus += (s, e) => { if (button.Checked) { button.Checked = false; } };
 
             int row = table.RowCount;
             table.RowCount = row + 1;
@@ -128,17 +136,24 @@ internal sealed class KeybindInjector : IDisposable
         if (parent != null)
         {
             int overflow = table.Bottom + table.Margin.Bottom - parent.ClientSize.Height;
-            if (overflow > 0) form.Height += overflow;
+            if (overflow > 0)
+            {
+                form.Height += overflow;
+            }
         }
     }
 
-    private void Button_MouseUp(object sender, MouseEventArgs e)
+    void Button_MouseUp(object sender, MouseEventArgs e)
     {
         var button = (CheckBox)sender;
         switch (e.Button)
         {
             case MouseButtons.Middle:
-                if (button.Checked) button.Checked = false;
+                if (button.Checked)
+                {
+                    button.Checked = false;
+                }
+
                 SetBinding((Binding)button.Tag, "");
                 button.Text = "";
                 break;
@@ -153,7 +168,7 @@ internal sealed class KeybindInjector : IDisposable
         }
     }
 
-    private async void Button_CheckedChanged(object sender, EventArgs e)
+    async void Button_CheckedChanged(object sender, EventArgs e)
     {
         var button = (CheckBox)sender;
         if (!button.Checked)
@@ -162,12 +177,19 @@ internal sealed class KeybindInjector : IDisposable
             capture?.Cancel();
             return;
         }
-        if (capture != null) return; // already capturing
+        if (capture != null)
+        {
+            return; // already capturing
+        }
 
         var binding = (Binding)button.Tag;
         Cursor.Clip = button.RectangleToScreen(button.ClientRectangle);
         capture = new CancellationTokenSource();
-        foreach (var b in bindings) b.Poller.Paused = true;
+        foreach (var b in bindings)
+        {
+            b.Poller.Paused = true;
+        }
+
         string? json = null;
         try
         {
@@ -185,52 +207,81 @@ internal sealed class KeybindInjector : IDisposable
         {
             try { VatSysBridge.StartVatSysInput(); }
             catch (Exception ex) { errorWindow.ShowError(logger, "vatSys input could not be restarted. Reopen the Keyboard window and set any key to restore PTT.", ex); }
-            foreach (var b in bindings) b.Poller.Paused = false;
+            foreach (var b in bindings)
+            {
+                b.Poller.Paused = false;
+            }
+
             capture.Dispose();
             capture = null;
         }
 
         void Finish()
         {
-            if (json != null && !InputBinding.Describe(json).Equals("")) SetBinding(binding, json);
+            if (json != null && !InputBinding.Describe(json).Equals(""))
+            {
+                SetBinding(binding, json);
+            }
+
             button.Text = InputBinding.Describe(binding.Get());
             Cursor.Clip = Rectangle.Empty;
-            if (button.Checked) button.Checked = false;
+            if (button.Checked)
+            {
+                button.Checked = false;
+            }
         }
-        if (button.IsDisposed) return;
-        if (button.InvokeRequired) button.BeginInvoke((MethodInvoker)Finish); else Finish();
+        if (button.IsDisposed)
+        {
+            return;
+        }
+
+        if (button.InvokeRequired)
+        {
+            button.BeginInvoke((MethodInvoker)Finish);
+        }
+        else
+        {
+            Finish();
+        }
     }
 
-    private void SetBinding(Binding binding, string json)
+    void SetBinding(Binding binding, string json)
     {
         binding.Set(json ?? "");
         binding.Poller.SetBinding(binding.Get());
         saveSettings();
     }
 
-    private static T? GetField<T>(object owner, string name) where T : class =>
+    static T? GetField<T>(object owner, string name) where T : class =>
         owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(owner) as T;
 
-    private static void CopyProperties(object from, object to, params string[] names)
+    static void CopyProperties(object from, object to, params string[] names)
     {
         foreach (var name in names)
         {
             try
             {
                 var p = from.GetType().GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                if (p != null && p.CanRead && p.CanWrite) p.SetValue(to, p.GetValue(from));
+                if (p != null && p.CanRead && p.CanWrite)
+                {
+                    p.SetValue(to, p.GetValue(from));
+                }
             }
             catch { }
         }
     }
 
     /// <summary>Takes the rows out of every Keyboard window still open. Call on the UI thread.</summary>
-    private void RemoveRows()
+    void RemoveRows()
     {
         foreach (var rows in injected)
         {
             var table = rows.Table;
-            if (table.IsDisposed) continue;
+            if (table.IsDisposed)
+            {
+                continue;
+            }
+
             try
             {
                 table.SuspendLayout();
@@ -240,7 +291,11 @@ internal sealed class KeybindInjector : IDisposable
                     control.Dispose();
                 }
 
-                while (table.RowStyles.Count > rows.RowStyleCount) table.RowStyles.RemoveAt(table.RowStyles.Count - 1);
+                while (table.RowStyles.Count > rows.RowStyleCount)
+                {
+                    table.RowStyles.RemoveAt(table.RowStyles.Count - 1);
+                }
+
                 table.RowCount = rows.RowCount;
                 table.ResumeLayout(true);
             }
@@ -262,7 +317,7 @@ internal sealed class KeybindInjector : IDisposable
     }
 
     /// <summary>The rows added to one Keyboard window, and its table as it was before.</summary>
-    private sealed class Injected(TableLayoutPanel table, int rowCount, int rowStyleCount)
+    sealed class Injected(TableLayoutPanel table, int rowCount, int rowStyleCount)
     {
         public TableLayoutPanel Table { get; } = table;
         public int RowCount { get; } = rowCount;

@@ -67,8 +67,10 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
     public void Start()
     {
         if (_started)
+        {
             return;
-        
+        }
+
         _started = true;
         Audio.VSCSLinesChanged += OnVatSysLinesChanged;
         _busyEnds = time.CreateTimer(_ => VatSysThread.Run(Refresh), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -95,7 +97,9 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
         {
             var line = GetLine(lineId);
             if (line.State != VSCSLineStates.Closed)
+            {
                 return;
+            }
 
             EnsureVoicePath(line);
             Audio.Call(line);
@@ -108,7 +112,9 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
         {
             var line = GetLine(lineId);
             if (line.State != VSCSLineStates.Inbound)
+            {
                 return;
+            }
 
             EnsureVoicePath(line);
 
@@ -151,10 +157,14 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
     static void EnsureVoicePath(VSCSLine line)
     {
         if (line.ATC is not { Mumble: true })
+        {
             throw new InvalidOperationException($"{line.Name} cannot take VSCS calls");
+        }
 
         if (!MumbleConnected.Value())
+        {
             throw new InvalidOperationException("vatSys's VSCS voice is not connected");
+        }
     }
 
     // vatsys.Mumble is internal; its static IsConnected is public. If it is not there, vatSys has changed, so do not open
@@ -181,7 +191,9 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
     void Refresh()
     {
         if (!_started)
+        {
             return;
+        }
 
         // vatSys plays a line's ring tone just after it raises the line's StateChanged, so by the next change it has
         // played. A hotline's next change is vatSys opening it, straight after.
@@ -200,7 +212,9 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
             foreach (var line in Audio.VSCSLines.ToArray())
             {
                 if (line is null || line.Type == VSCSLineTypes.None)
+                {
                     continue;
+                }
 
                 // IDs in vatSys's own order, so they do not change with the sorting below
                 var id = UniqueId(linesById, $"{line.Type}:{line.Name}");
@@ -297,7 +311,9 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
             var before = _states.TryGetValue(id, out var state) ? state : LineState.Idle;
             _states[id] = line.State;
             if (before == line.State)
+            {
                 continue;
+            }
 
             if (line.State == LineState.Idle)
             {
@@ -465,7 +481,9 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
         {
             var facility = Facilities.FromCallsign(candidate);
             if (facility != Facility.Unknown)
+            {
                 return facility;
+            }
         }
 
         return Facility.Unknown;
@@ -491,8 +509,10 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
     public void Stop()
     {
         if (!_started)
+        {
             return;
-        
+        }
+
         _started = false;
 
         RestoreTones();

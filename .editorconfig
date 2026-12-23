@@ -1,0 +1,29 @@
+root = true
+
+[*.cs]
+charset = utf-8
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# No `private` modifiers 
+dotnet_style_require_accessibility_modifiers = omit_if_default
+dotnet_diagnostic.IDE0040.severity = error
+
+# Every if, else, for, foreach, while, do, using, lock and fixed has a block body
+csharp_prefer_braces = true
+dotnet_diagnostic.IDE0011.severity = error
+
+# ... but properties, indexers and accessors may have an expression body
+csharp_style_expression_bodied_properties = true
+csharp_style_expression_bodied_indexers = true
+csharp_style_expression_bodied_accessors = true
+
+# File-scoped namespaces only
+csharp_style_namespace_declarations = file_scoped
+dotnet_diagnostic.IDE0161.severity = error
+
+# No conditional returns. Stop the IDE from suggesting them (IDE0046); ArchitectureTests bans them.
+dotnet_style_prefer_conditional_expression_over_return = false
+dotnet_diagnostic.IDE0046.severity = none

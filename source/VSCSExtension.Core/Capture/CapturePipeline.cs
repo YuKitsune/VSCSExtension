@@ -53,7 +53,10 @@ public sealed class CapturePipeline : ICaptureWriter, IDisposable
     {
         var copy = ArrayPool<short>.Shared.Rent(count);
         Array.Copy(samples, copy, count);
-        if (!Write(new AudioCaptured(Now(), source, copy, count))) ArrayPool<short>.Shared.Return(copy);
+        if (!Write(new AudioCaptured(Now(), source, copy, count)))
+        {
+            ArrayPool<short>.Shared.Return(copy);
+        }
     }
 
     public void Speakers(SourceId source, uint frequencyHz, IReadOnlyList<string> callsigns, bool whileTransmitting) =>
@@ -75,7 +78,10 @@ public sealed class CapturePipeline : ICaptureWriter, IDisposable
             while (reader.TryRead(out var e))
             {
                 _processor.Handle(e);
-                if (e is AudioCaptured audio) ArrayPool<short>.Shared.Return(audio.Samples);
+                if (e is AudioCaptured audio)
+                {
+                    ArrayPool<short>.Shared.Return(audio.Samples);
+                }
             }
         }
     }
@@ -83,7 +89,11 @@ public sealed class CapturePipeline : ICaptureWriter, IDisposable
     /// <summary>Stops, once what was written before has been handled.</summary>
     public void Dispose()
     {
-        foreach (var subscription in _subscriptions) subscription.Dispose();
+        foreach (var subscription in _subscriptions)
+        {
+            subscription.Dispose();
+        }
+
         _timer.Dispose();
         _events.Writer.TryComplete();
         _thread.Join(TimeSpan.FromSeconds(1));

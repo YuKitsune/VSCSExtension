@@ -52,15 +52,25 @@ public sealed class MarkedSegmenter(IMessageBus bus, Action<RawRecording> finish
     {
         if (current.Count > 0)
         {
-            if (_state == State.Idle) Start(frequencyHz, at);
+            if (_state == State.Idle)
+            {
+                Start(frequencyHz, at);
+            }
+
             _state = State.Receiving;
             foreach (var c in current)
             {
-                if (!string.IsNullOrWhiteSpace(c) && !_callsigns.Contains(c)) _callsigns.Add(c);
+                if (!string.IsNullOrWhiteSpace(c) && !_callsigns.Contains(c))
+                {
+                    _callsigns.Add(c);
+                }
             }
 
             _maxSimultaneous = Math.Max(_maxSimultaneous, current.Count);
-            if (whileTransmitting) _blockedWhileTransmitting = true;
+            if (whileTransmitting)
+            {
+                _blockedWhileTransmitting = true;
+            }
         }
         else if (_state == State.Receiving)
         {
@@ -72,7 +82,10 @@ public sealed class MarkedSegmenter(IMessageBus bus, Action<RawRecording> finish
     /// <summary>A block of the receiver's audio, in stored units, read at <paramref name="at"/>.</summary>
     public void Audio(short[] samples, int count, DateTime at)
     {
-        if (count <= 0) return;
+        if (count <= 0)
+        {
+            return;
+        }
 
         if (_state == State.Idle)
         {
@@ -81,12 +94,18 @@ public sealed class MarkedSegmenter(IMessageBus bus, Action<RawRecording> finish
         }
 
         _buffer.Add(samples, 0, count);
-        if (_state == State.Receiving) _rxSamples += count;
+        if (_state == State.Receiving)
+        {
+            _rxSamples += count;
+        }
 
         if (_state == State.Hangover)
         {
             _hangoverLeft -= count;
-            if (_hangoverLeft <= 0) Finish(at, continueAfter: false);
+            if (_hangoverLeft <= 0)
+            {
+                Finish(at, continueAfter: false);
+            }
         }
         else if (_buffer.Length >= MaxClipSamples)
         {
@@ -99,7 +118,11 @@ public sealed class MarkedSegmenter(IMessageBus bus, Action<RawRecording> finish
     public void Discard()
     {
         Block(null, _frequency);
-        if (_state != State.Idle) bus.Publish(new IncomingTransmissionEnded(_frequency));
+        if (_state != State.Idle)
+        {
+            bus.Publish(new IncomingTransmissionEnded(_frequency));
+        }
+
         _buffer.Clear();
         _rxSamples = 0;
         _callsigns.Clear();

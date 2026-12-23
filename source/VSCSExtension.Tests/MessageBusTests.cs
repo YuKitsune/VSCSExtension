@@ -62,12 +62,20 @@ public sealed class MessageBusTests : IDisposable
         var overlapped = false;
         using var a = _bus.Subscribe<Ping>(p =>
         {
-            if (Interlocked.Increment(ref busy) > 1) overlapped = true;
+            if (Interlocked.Increment(ref busy) > 1)
+            {
+                overlapped = true;
+            }
+
             heard.Add(p.Number);
             Interlocked.Decrement(ref busy);
         });
 
-        for (var i = 0; i < 100; i++) _bus.Publish(new Ping(i));
+        for (var i = 0; i < 100; i++)
+        {
+            _bus.Publish(new Ping(i));
+        }
+
         _bus.Settle();
 
         heard.ShouldBe(Enumerable.Range(0, 100));

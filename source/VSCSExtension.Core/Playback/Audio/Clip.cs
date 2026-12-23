@@ -13,8 +13,8 @@ namespace VSCSExtension.Core.Playback.Audio;
 /// </summary>
 public sealed class Clip : IOpusFrames
 {
-    private readonly object sync = new object(); // the frames are wiped, or one is read, at a time
-    private List<byte[]>? frames;
+    readonly object sync = new object(); // the frames are wiped, or one is read, at a time
+    List<byte[]>? frames;
 
     public Clip(long id, DateTime startUtc, DateTime endUtc, uint frequencyHz, string? line,
                 IReadOnlyList<Participant> participants, bool blocked, List<byte[]> frames, int sampleCount, bool isOwn = false,
@@ -61,7 +61,11 @@ public sealed class Clip : IOpusFrames
     public TimeSpan Duration => TimeSpan.FromSeconds(SampleCount / (double)AudioFormat.SampleRate);
     public bool IsWiped
     {
-        get { lock (sync) return frames == null; }
+        get { lock (sync)
+            {
+                return frames == null;
+            }
+        }
     }
 
     /// <summary>Your own voice: your transmission, or your side of a line.</summary>
@@ -93,7 +97,11 @@ public sealed class Clip : IOpusFrames
     {
         lock (sync)
         {
-            if (frames == null) return -1;
+            if (frames == null)
+            {
+                return -1;
+            }
+
             var frame = frames[index];
             Buffer.BlockCopy(frame, 0, buffer, 0, frame.Length);
             return frame.Length;
@@ -105,8 +113,16 @@ public sealed class Clip : IOpusFrames
     {
         lock (sync)
         {
-            if (frames == null) return;
-            foreach (var frame in frames) Array.Clear(frame, 0, frame.Length);
+            if (frames == null)
+            {
+                return;
+            }
+
+            foreach (var frame in frames)
+            {
+                Array.Clear(frame, 0, frame.Length);
+            }
+
             frames.Clear();
             frames = null;
         }

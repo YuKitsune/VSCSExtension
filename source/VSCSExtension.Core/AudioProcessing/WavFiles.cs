@@ -22,8 +22,16 @@ public static class WavFiles
     {
         using var reader = new WaveFileReader(wav);
         var samples = reader.ToSampleProvider();
-        if (samples.WaveFormat.Channels == 2) samples = samples.ToMono();
-        if (samples.WaveFormat.SampleRate != sampleRate) samples = new WdlResamplingSampleProvider(samples, sampleRate);
+        if (samples.WaveFormat.Channels == 2)
+        {
+            samples = samples.ToMono();
+        }
+
+        if (samples.WaveFormat.SampleRate != sampleRate)
+        {
+            samples = new WdlResamplingSampleProvider(samples, sampleRate);
+        }
+
         return ReadAll(samples);
     }
 
@@ -32,7 +40,10 @@ public static class WavFiles
     {
         var stream = new MemoryStream();
         using (var writer = new WaveFileWriter(new IgnoreDisposeStream(stream), new WaveFormat(sampleRate, 16, channels)))
+        {
             writer.WriteSamples(samples, 0, samples.Length);
+        }
+
         stream.Position = 0;
         return stream;
     }
@@ -42,7 +53,11 @@ public static class WavFiles
         var all = new List<float>();
         var buffer = new float[samples.WaveFormat.SampleRate * samples.WaveFormat.Channels];
         int read;
-        while ((read = samples.Read(buffer, 0, buffer.Length)) > 0) all.AddRange(new ArraySegment<float>(buffer, 0, read));
+        while ((read = samples.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            all.AddRange(new ArraySegment<float>(buffer, 0, read));
+        }
+
         return all.ToArray();
     }
 }

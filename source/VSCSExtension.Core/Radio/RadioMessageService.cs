@@ -49,8 +49,7 @@ public sealed class RadioMessageService : IDisposable
             bus.Subscribe<SessionChanged>(m => Change(() =>
             {
                 // A track still selected when the controller connects or disconnects is not an aircraft to talk to
-                if (m.Session.Connected != _session.Connected) _isAddresseeCleared = true;
-                _session = m.Session;
+                if (m.Session.Connected != _session.Connected) { _isAddresseeCleared = true; } _session = m.Session;
             })),
             bus.Subscribe<RadioStationsChanged>(m => Change(() => _stations = m.Stations)),
         ];
@@ -85,7 +84,10 @@ public sealed class RadioMessageService : IDisposable
     /// <summary>Clears the addressee: none until the selection changes.</summary>
     public void ClearAddressee()
     {
-        lock (_sync) _isAddresseeCleared = true;
+        lock (_sync)
+        {
+            _isAddresseeCleared = true;
+        }
     }
 
     /// <summary>
@@ -104,9 +106,15 @@ public sealed class RadioMessageService : IDisposable
             frequencies = _stations.Where(s => s.Transmit).Select(s => s.Frequency).Distinct().ToList();
         }
 
-        if (text.Length == 0 || !state.CanSend) return false;
+        if (text.Length == 0 || !state.CanSend)
+        {
+            return false;
+        }
+
         if (frequencies.Count == 0)
+        {
             throw new InvalidOperationException("Cannot broadcast text. Not transmitting on any frequencies");
+        }
 
         _text.Send(frequencies, FrequencyText.AddressTo(text, state.Addressee));
         return true;
@@ -127,6 +135,9 @@ public sealed class RadioMessageService : IDisposable
 
     public void Dispose()
     {
-        foreach (var subscription in _subscriptions) subscription.Dispose();
+        foreach (var subscription in _subscriptions)
+        {
+            subscription.Dispose();
+        }
     }
 }

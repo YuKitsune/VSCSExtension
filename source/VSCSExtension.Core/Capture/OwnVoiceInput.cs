@@ -19,8 +19,16 @@ public sealed class OwnVoiceInput(ICaptureWriter writer, IMicrophone microphone)
         lock (_sync)
         {
             FollowGate();
-            if (!_sending) return;
-            if (_samples.Length < byteCount / 2) _samples = new short[byteCount / 2];
+            if (!_sending)
+            {
+                return;
+            }
+
+            if (_samples.Length < byteCount / 2)
+            {
+                _samples = new short[byteCount / 2];
+            }
+
             var count = CaptureFormat.FromPcm16(pcm16, offset, byteCount, _samples, _scale);
             writer.Audio(SourceId.OwnFrequency, _samples, count);
         }
@@ -29,14 +37,21 @@ public sealed class OwnVoiceInput(ICaptureWriter writer, IMicrophone microphone)
     /// <summary>Notices the transmission end when no audio comes. Call regularly.</summary>
     public void Tick()
     {
-        lock (_sync) FollowGate();
+        lock (_sync)
+        {
+            FollowGate();
+        }
     }
 
     // Under _sync
     void FollowGate()
     {
         var sending = microphone.SendingOnFrequency;
-        if (sending == _sending) return;
+        if (sending == _sending)
+        {
+            return;
+        }
+
         _sending = sending;
         if (sending)
         {

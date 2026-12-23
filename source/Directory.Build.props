@@ -1,0 +1,11 @@
+<Project>
+
+    <PropertyGroup>
+        <!-- The code style rules in .editorconfig fail the build, not only the IDE -->
+        <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+
+        <!-- No unsafe code (this is the default; it is here so that a project doesn't turn it on) -->
+        <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    </PropertyGroup>
+
+</Project>

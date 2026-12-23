@@ -15,7 +15,11 @@ public class ClipTests
     static List<byte[]> Encode(int samples)
     {
         var pcm = new short[samples];
-        for (var i = 0; i < pcm.Length; i++) pcm[i] = (short)(8000 * Math.Sin(2 * Math.PI * 1000 * i / AudioFormat.SampleRate));
+        for (var i = 0; i < pcm.Length; i++)
+        {
+            pcm[i] = (short)(8000 * Math.Sin(2 * Math.PI * 1000 * i / AudioFormat.SampleRate));
+        }
+
         return OpusCodec.Encode(PcmBuffer.From(pcm));
     }
 
@@ -39,7 +43,11 @@ public class ClipTests
                 for (var f = 0; f < clip.FrameCount; f++)
                 {
                     var length = clip.ReadFrame(f, buffer);
-                    if (length < 0) break;
+                    if (length < 0)
+                    {
+                        break;
+                    }
+
                     frames.Add(buffer.Take(length).ToArray());
                 }
                 return frames;
@@ -48,7 +56,11 @@ public class ClipTests
             clip.Wipe();
 
             var read = reading.GetAwaiter().GetResult();
-            for (var f = 0; f < read.Count; f++) read[f].ShouldBe(Tone[f]);
+            for (var f = 0; f < read.Count; f++)
+            {
+                read[f].ShouldBe(Tone[f]);
+            }
+
             clip.IsWiped.ShouldBeTrue();
         }
     }

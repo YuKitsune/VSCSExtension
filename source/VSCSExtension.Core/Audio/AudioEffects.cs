@@ -57,7 +57,10 @@ public sealed class AudioEffects : IEffectsState, IDisposable
     {
         get
         {
-            lock (_sync) return _settings;
+            lock (_sync)
+            {
+                return _settings;
+            }
         }
     }
 
@@ -67,7 +70,11 @@ public sealed class AudioEffects : IEffectsState, IDisposable
     /// </summary>
     public void EnableMediaPause(IMediaControl media)
     {
-        if (_mediaPauser is not null) return;
+        if (_mediaPauser is not null)
+        {
+            return;
+        }
+
         _media = media;
         _mediaPauser = new MediaPauser(media, this, _time, _logger);
         StartTimer();
@@ -76,7 +83,11 @@ public sealed class AudioEffects : IEffectsState, IDisposable
     /// <summary>Duck Discord: Discord's volume goes down while the radio is busy.</summary>
     public void EnableDiscordDuck(IAppVolume discord)
     {
-        if (_ducker is not null) return;
+        if (_ducker is not null)
+        {
+            return;
+        }
+
         _ducker = new DiscordDucker(discord, this, _time, _logger);
         StartTimer();
     }
@@ -86,7 +97,10 @@ public sealed class AudioEffects : IEffectsState, IDisposable
 
     void OnAudioActivityChanged(AudioActivityChanged message)
     {
-        lock (_sync) _busy = message.Activity != AudioActivity.None;
+        lock (_sync)
+        {
+            _busy = message.Activity != AudioActivity.None;
+        }
         // At once, rather than at the next tick
         Tick();
     }
@@ -121,7 +135,11 @@ public sealed class AudioEffects : IEffectsState, IDisposable
         }
         _store.Save(applied);
 
-        if (quack) _bus.Publish(new PlayAlertTone(AlertTone.Quack));
+        if (quack)
+        {
+            _bus.Publish(new PlayAlertTone(AlertTone.Quack));
+        }
+
         return applied.Clone();
     }
 
@@ -130,7 +148,10 @@ public sealed class AudioEffects : IEffectsState, IDisposable
     {
         get
         {
-            lock (_sync) return _busy;
+            lock (_sync)
+            {
+                return _busy;
+            }
         }
     }
 
@@ -140,7 +161,11 @@ public sealed class AudioEffects : IEffectsState, IDisposable
     /// </summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         _subscription.Dispose();
         _timer?.Dispose();

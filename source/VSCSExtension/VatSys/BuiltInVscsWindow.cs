@@ -34,7 +34,9 @@ sealed class BuiltInVscsWindow
     {
         var window = GetWindow();
         if (window is null)
+        {
             return;
+        }
 
         _visibleBeforeHiding ??= window.Visible;
         _keepHidden = true;
@@ -50,7 +52,9 @@ sealed class BuiltInVscsWindow
         _keepHidden = false;
         var window = GetWindow();
         if (window is null)
+        {
             return;
+        }
 
         if (!window.Visible)
         {
@@ -92,7 +96,9 @@ sealed class BuiltInVscsWindow
     Form? GetWindow()
     {
         if (VscsWindowField?.GetValue(null) is not Form { IsDisposed: false } window)
+        {
             return null;
+        }
 
         if (!ReferenceEquals(window, _window))
         {

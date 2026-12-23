@@ -64,7 +64,11 @@ public sealed class InputLevelMeter : IDisposable
     {
         lock (_lock)
         {
-            if (!_clients.Remove(clientId) || _clients.Count > 0) return;
+            if (!_clients.Remove(clientId) || _clients.Count > 0)
+            {
+                return;
+            }
+
             StopListening();
         }
     }
@@ -73,7 +77,11 @@ public sealed class InputLevelMeter : IDisposable
     {
         lock (_lock)
         {
-            if (_clients.Count == 0) return;
+            if (_clients.Count == 0)
+            {
+                return;
+            }
+
             _clients.Clear();
             StopListening();
         }
@@ -101,7 +109,11 @@ public sealed class InputLevelMeter : IDisposable
         double level;
         lock (_lock)
         {
-            if (_clients.Count == 0) return;
+            if (_clients.Count == 0)
+            {
+                return;
+            }
+
             if (_heard)
             {
                 level = Math.Max(0, Math.Min(1, _peak));
@@ -114,7 +126,11 @@ public sealed class InputLevelMeter : IDisposable
             {
                 // Nothing new: the meters keep the last level, until long enough without one to send a 0, once
                 _quiet += _interval;
-                if (_silent || _quiet < SilenceAfter) return;
+                if (_silent || _quiet < SilenceAfter)
+                {
+                    return;
+                }
+
                 level = 0;
                 _silent = true;
             }

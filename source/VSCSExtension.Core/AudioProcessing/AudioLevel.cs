@@ -13,7 +13,11 @@ public static class AudioLevel
     {
         const int block = 480;
         int blocks = pcm.Length / block;
-        if (blocks == 0) return 0;
+        if (blocks == 0)
+        {
+            return 0;
+        }
+
         var levels = new double[blocks];
         for (int b = 0; b < blocks; b++)
         {
@@ -34,7 +38,11 @@ public static class AudioLevel
     public static double Rms(PcmBuffer pcm)
     {
         var length = pcm.Length;
-        if (length == 0) return 0;
+        if (length == 0)
+        {
+            return 0;
+        }
+
         double sum = 0;
         for (var i = 0; i < length; i++)
         {
@@ -48,7 +56,11 @@ public static class AudioLevel
     /// <summary>The RMS of the first <paramref name="count"/> of <paramref name="samples"/>. 0 if none.</summary>
     public static double Rms(short[] samples, int count)
     {
-        if (count == 0) return 0;
+        if (count == 0)
+        {
+            return 0;
+        }
+
         double sum = 0;
         for (var i = 0; i < count; i++)
         {

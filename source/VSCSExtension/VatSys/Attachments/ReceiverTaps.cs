@@ -59,7 +59,10 @@ sealed class ReceiverTaps : ITickable, IDisposable
                 }
             }
 
-            if (!sources.Contains(_player) && _player.WaveFormat.Equals(mixer.WaveFormat)) sources.Add(_player);
+            if (!sources.Contains(_player) && _player.WaveFormat.Equals(mixer.WaveFormat))
+            {
+                sources.Add(_player);
+            }
         }
     }
 
@@ -73,8 +76,14 @@ sealed class ReceiverTaps : ITickable, IDisposable
             {
                 for (var i = sources.Count - 1; i >= 0; i--)
                 {
-                    if (sources[i] is ReceiverTap tap) sources[i] = tap.Receiver;
-                    else if (ReferenceEquals(sources[i], _player)) sources.RemoveAt(i);
+                    if (sources[i] is ReceiverTap tap)
+                    {
+                        sources[i] = tap.Receiver;
+                    }
+                    else if (ReferenceEquals(sources[i], _player))
+                    {
+                        sources.RemoveAt(i);
+                    }
                 }
             }
         }
@@ -83,7 +92,11 @@ sealed class ReceiverTaps : ITickable, IDisposable
             _logger.LogWarning("unhook failed: {Error}", ex.GetType().Name);
         }
 
-        foreach (var tap in _taps.Values) tap.Detach();
+        foreach (var tap in _taps.Values)
+        {
+            tap.Detach();
+        }
+
         _taps.Clear();
     }
 }

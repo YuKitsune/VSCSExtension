@@ -47,13 +47,19 @@ public sealed class AudioActivityTracker : IDisposable
     {
         get
         {
-            lock (_sync) return _activity;
+            lock (_sync)
+            {
+                return _activity;
+            }
         }
     }
 
     void Set(AudioActivity flag, bool on)
     {
-        lock (_sync) Become(on ? _activity | flag : _activity & ~flag);
+        lock (_sync)
+        {
+            Become(on ? _activity | flag : _activity & ~flag);
+        }
     }
 
     void Receiving(Action change)
@@ -68,13 +74,20 @@ public sealed class AudioActivityTracker : IDisposable
     // Under _sync
     void Become(AudioActivity activity)
     {
-        if (activity == _activity) return;
+        if (activity == _activity)
+        {
+            return;
+        }
+
         _activity = activity;
         _bus.Publish(new AudioActivityChanged(activity));
     }
 
     public void Dispose()
     {
-        foreach (var subscription in _subscriptions) subscription.Dispose();
+        foreach (var subscription in _subscriptions)
+        {
+            subscription.Dispose();
+        }
     }
 }

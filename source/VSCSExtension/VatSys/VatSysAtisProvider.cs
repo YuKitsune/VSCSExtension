@@ -70,7 +70,9 @@ sealed class VatSysAtisProvider : IAtisProvider, IStartable, IDisposable
     public void Start()
     {
         if (!_supported || _started)
+        {
             return;
+        }
 
         _started = true;
         Network.OnlineATCChanged += OnOnlineAtcChanged;
@@ -85,7 +87,9 @@ sealed class VatSysAtisProvider : IAtisProvider, IStartable, IDisposable
     void Stop()
     {
         if (!_started)
+        {
             return;
+        }
 
         _started = false;
         Network.OnlineATCChanged -= OnOnlineAtcChanged;
@@ -124,7 +128,9 @@ sealed class VatSysAtisProvider : IAtisProvider, IStartable, IDisposable
     void Watch(VSCSFrequency? monitor)
     {
         if (ReferenceEquals(monitor, _watched))
+        {
             return;
+        }
 
         if (_watched is not null)
         {
@@ -169,13 +175,19 @@ sealed class VatSysAtisProvider : IAtisProvider, IStartable, IDisposable
         {
             var callsign = atc?.Callsign;
             if (callsign is null || Facilities.FromCallsign(callsign) != Facility.Atis || !own.Add(callsign))
+            {
                 continue;
+            }
 
             if (atc!.Frequencies is not { Length: > 0 } frequencies || AtisFrequencies.FromNetwork(frequencies[0]) is not { } frequency)
+            {
                 continue;
+            }
 
             if (Place(callsign, atc.Position) is not { } place)
+            {
                 continue;
+            }
 
             _places[callsign] = place;
             others.Add(new AtisStation(callsign.ToUpperInvariant(), frequency));
@@ -214,7 +226,9 @@ sealed class VatSysAtisProvider : IAtisProvider, IStartable, IDisposable
         IReadOnlyList<NetworkATC> online)
     {
         if (string.IsNullOrWhiteSpace(callsign))
+        {
             return null;
+        }
 
         var connection = index < connections.Count && connections[index] is { } c
                          && string.Equals(c.Callsign, callsign, StringComparison.OrdinalIgnoreCase)
@@ -225,10 +239,14 @@ sealed class VatSysAtisProvider : IAtisProvider, IStartable, IDisposable
         var frequency = (connection is not null ? AtisFrequencies.FromNetwork(connection.Frequency) : null)
                         ?? (atc?.Frequencies is { Length: > 0 } frequencies ? AtisFrequencies.FromNetwork(frequencies[0]) : null);
         if (frequency is null)
+        {
             return null;
+        }
 
         if (Place(callsign!, connection?.Position ?? atc?.Position) is not { } place)
+        {
             return null;
+        }
 
         _places[callsign!] = place;
         return new AtisStation(callsign!.ToUpperInvariant(), frequency.Value);
@@ -264,7 +282,9 @@ sealed class VatSysAtisProvider : IAtisProvider, IStartable, IDisposable
     public Task Listen(AtisStation station, CancellationToken cancellationToken) => VatSysThread.Run(() =>
     {
         if (!_supported)
+        {
             throw new InvalidOperationException("The ATIS monitor is not available with this vatSys");
+        }
 
         var current = Audio.VSCSATISMonitor;
         if (current is not null && current.Frequency == station.Frequency)
@@ -292,7 +312,9 @@ sealed class VatSysAtisProvider : IAtisProvider, IStartable, IDisposable
     public Task StopListening(CancellationToken cancellationToken) => VatSysThread.Run(() =>
     {
         if (!_supported)
+        {
             return;
+        }
 
         var current = Audio.VSCSATISMonitor;
         if (current is { Receive: true })
@@ -318,7 +340,9 @@ sealed class VatSysAtisProvider : IAtisProvider, IStartable, IDisposable
     {
         var bots = VatSysBridge.GetAtisBotCallsigns();
         if (bots.Count == 0 || OwnStation(0, bots[0], VatSysBridge.GetAtisConnections(), Network.GetOnlineATCs ?? []) is not { } first)
+        {
             return null;
+        }
 
         var place = _places[first.Callsign];
         return VatSysBridge.NewAtisMonitor(first.Callsign, first.Frequency, place.Latitude, place.Longitude);

@@ -21,7 +21,9 @@ public sealed class Transmitter(IRadioProvider radio)
         try
         {
             if (!_clients.Add(clientId) || _clients.Count > 1)
+            {
                 return;
+            }
 
             try
             {

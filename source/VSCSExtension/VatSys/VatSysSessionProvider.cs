@@ -22,7 +22,9 @@ sealed class VatSysSessionProvider(IMessageBus bus, ILogger<VatSysSessionProvide
     public void Start()
     {
         if (_started)
+        {
             return;
+        }
 
         _started = true;
         Network.Connected += OnChanged;
@@ -66,7 +68,11 @@ sealed class VatSysSessionProvider(IMessageBus bus, ILogger<VatSysSessionProvide
         var session = new SessionInfo(connected, callsign, connected && Network.ValidATC, PositionIds.FindByCallsign(callsign));
         lock (_gate)
         {
-            if (session == _session) return;
+            if (session == _session)
+            {
+                return;
+            }
+
             _session = session;
         }
 
@@ -77,7 +83,9 @@ sealed class VatSysSessionProvider(IMessageBus bus, ILogger<VatSysSessionProvide
     public void Stop()
     {
         if (!_started)
+        {
             return;
+        }
 
         _started = false;
         Network.Connected -= OnChanged;

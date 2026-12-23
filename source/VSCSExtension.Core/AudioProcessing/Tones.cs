@@ -25,7 +25,10 @@ public static class Tones
                 double sample = (Math.Sin(phase) + 0.25 * Math.Sin(2 * phase) + 0.10 * Math.Sin(3 * phase)) * envelope;
                 mono[frame] = (float)(sample * 14000 / 32768.0);
             }
-            if (t < frequencies.Count - 1) frame += gapSamples; // silence
+            if (t < frequencies.Count - 1)
+            {
+                frame += gapSamples; // silence
+            }
         }
         return mono;
     }
@@ -39,7 +42,10 @@ public static class Tones
         for (int i = 0; i < mono.Length; i++)
         {
             float v = Math.Max(-1f, Math.Min(1f, mono[i] * volume));
-            for (int c = 0; c < channels; c++) data[i * channels + c] = v;
+            for (int c = 0; c < channels; c++)
+            {
+                data[i * channels + c] = v;
+            }
         }
         return data;
     }

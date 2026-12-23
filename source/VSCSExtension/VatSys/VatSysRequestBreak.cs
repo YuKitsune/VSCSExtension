@@ -58,7 +58,11 @@ sealed class VatSysRequestBreak : IRequestBreak
 
     bool Read(Func<bool> read)
     {
-        if (!_supported) return false;
+        if (!_supported)
+        {
+            return false;
+        }
+
         try
         {
             return read();
@@ -73,7 +77,11 @@ sealed class VatSysRequestBreak : IRequestBreak
     // Stops using Request Break, and says so once, rather than failing each time AFK looks at it
     void Failed(Exception ex)
     {
-        if (!_supported) return;
+        if (!_supported)
+        {
+            return;
+        }
+
         _supported = false;
         _errorWindow.ShowError(_logger, "Request Break failed.", ex);
     }

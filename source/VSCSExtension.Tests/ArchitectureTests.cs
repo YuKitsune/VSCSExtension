@@ -211,7 +211,11 @@ public sealed class ArchitectureTests
     /// <summary>The module a namespace is in: Core's namespaces one level down. Null outside them.</summary>
     static string? ModuleOf(string ns)
     {
-        if (!ns.StartsWith($"{Core}.", StringComparison.Ordinal)) return null;
+        if (!ns.StartsWith($"{Core}.", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
         var module = string.Join(".", ns.Split('.').Take(3));
         return Shared.Contains(module) ? null : module;
     }
@@ -238,7 +242,11 @@ public sealed class ArchitectureTests
                     return;
                 case GenericInstanceType generic:
                     Add(generic.ElementType);
-                    foreach (var argument in generic.GenericArguments) Add(argument);
+                    foreach (var argument in generic.GenericArguments)
+                    {
+                        Add(argument);
+                    }
+
                     return;
                 case TypeSpecification specification: // Arrays, pointers, by-refs, modifiers
                     Add(specification.ElementType);
@@ -246,13 +254,20 @@ public sealed class ArchitectureTests
             }
 
             var outermost = reference;
-            while (outermost.DeclaringType is not null) outermost = outermost.DeclaringType;
+            while (outermost.DeclaringType is not null)
+            {
+                outermost = outermost.DeclaringType;
+            }
+
             found.TryAdd($"{outermost.Scope?.Name}/{outermost.FullName}", outermost);
         }
 
         void AddAttributes(Mono.Cecil.ICustomAttributeProvider provider)
         {
-            foreach (var attribute in provider.CustomAttributes) Add(attribute.AttributeType);
+            foreach (var attribute in provider.CustomAttributes)
+            {
+                Add(attribute.AttributeType);
+            }
         }
 
         void AddMember(MemberReference member)
@@ -269,8 +284,19 @@ public sealed class ArchitectureTests
                 case MethodReference m:
                     Add(m.DeclaringType);
                     Add(m.ReturnType);
-                    foreach (var p in m.Parameters) Add(p.ParameterType);
-                    if (m is GenericInstanceMethod g) foreach (var a in g.GenericArguments) Add(a);
+                    foreach (var p in m.Parameters)
+                    {
+                        Add(p.ParameterType);
+                    }
+
+                    if (m is GenericInstanceMethod g)
+                    {
+                        foreach (var a in g.GenericArguments)
+                        {
+                            Add(a);
+                        }
+                    }
+
                     break;
             }
         }
@@ -279,8 +305,19 @@ public sealed class ArchitectureTests
         {
             AddAttributes(t);
             Add(t.BaseType);
-            foreach (var i in t.Interfaces) Add(i.InterfaceType);
-            foreach (var g in t.GenericParameters) foreach (var c in g.Constraints) Add(c.ConstraintType);
+            foreach (var i in t.Interfaces)
+            {
+                Add(i.InterfaceType);
+            }
+
+            foreach (var g in t.GenericParameters)
+            {
+                foreach (var c in g.Constraints)
+                {
+                    Add(c.ConstraintType);
+                }
+            }
+
             foreach (var f in t.Fields)
             {
                 AddAttributes(f);
@@ -293,22 +330,51 @@ public sealed class ArchitectureTests
                 Add(p.PropertyType);
             }
 
-            foreach (var e in t.Events) Add(e.EventType);
+            foreach (var e in t.Events)
+            {
+                Add(e.EventType);
+            }
+
             foreach (var m in t.Methods)
             {
                 AddAttributes(m);
                 Add(m.ReturnType);
-                foreach (var p in m.Parameters) Add(p.ParameterType);
-                foreach (var g in m.GenericParameters) foreach (var c in g.Constraints) Add(c.ConstraintType);
-                if (!m.HasBody) continue;
-                foreach (var v in m.Body.Variables) Add(v.VariableType);
+                foreach (var p in m.Parameters)
+                {
+                    Add(p.ParameterType);
+                }
+
+                foreach (var g in m.GenericParameters)
+                {
+                    foreach (var c in g.Constraints)
+                    {
+                        Add(c.ConstraintType);
+                    }
+                }
+
+                if (!m.HasBody)
+                {
+                    continue;
+                }
+
+                foreach (var v in m.Body.Variables)
+                {
+                    Add(v.VariableType);
+                }
+
                 foreach (var instruction in m.Body.Instructions)
                 {
-                    if (instruction.Operand is MemberReference member) AddMember(member);
+                    if (instruction.Operand is MemberReference member)
+                    {
+                        AddMember(member);
+                    }
                 }
             }
 
-            foreach (var nested in t.NestedTypes) Walk(nested);
+            foreach (var nested in t.NestedTypes)
+            {
+                Walk(nested);
+            }
         }
 
         Walk(type);
@@ -323,7 +389,10 @@ public sealed class ArchitectureTests
             : type.GetProperty("EqualityContract", BindingFlags.NonPublic | BindingFlags.Instance) is not null;
         // Abstract, for a message that carries one of several kinds (a participant on a frequency, or on a line). A
         // struct is sealed.
-        if (!(type.IsSealed || type.IsAbstract) || !isRecord) return false;
+        if (!(type.IsSealed || type.IsAbstract) || !isRecord)
+        {
+            return false;
+        }
 
         // Every property is read-only or init-only, and every field is read-only
         var properties = type.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);

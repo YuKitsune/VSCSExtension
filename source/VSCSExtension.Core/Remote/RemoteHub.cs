@@ -414,8 +414,16 @@ public sealed class RemoteHub : IDisposable
             using var document = JsonDocument.Parse(message);
             var root = document.RootElement;
             type = root.TryGetProperty("type", out var t) ? t.GetString() : null;
-            if (root.TryGetProperty("id", out var i)) id = i.GetString();
-            if (root.TryGetProperty("cmd", out var c)) cmd = c.GetString();
+            if (root.TryGetProperty("id", out var i))
+            {
+                id = i.GetString();
+            }
+
+            if (root.TryGetProperty("cmd", out var c))
+            {
+                cmd = c.GetString();
+            }
+
             args = root.TryGetProperty("args", out var a) ? a.Clone() : default;
         }
         catch (JsonException)
@@ -713,7 +721,11 @@ public sealed class RemoteHub : IDisposable
         var message = Serialize(new { type = "event", name, payload });
         lock (_lastSent)
         {
-            if (_lastSent.TryGetValue(name, out var last) && last == message) return;
+            if (_lastSent.TryGetValue(name, out var last) && last == message)
+            {
+                return;
+            }
+
             _lastSent[name] = message;
         }
 
@@ -739,6 +751,9 @@ public sealed class RemoteHub : IDisposable
 
     public void Dispose()
     {
-        foreach (var subscription in _subscriptions) subscription.Dispose();
+        foreach (var subscription in _subscriptions)
+        {
+            subscription.Dispose();
+        }
     }
 }

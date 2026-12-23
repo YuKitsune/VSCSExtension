@@ -47,7 +47,10 @@ public sealed class AfkService : IStartable, IDisposable
     {
         get
         {
-            lock (_sync) return _on;
+            lock (_sync)
+            {
+                return _on;
+            }
         }
     }
 
@@ -56,13 +59,19 @@ public sealed class AfkService : IStartable, IDisposable
     {
         get
         {
-            lock (_sync) return _periods.ToList();
+            lock (_sync)
+            {
+                return _periods.ToList();
+            }
         }
     }
 
     public AfkState GetState()
     {
-        lock (_sync) return new AfkState(_on, _periods.ToList());
+        lock (_sync)
+        {
+            return new AfkState(_on, _periods.ToList());
+        }
     }
 
     /// <summary>Starts following Request Break: turning it off in vatSys's Tools menu ends AFK.</summary>
@@ -71,25 +80,50 @@ public sealed class AfkService : IStartable, IDisposable
     public void Set(bool on)
     {
         bool changed;
-        lock (_sync) changed = SetLocked(on);
+        lock (_sync)
+        {
+            changed = SetLocked(on);
+        }
+
         SetBreak();
-        if (changed) _bus.Publish(new AfkChanged(on));
+        if (changed)
+        {
+            _bus.Publish(new AfkChanged(on));
+        }
     }
 
     // Call under _sync. False if it was already so.
     bool SetLocked(bool on)
     {
-        if (_on == on) return false;
+        if (_on == on)
+        {
+            return false;
+        }
+
         _on = on;
         var now = _time.GetUtcNow().UtcDateTime;
-        if (on) _periods.Add(new AfkPeriod(now, null));
-        else if (_periods.Count > 0 && _periods[^1].EndUtc is null) _periods[^1] = _periods[^1] with { EndUtc = now };
+        if (on)
+        {
+            _periods.Add(new AfkPeriod(now, null));
+        }
+        else if (_periods.Count > 0 && _periods[^1].EndUtc is null)
+        {
+            _periods[^1] = _periods[^1] with { EndUtc = now };
+        }
+
         _periods.RemoveAll(p => p.EndUtc.HasValue && now - p.EndUtc.Value > KeepPeriodsFor);
 
         _attempted = _breakSeen = false;
-        if (on) FollowRequestBreak();
+        if (on)
+        {
+            FollowRequestBreak();
+        }
         // Even if it doesn't look on yet: it may be being turned on now. Setting it off when it is off does nothing.
-        else if (_requestBreak.Available) _setBreak = false;
+        else if (_requestBreak.Available)
+        {
+            _setBreak = false;
+        }
+
         return true;
     }
 
@@ -100,7 +134,11 @@ public sealed class AfkService : IStartable, IDisposable
         {
             lock (_sync)
             {
-                if (_failed || !_on) return;
+                if (_failed || !_on)
+                {
+                    return;
+                }
+
                 endedByController = FollowRequestBreak();
             }
 
@@ -109,12 +147,19 @@ public sealed class AfkService : IStartable, IDisposable
         catch (Exception ex)
         {
             // IRequestBreak tells the controller if Request Break fails
-            lock (_sync) _failed = true;
+            lock (_sync)
+            {
+                _failed = true;
+            }
+
             _logger.LogError(ex, "AFK stopped following Request Break");
             return;
         }
 
-        if (endedByController) _bus.Publish(new AfkChanged(false));
+        if (endedByController)
+        {
+            _bus.Publish(new AfkChanged(false));
+        }
     }
 
     // Call under _sync, while AFK is on: keeps Request Break in step with it. True if the controller turned Request Break
@@ -135,7 +180,10 @@ public sealed class AfkService : IStartable, IDisposable
         }
 
         // It was on and they turned it off in Tools: that ends AFK
-        if (_breakSeen) return SetLocked(false);
+        if (_breakSeen)
+        {
+            return SetLocked(false);
+        }
 
         if (!_attempted)
         {
@@ -160,12 +208,19 @@ public sealed class AfkService : IStartable, IDisposable
                 _setBreak = null;
             }
 
-            if (on is null) return;
+            if (on is null)
+            {
+                return;
+            }
+
             _requestBreak.Set(on.Value, CancellationToken.None).GetAwaiter().GetResult();
 
             lock (_sync)
             {
-                if (on.Value && _on && _requestBreak.On) _breakSeen = true;
+                if (on.Value && _on && _requestBreak.On)
+                {
+                    _breakSeen = true;
+                }
             }
         }
     }

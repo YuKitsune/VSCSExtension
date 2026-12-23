@@ -27,7 +27,10 @@ public sealed class AudioProcessingTests
     {
         var detector = Detector();
         var quiet = Sine(0.002);
-        for (var i = 0; i < 50; i++) detector.IsSpeech(quiet, Block).ShouldBeFalse();
+        for (var i = 0; i < 50; i++)
+        {
+            detector.IsSpeech(quiet, Block).ShouldBeFalse();
+        }
 
         detector.IsSpeech(Sine(0.1), Block).ShouldBeTrue();
     }
@@ -37,7 +40,10 @@ public sealed class AudioProcessingTests
     {
         var detector = Detector();
         var silence = new short[Block];
-        for (var i = 0; i < 50; i++) detector.IsSpeech(silence, Block);
+        for (var i = 0; i < 50; i++)
+        {
+            detector.IsSpeech(silence, Block);
+        }
 
         detector.IsSpeech(Sine(0.004), Block).ShouldBeFalse();
     }
@@ -47,11 +53,19 @@ public sealed class AudioProcessingTests
     {
         var detector = Detector();
         var silence = new short[Block];
-        for (var i = 0; i < 50; i++) detector.IsSpeech(silence, Block);
+        for (var i = 0; i < 50; i++)
+        {
+            detector.IsSpeech(silence, Block);
+        }
+
         var hum = Sine(0.05);
 
         var first = detector.IsSpeech(hum, Block);
-        for (var i = 0; i < 500; i++) detector.IsSpeech(hum, Block); // 5 s
+        for (var i = 0; i < 500; i++)
+        {
+            detector.IsSpeech(hum, Block); // 5 s
+        }
+
         var later = detector.IsSpeech(hum, Block);
 
         first.ShouldBeTrue();

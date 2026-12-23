@@ -57,7 +57,9 @@ sealed class BuiltInCurrentMessagesWindow
         {
             // A handler on a closed window must not be called
             if (handler.Target is Control { IsDisposed: true })
+            {
                 continue;
+            }
 
             Network.NewRadioMessage += handler;
         }
@@ -69,7 +71,9 @@ sealed class BuiltInCurrentMessagesWindow
     static IEnumerable<EventHandler<RadioMessageEventArgs>> GetHandlers()
     {
         if (NewRadioMessageField?.GetValue(null) is not EventHandler<RadioMessageEventArgs> handlers)
+        {
             return [];
+        }
 
         return handlers.GetInvocationList()
             .OfType<EventHandler<RadioMessageEventArgs>>()

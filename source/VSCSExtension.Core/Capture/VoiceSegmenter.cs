@@ -56,7 +56,10 @@ public sealed class VoiceSegmenter(string user, bool own, IMessageBus bus, Actio
     public void Audio(short[] samples, int count, DateTime at)
     {
         LastAudioUtc = at;
-        for (var i = 0; i < count; i++) Push(samples[i], at);
+        for (var i = 0; i < count; i++)
+        {
+            Push(samples[i], at);
+        }
     }
 
     /// <summary>The stream has stopped: ends the utterance being said, if it was long enough.</summary>
@@ -64,7 +67,10 @@ public sealed class VoiceSegmenter(string user, bool own, IMessageBus bus, Actio
     {
         var recording = Close(at);
         Discard();
-        if (recording is not null) finished(recording);
+        if (recording is not null)
+        {
+            finished(recording);
+        }
     }
 
     /// <summary>Drops everything in progress.</summary>
@@ -79,7 +85,11 @@ public sealed class VoiceSegmenter(string user, bool own, IMessageBus bus, Actio
     void Push(short v, DateTime at)
     {
         _block[_blockLen++] = v;
-        if (_blockLen < BlockSamples) return;
+        if (_blockLen < BlockSamples)
+        {
+            return;
+        }
+
         _blockLen = 0;
 
         var speech = _detector.IsSpeech(_block, BlockSamples);
@@ -117,12 +127,19 @@ public sealed class VoiceSegmenter(string user, bool own, IMessageBus bus, Actio
 
         if (_sinceSpeech >= HangoverSamples)
         {
-            if (Close(at) is { } done) finished(done);
+            if (Close(at) is { } done)
+            {
+                finished(done);
+            }
         }
         else if (_clip.Length >= MaxClipSamples)
         {
             // Very long talking: cut, and carry on
-            if (Close(at) is { } done) finished(done);
+            if (Close(at) is { } done)
+            {
+                finished(done);
+            }
+
             Begin(at);
             _speechSamples = 0;
         }
@@ -131,7 +148,11 @@ public sealed class VoiceSegmenter(string user, bool own, IMessageBus bus, Actio
     void Begin(DateTime at)
     {
         _clip = new PcmBuffer();
-        if (_preRollFull) _clip.Add(_preRoll, _preRollPos, PreRollSamples - _preRollPos);
+        if (_preRollFull)
+        {
+            _clip.Add(_preRoll, _preRollPos, PreRollSamples - _preRollPos);
+        }
+
         _clip.Add(_preRoll, 0, _preRollPos);
         Array.Clear(_preRoll, 0, _preRoll.Length);
         _preRollPos = 0;
@@ -155,14 +176,21 @@ public sealed class VoiceSegmenter(string user, bool own, IMessageBus bus, Actio
     // Closes the utterance being said. Null if there was none, or it was too short.
     RawRecording? Close(DateTime at)
     {
-        if (_clip is null) return null;
+        if (_clip is null)
+        {
+            return null;
+        }
+
         var pcm = _clip;
         var length = pcm.Length;
         _clip = null;
 
         // Trim most of the trailing hangover, keeping a short tail
         var tail = Math.Min(_sinceSpeech, HangoverSamples) - Ms(250);
-        if (tail > 0) length -= Math.Min(tail, length);
+        if (tail > 0)
+        {
+            length -= Math.Min(tail, length);
+        }
 
         if (_speechSamples < MinSpeechSamples || length <= 0)
         {
@@ -173,7 +201,11 @@ public sealed class VoiceSegmenter(string user, bool own, IMessageBus bus, Actio
         pcm.Truncate(length);
 
         // Stored in the same headroom-scaled units as transmissions
-        for (var i = 0; i < length; i++) pcm[i] = (short)(pcm[i] / AudioFormat.StorageHeadroom);
+        for (var i = 0; i < length; i++)
+        {
+            pcm[i] = (short)(pcm[i] / AudioFormat.StorageHeadroom);
+        }
+
         return new RawRecording
         {
             Pcm = pcm,

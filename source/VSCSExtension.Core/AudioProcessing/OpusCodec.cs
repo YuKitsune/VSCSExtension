@@ -16,14 +16,14 @@ public static class OpusCodec
     public const int StoredRate = 8000;
     internal const int Factor = AudioFormat.SampleRate / StoredRate;     // 6
     internal const int StoredFrame = StoredRate / 50;                    // 20 ms = 160 samples
-    private const int Bitrate = 12000;
+    const int Bitrate = 12000;
     public const int MaxPacket = 1275;
 
     // Low-pass at 3.6 kHz (48 kHz design) for the rate change both ways: Blackman-windowed sinc.
-    private const int Taps = 121;
-    private static readonly float[] Lowpass = MakeLowpass(3600.0 / AudioFormat.SampleRate, Taps);
+    const int Taps = 121;
+    static readonly float[] Lowpass = MakeLowpass(3600.0 / AudioFormat.SampleRate, Taps);
 
-    private static float[] MakeLowpass(double cutoff, int taps)
+    static float[] MakeLowpass(double cutoff, int taps)
     {
         var h = new float[taps];
         int mid = taps / 2;
@@ -36,19 +36,26 @@ public static class OpusCodec
             h[i] = (float)(sinc * w);
             sum += h[i];
         }
-        for (int i = 0; i < taps; i++) h[i] = (float)(h[i] / sum);
+        for (int i = 0; i < taps; i++)
+        {
+            h[i] = (float)(h[i] / sum);
+        }
+
         return h;
     }
 
     /// <summary>Sample <paramref name="k"/> of the 48 kHz audio taken down to 8 kHz, filtered, no delay.</summary>
-    private static short Downsample(PcmBuffer pcm, int k)
+    static short Downsample(PcmBuffer pcm, int k)
     {
         int center = k * Factor;
         double acc = 0;
         for (int j = 0; j < Taps; j++)
         {
             int idx = center + Taps / 2 - j;
-            if (idx >= 0 && idx < pcm.Length) acc += Lowpass[j] * pcm[idx];
+            if (idx >= 0 && idx < pcm.Length)
+            {
+                acc += Lowpass[j] * pcm[idx];
+            }
         }
         return (short)Math.Max(short.MinValue, Math.Min(short.MaxValue, Math.Round(acc)));
     }
@@ -66,8 +73,15 @@ public static class OpusCodec
         for (int k = Math.Max(FirstNeeded(n), lowStart); k < end; k++)
         {
             int j = n + Taps / 2 - k * Factor;
-            if (j < 0) break;
-            if (j < Taps) acc += Lowpass[j] * low[k - lowStart];
+            if (j < 0)
+            {
+                break;
+            }
+
+            if (j < Taps)
+            {
+                acc += Lowpass[j] * low[k - lowStart];
+            }
         }
         return (float)(acc * Factor);
     }
@@ -96,8 +110,16 @@ public static class OpusCodec
         for (int pos = 0; pos < lowCount; pos += StoredFrame)
         {
             int n = Math.Min(StoredFrame, lowCount - pos);
-            for (int i = 0; i < n; i++) frame[i] = Downsample(pcm, pos + i);
-            if (n < frame.Length) Array.Clear(frame, n, frame.Length - n);
+            for (int i = 0; i < n; i++)
+            {
+                frame[i] = Downsample(pcm, pos + i);
+            }
+
+            if (n < frame.Length)
+            {
+                Array.Clear(frame, n, frame.Length - n);
+            }
+
             int len = encoder.Encode(frame, 0, StoredFrame, packet, 0, MaxPacket);
             var copy = new byte[len];
             Buffer.BlockCopy(packet, 0, copy, 0, len);

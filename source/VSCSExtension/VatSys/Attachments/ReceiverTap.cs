@@ -22,18 +22,18 @@ namespace VSCSExtension.VatSys.Attachments;
 /// When you stop transmitting the silence ends, so the rest of their transmission plays as it normally would.
 /// </para>
 /// </summary>
-internal sealed class ReceiverTap : ISampleProvider
+sealed class ReceiverTap : ISampleProvider
 {
-    private static int lastId;
-    private readonly ICaptureWriter writer;
-    private readonly SourceId source = SourceId.Receiver("rx" + System.Threading.Interlocked.Increment(ref lastId));
-    private short[] samples = new short[4800]; // audio thread only
-    private readonly ILogger logger;
-    private volatile bool detached;
+    static int lastId;
+    readonly ICaptureWriter writer;
+    readonly SourceId source = SourceId.Receiver("rx" + System.Threading.Interlocked.Increment(ref lastId));
+    short[] samples = new short[4800]; // audio thread only
+    readonly ILogger logger;
+    volatile bool detached;
 
-    private volatile bool silencing;   // we un-muted this receiver for your transmission: output nothing
-    private IReadOnlyList<string> speakers = []; // audio thread only: who capture was last told is transmitting
-    private bool speakersWhileTransmitting;      // audio thread only: and that it was over your transmission
+    volatile bool silencing;   // we un-muted this receiver for your transmission: output nothing
+    IReadOnlyList<string> speakers = []; // audio thread only: who capture was last told is transmitting
+    bool speakersWhileTransmitting;      // audio thread only: and that it was over your transmission
 
     /// <param name="receiver">The receiver it stands in for.</param>
     /// <param name="writer">Where what it hears goes.</param>
@@ -52,7 +52,11 @@ internal sealed class ReceiverTap : ISampleProvider
 
     public int Read(float[] buffer, int offset, int count)
     {
-        if (!detached) FollowTransmit();
+        if (!detached)
+        {
+            FollowTransmit();
+        }
+
         int n = Receiver.Read(buffer, offset, count);
         if (!detached)
         {
@@ -60,19 +64,31 @@ internal sealed class ReceiverTap : ISampleProvider
             catch (Exception ex) { logger.LogWarning("tap write failed: {Error}", ex.GetType().Name); }
         }
         // What AFV itself would have played while you transmit: nothing.
-        if (silencing && n > 0) Array.Clear(buffer, offset, n);
+        if (silencing && n > 0)
+        {
+            Array.Clear(buffer, offset, n);
+        }
+
         return n;
     }
 
     // The mix, in stored units
-    private void Write(float[] buffer, int offset, int count)
+    void Write(float[] buffer, int offset, int count)
     {
-        if (count <= 0) return;
-        if (samples.Length < count) samples = new short[count];
+        if (count <= 0)
+        {
+            return;
+        }
+
+        if (samples.Length < count)
+        {
+            samples = new short[count];
+        }
+
         writer.Audio(source, samples, CaptureFormat.FromMix(buffer, offset, count, samples));
     }
 
-    private void FollowTransmit()
+    void FollowTransmit()
     {
         try
         {
@@ -89,7 +105,10 @@ internal sealed class ReceiverTap : ISampleProvider
             {
                 silencing = false;
                 // Still heard, but no longer over your transmission
-                if (speakersWhileTransmitting) WriteSpeakers(speakers, whileTransmitting: false);
+                if (speakersWhileTransmitting)
+                {
+                    WriteSpeakers(speakers, whileTransmitting: false);
+                }
             }
         }
         catch (Exception ex)
@@ -100,9 +119,13 @@ internal sealed class ReceiverTap : ISampleProvider
     }
 
     // AFV raises this from inside Receiver.Read, on the audio thread, before producing the block.
-    private void Receiver_ReceivingCallsignsChanged(object sender, TransceiverReceivingCallsignsChangedEventArgs e)
+    void Receiver_ReceivingCallsignsChanged(object sender, TransceiverReceivingCallsignsChangedEventArgs e)
     {
-        if (detached) return;
+        if (detached)
+        {
+            return;
+        }
+
         try
         {
             IList<string>? callsigns = e.ReceivingCallsigns;
@@ -113,8 +136,16 @@ internal sealed class ReceiverTap : ISampleProvider
                 var others = new List<string>(callsigns.Count);
                 foreach (var c in callsigns)
                 {
-                    if (string.IsNullOrWhiteSpace(c)) continue;
-                    if (!string.IsNullOrEmpty(own) && string.Equals(c, own, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (string.IsNullOrWhiteSpace(c))
+                    {
+                        continue;
+                    }
+
+                    if (!string.IsNullOrEmpty(own) && string.Equals(c, own, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
                     others.Add(c);
                 }
                 WriteSpeakers(others, whileTransmitting: true);
@@ -125,28 +156,35 @@ internal sealed class ReceiverTap : ISampleProvider
         catch (Exception ex) { logger.LogWarning("tap event failed: {Error}", ex.GetType().Name); }
     }
 
-    private void WriteSpeakers(IReadOnlyList<string> callsigns, bool whileTransmitting)
+    void WriteSpeakers(IReadOnlyList<string> callsigns, bool whileTransmitting)
     {
         speakers = callsigns;
         speakersWhileTransmitting = whileTransmitting;
         writer.Speakers(source, Receiver.Frequency, callsigns, whileTransmitting);
     }
 
-    private string? SafeOwnCallsign()
+    string? SafeOwnCallsign()
     {
         try { return vatsys.Network.Callsign; }
         catch { return null; }
     }
 
     /// <summary>If we took AFV's mute for a transmission still going on, puts it back (AFV's own half-duplex again).</summary>
-    private void GiveMuteBack()
+    void GiveMuteBack()
     {
-        if (!silencing) return;
+        if (!silencing)
+        {
+            return;
+        }
+
         silencing = false;
         bool tx;
         try { tx = vatsys.Audio.Transmitting; }
         catch { tx = true; } // can't tell: err on the side of hearing nothing while you transmit
-        if (tx) Receiver.Mute = true;
+        if (tx)
+        {
+            Receiver.Mute = true;
+        }
     }
 
     public void Detach()

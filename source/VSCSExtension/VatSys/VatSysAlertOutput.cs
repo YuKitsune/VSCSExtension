@@ -19,7 +19,10 @@ sealed class VatSysAlertOutput(ILogger<VatSysAlertOutput> logger, IErrorWindow e
     public void Play(AlertTone tone, float volume)
     {
         var why = TryVatSys(tone, volume);
-        if (why is null) return;
+        if (why is null)
+        {
+            return;
+        }
 
         if (!_reportedFallback)
         {
@@ -36,7 +39,11 @@ sealed class VatSysAlertOutput(ILogger<VatSysAlertOutput> logger, IErrorWindow e
     static string? TryVatSys(AlertTone tone, float volume)
     {
         var format = VatSysBridge.GetAlertFormat();
-        if (format is not { } f) return VatSysBridge.ValidateAlertSound() ?? "vatSys audio not started";
+        if (format is not { } f)
+        {
+            return VatSysBridge.ValidateAlertSound() ?? "vatSys audio not started";
+        }
+
         try
         {
             VatSysBridge.PlayAlertSound(AlertPlayer.Samples(tone, f.rate, f.channels, volume), f.rate, f.channels);

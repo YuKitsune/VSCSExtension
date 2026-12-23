@@ -52,13 +52,20 @@ public static class CallBleed
     {
         var speaker = utterance.Callsigns.FirstOrDefault();
         var total = (utterance.EndUtc - utterance.StartUtc).TotalSeconds;
-        if (total <= 0) return false;
+        if (total <= 0)
+        {
+            return false;
+        }
 
         double anyOverlap = 0, loudest = 0;
         foreach (var transmission in transmissions)
         {
             var overlap = Overlap(utterance.StartUtc, utterance.EndUtc, transmission.StartUtc, transmission.EndUtc);
-            if (overlap <= 0) continue;
+            if (overlap <= 0)
+            {
+                continue;
+            }
+
             if (speaker is not null
                 && transmission.Callsigns.Any(c => string.Equals(c, speaker, StringComparison.OrdinalIgnoreCase))
                 && overlap / total >= SameSpeakerOverlap)

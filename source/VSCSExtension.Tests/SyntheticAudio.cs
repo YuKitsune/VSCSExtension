@@ -18,7 +18,11 @@ static class SyntheticAudio
     public static float[] Tone(double seconds, double amplitude = 0.5)
     {
         var samples = new float[Samples(seconds)];
-        for (var i = 0; i < samples.Length; i++) samples[i] = (float)(amplitude * Math.Sin(2 * Math.PI * 1000 * i / AudioFormat.SampleRate));
+        for (var i = 0; i < samples.Length; i++)
+        {
+            samples[i] = (float)(amplitude * Math.Sin(2 * Math.PI * 1000 * i / AudioFormat.SampleRate));
+        }
+
         return samples;
     }
 
@@ -29,7 +33,11 @@ static class SyntheticAudio
     {
         var random = new Random(1);
         var samples = new float[Samples(seconds)];
-        for (var i = 0; i < samples.Length; i++) samples[i] = (float)(amplitude * (random.NextDouble() * 2 - 1));
+        for (var i = 0; i < samples.Length; i++)
+        {
+            samples[i] = (float)(amplitude * (random.NextDouble() * 2 - 1));
+        }
+
         return samples;
     }
 
@@ -51,7 +59,11 @@ static class SyntheticAudio
     public static PcmBuffer Stored(float[] samples)
     {
         var pcm = new short[samples.Length];
-        for (var i = 0; i < pcm.Length; i++) pcm[i] = (short)(samples[i] / AudioFormat.StorageHeadroom * short.MaxValue);
+        for (var i = 0; i < pcm.Length; i++)
+        {
+            pcm[i] = (short)(samples[i] / AudioFormat.StorageHeadroom * short.MaxValue);
+        }
+
         return PcmBuffer.From(pcm);
     }
 
@@ -99,10 +111,21 @@ sealed class CaptureHarness
         {
             foreach (var (source, audio) in streams)
             {
-                if (at >= audio.Length) continue;
+                if (at >= audio.Length)
+                {
+                    continue;
+                }
+
                 var count = Math.Min(SyntheticAudio.Block, audio.Length - at);
-                if (source.Kind == SourceKind.Receiver) CaptureFormat.FromMix(audio, at, count, samples);
-                else CaptureFormat.FromPcm16(SyntheticAudio.Pcm16(audio[at..(at + count)]), 0, count * 2, samples);
+                if (source.Kind == SourceKind.Receiver)
+                {
+                    CaptureFormat.FromMix(audio, at, count, samples);
+                }
+                else
+                {
+                    CaptureFormat.FromPcm16(SyntheticAudio.Pcm16(audio[at..(at + count)]), 0, count * 2, samples);
+                }
+
                 Capture.Audio(source, samples, count);
             }
 
@@ -118,7 +141,10 @@ sealed class CaptureHarness
         {
             var step = TimeSpan.FromMilliseconds(10) < until - Now ? TimeSpan.FromMilliseconds(10) : until - Now;
             Time.Advance(step);
-            if (Now.Ticks / TimeSpan.TicksPerMillisecond % 100 == 0) Capture.Tick();
+            if (Now.Ticks / TimeSpan.TicksPerMillisecond % 100 == 0)
+            {
+                Capture.Tick();
+            }
         }
     }
 }

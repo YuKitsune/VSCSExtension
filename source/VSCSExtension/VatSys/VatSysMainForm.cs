@@ -37,7 +37,9 @@ static class VatSysMainForm
         void OnVisibleChanged(object? sender, EventArgs e)
         {
             if (!form.Visible)
+            {
                 return;
+            }
 
             form.VisibleChanged -= OnVisibleChanged;
             action();

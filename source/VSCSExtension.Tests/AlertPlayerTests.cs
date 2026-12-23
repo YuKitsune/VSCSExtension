@@ -34,6 +34,9 @@ public class AlertPlayerTests
         var samples = new float[expected.Length + 100];
         var read = reader.ToSampleProvider().Read(samples, 0, samples.Length);
         read.ShouldBe(expected.Length);
-        for (var i = 0; i < read; i += 997) samples[i].ShouldBe(expected[i], 0.001f);
+        for (var i = 0; i < read; i += 997)
+        {
+            samples[i].ShouldBe(expected[i], 0.001f);
+        }
     }
 }

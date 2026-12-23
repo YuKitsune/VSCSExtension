@@ -15,15 +15,15 @@ namespace VSCSExtension.VatSys;
 /// be read), publishes every plan's handoff state (<see cref="HandoffsSeen"/>), and Alerts decides on the tones.
 /// Refusals come from vatSys's "Handoff refused by ..." error (<see cref="HandoffRefused"/>).
 /// </summary>
-internal sealed class HandoffMonitor : IDisposable
+sealed class HandoffMonitor : IDisposable
 {
-    private readonly IMessageBus bus;
-    private readonly TimeProvider time;
-    private readonly ILogger logger;
-    private readonly IErrorWindow errorWindow;
-    private readonly Timer timer = new Timer { Interval = 250 };
-    private readonly DateTime started;
-    private bool failed, checkedForOldPlugin;
+    readonly IMessageBus bus;
+    readonly TimeProvider time;
+    readonly ILogger logger;
+    readonly IErrorWindow errorWindow;
+    readonly Timer timer = new Timer { Interval = 250 };
+    readonly DateTime started;
+    bool failed, checkedForOldPlugin;
 
     /// <param name="bus">Where the handoffs are published.</param>
     /// <param name="time">The time.</param>
@@ -39,7 +39,7 @@ internal sealed class HandoffMonitor : IDisposable
         timer.Tick += (s, e) => Tick();
     }
 
-    private DateTime Now() => time.GetUtcNow().UtcDateTime;
+    DateTime Now() => time.GetUtcNow().UtcDateTime;
 
     public void Start()
     {
@@ -49,7 +49,11 @@ internal sealed class HandoffMonitor : IDisposable
 
     internal void Tick()
     {
-        if (failed) return;
+        if (failed)
+        {
+            return;
+        }
+
         try
         {
             CheckForOldPlugin();
@@ -64,11 +68,14 @@ internal sealed class HandoffMonitor : IDisposable
         }
     }
 
-    private void OnErrorsChanged(object sender, vatsys.Errors.ErrorArgs e)
+    void OnErrorsChanged(object sender, vatsys.Errors.ErrorArgs e)
     {
         try
         {
-            if (!failed && !e.Removed && HandoffTracker.IsRefusal(e.Error?.Message)) bus.Publish(new HandoffRefused());
+            if (!failed && !e.Removed && HandoffTracker.IsRefusal(e.Error?.Message))
+            {
+                bus.Publish(new HandoffRefused());
+            }
         }
         catch (Exception ex)
         {
@@ -81,12 +88,18 @@ internal sealed class HandoffMonitor : IDisposable
     /// Says so once (vatSys may load it a moment after this extension, so this waits a little first).
     /// Nothing here is switched off.
     /// </summary>
-    private void CheckForOldPlugin()
+    void CheckForOldPlugin()
     {
-        if (checkedForOldPlugin || Now() - started < TimeSpan.FromSeconds(10)) return;
+        if (checkedForOldPlugin || Now() - started < TimeSpan.FromSeconds(10))
+        {
+            return;
+        }
+
         checkedForOldPlugin = true;
         if (VatSysBridge.HandoffAlertPluginLoaded())
+        {
             errorWindow.ShowError(logger, "The VSCS Extension now includes Handoff Alert. The separate Handoff Alert plugin is also installed, so with both on you'll hear each handoff tone twice. Remove HandoffAlertPlugin.dll from your Plugins folder.");
+        }
     }
 
     public void Dispose()

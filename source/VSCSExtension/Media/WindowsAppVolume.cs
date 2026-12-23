@@ -9,7 +9,7 @@ using VSCSExtension.Core.Audio;
 namespace VSCSExtension.Media;
 
 /// <summary>One of an app's audio sessions (a slider's worth of it in the Windows volume mixer).</summary>
-internal interface IAppSession : IDisposable
+interface IAppSession : IDisposable
 {
     /// <summary>
     /// The app and playback device, the same for every stream the app opens there. Windows remembers the
@@ -34,34 +34,34 @@ internal interface IAppSession : IDisposable
 /// was taken as "the level before" and lowered again on top (20% of 20%...), which left Discord stuck near 0.
 /// </para>
 /// </summary>
-internal sealed class WindowsAppVolume : IAppVolume
+sealed class WindowsAppVolume : IAppVolume
 {
     /// <summary>The Discord app (stable, PTB, Canary, Development) and third-party clients (Vesktop, Legcord / ArmCord, WebCord).</summary>
-    private static readonly string[] DiscordNames =
+    static readonly string[] DiscordNames =
         { "Discord", "DiscordPTB", "DiscordCanary", "DiscordDevelopment", "Vesktop", "Legcord", "ArmCord", "WebCord" };
 
     /// <summary>How close a level must be to the one the extension set to count as still the extension's.</summary>
-    private const float Same = 0.002f;
+    const float Same = 0.002f;
 
-    private sealed class Lowered
+    sealed class Lowered
     {
         public float Original; // the level to come back to
         public float SetTo;    // the level the extension left it at
     }
 
-    private readonly string[] names;
-    private readonly Func<List<IAppSession>> source;
-    private readonly ILogger logger;
+    readonly string[] names;
+    readonly Func<List<IAppSession>> source;
+    readonly ILogger logger;
 
     /// <summary>
     /// By <see cref="IAppSession.Key"/>: what each app/device was lowered from and to. While not ducked, what's
     /// left here is audio that wasn't there to put back: it is put back when it reappears still at the lowered level.
     /// </summary>
-    private readonly Dictionary<string, Lowered> lowered = new Dictionary<string, Lowered>();
-    private bool ducking;
+    readonly Dictionary<string, Lowered> lowered = new Dictionary<string, Lowered>();
+    bool ducking;
 
     /// <summary>Which process ids are Discord, so each process is looked up once.</summary>
-    private readonly Dictionary<uint, bool> isDiscord = new Dictionary<uint, bool>();
+    readonly Dictionary<uint, bool> isDiscord = new Dictionary<uint, bool>();
 
     /// <param name="processNames">For tests: the apps to lower instead of Discord.</param>
     public WindowsAppVolume(ILogger logger, params string[] processNames)
@@ -93,7 +93,12 @@ internal sealed class WindowsAppVolume : IAppVolume
         try
         {
             foreach (var s in sessions)
-                if (s.TryGetVolume(out float level)) v.Add(level);
+            {
+                if (s.TryGetVolume(out float level))
+                {
+                    v.Add(level);
+                }
+            }
         }
         finally { DisposeAll(sessions); }
         return v;
@@ -109,22 +114,41 @@ internal sealed class WindowsAppVolume : IAppVolume
             var decided = new HashSet<string>();
             foreach (var s in sessions)
             {
-                if (decided.Contains(s.Key) || !s.TryGetVolume(out float now)) continue;
+                if (decided.Contains(s.Key) || !s.TryGetVolume(out float now))
+                {
+                    continue;
+                }
+
                 decided.Add(s.Key);
                 if (!lowered.TryGetValue(s.Key, out var l))
+                {
                     lowered[s.Key] = new Lowered { Original = now, SetTo = now };
+                }
                 else if (Math.Abs(now - l.SetTo) > Same)
+                {
                     l.Original = now; // moved since the extension lowered it: that's the level to come back to now
+                }
                 // else: still (or again, for a reopened stream) at the extension's level: the original stands
             }
             int n = 0;
             foreach (var s in sessions)
             {
-                if (!decided.Contains(s.Key)) continue;
+                if (!decided.Contains(s.Key))
+                {
+                    continue;
+                }
+
                 var l = lowered[s.Key];
                 float target = l.Original * level;
-                if (s.SetVolume(target)) n++;
-                else logger.LogWarning("Duck Discord: volume change refused");
+                if (s.SetVolume(target))
+                {
+                    n++;
+                }
+                else
+                {
+                    logger.LogWarning("Duck Discord: volume change refused");
+                }
+
                 l.SetTo = target;
             }
             ducking = true;
@@ -137,10 +161,16 @@ internal sealed class WindowsAppVolume : IAppVolume
     {
         ducking = false;
         isDiscord.Clear(); // process ids get reused
-        if (lowered.Count == 0) return;
+        if (lowered.Count == 0)
+        {
+            return;
+        }
+
         PutBack(source());
         if (lowered.Count > 0)
+        {
             logger.LogInformation("Duck Discord: {Count} Discord audio not open to put back; will put it back when it reopens", lowered.Count);
+        }
     }
 
     public DiscordState Probe()
@@ -151,16 +181,34 @@ internal sealed class WindowsAppVolume : IAppVolume
         {
             int before = lowered.Count;
             PutBack(sessions); // disposes them
-            if (lowered.Count < before) logger.LogInformation("Duck Discord: put back Discord audio that reopened after the duck");
+            if (lowered.Count < before)
+            {
+                logger.LogInformation("Duck Discord: put back Discord audio that reopened after the duck");
+            }
         }
-        else DisposeAll(sessions);
-        if (count > 0) return DiscordState.Ready;
+        else
+        {
+            DisposeAll(sessions);
+        }
+
+        if (count > 0)
+        {
+            return DiscordState.Ready;
+        }
+
         foreach (var n in names)
         {
             var running = Process.GetProcessesByName(n);
             bool any = running.Length > 0;
-            foreach (var p in running) p.Dispose();
-            if (any) return DiscordState.NoAudio;
+            foreach (var p in running)
+            {
+                p.Dispose();
+            }
+
+            if (any)
+            {
+                return DiscordState.NoAudio;
+            }
         }
         return DiscordState.NotRunning;
     }
@@ -169,30 +217,43 @@ internal sealed class WindowsAppVolume : IAppVolume
     /// Puts each lowered app/device found back to its level from before, and forgets it. One that has been
     /// moved since is left where it is. One not found stays remembered for later.
     /// </summary>
-    private void PutBack(List<IAppSession> sessions)
+    void PutBack(List<IAppSession> sessions)
     {
         try
         {
             var done = new HashSet<string>();
             foreach (var s in sessions)
             {
-                if (!lowered.TryGetValue(s.Key, out var l) || !s.TryGetVolume(out float now)) continue;
+                if (!lowered.TryGetValue(s.Key, out var l) || !s.TryGetVolume(out float now))
+                {
+                    continue;
+                }
+
                 if (Math.Abs(now - l.SetTo) > Same) { done.Add(s.Key); continue; } // moved by someone else since
-                if (s.SetVolume(l.Original)) done.Add(s.Key);
+                if (s.SetVolume(l.Original))
+                {
+                    done.Add(s.Key);
+                }
             }
-            foreach (var k in done) lowered.Remove(k);
+            foreach (var k in done)
+            {
+                lowered.Remove(k);
+            }
         }
         finally { DisposeAll(sessions); }
     }
 
-    private static void DisposeAll(List<IAppSession> sessions)
+    static void DisposeAll(List<IAppSession> sessions)
     {
-        foreach (var s in sessions) s.Dispose();
+        foreach (var s in sessions)
+        {
+            s.Dispose();
+        }
     }
 
-    private sealed class CoreAudioSession : IAppSession
+    sealed class CoreAudioSession : IAppSession
     {
-        private CoreAudio.ISimpleAudioVolume? control;
+        CoreAudio.ISimpleAudioVolume? control;
 
         public CoreAudioSession(string key, CoreAudio.ISimpleAudioVolume control)
         {
@@ -210,7 +271,11 @@ internal sealed class WindowsAppVolume : IAppVolume
 
         public bool SetVolume(float level)
         {
-            if (control == null) return false;
+            if (control == null)
+            {
+                return false;
+            }
+
             var ctx = Guid.Empty;
             try { return control.SetMasterVolume(level, ref ctx) == 0; }
             catch { return false; }
@@ -224,7 +289,7 @@ internal sealed class WindowsAppVolume : IAppVolume
     }
 
     /// <summary>Discord's sessions on every active playback device. Everything else found is released straight away.</summary>
-    private List<IAppSession> DiscordSessions()
+    List<IAppSession> DiscordSessions()
     {
         var found = new List<IAppSession>();
         CoreAudio.IMMDeviceEnumerator? enumerator = null;
@@ -242,27 +307,66 @@ internal sealed class WindowsAppVolume : IAppVolume
                 CoreAudio.IAudioSessionEnumerator? sessions = null;
                 try
                 {
-                    if (devices.Item(d, out IntPtr devicePtr) != 0) continue;
+                    if (devices.Item(d, out IntPtr devicePtr) != 0)
+                    {
+                        continue;
+                    }
+
                     device = CoreAudio.Own<CoreAudio.IMMDevice>(devicePtr);
-                    if (device == null) continue;
+                    if (device == null)
+                    {
+                        continue;
+                    }
+
                     var iid = typeof(CoreAudio.IAudioSessionManager2).GUID;
-                    if (device.Activate(ref iid, CoreAudio.ClsCtxAll, IntPtr.Zero, out IntPtr managerPtr) != 0) continue;
+                    if (device.Activate(ref iid, CoreAudio.ClsCtxAll, IntPtr.Zero, out IntPtr managerPtr) != 0)
+                    {
+                        continue;
+                    }
+
                     manager = CoreAudio.Own<CoreAudio.IAudioSessionManager2>(managerPtr);
-                    if (manager == null || manager.GetSessionEnumerator(out IntPtr sessionsPtr) != 0) continue;
+                    if (manager == null || manager.GetSessionEnumerator(out IntPtr sessionsPtr) != 0)
+                    {
+                        continue;
+                    }
+
                     sessions = CoreAudio.Own<CoreAudio.IAudioSessionEnumerator>(sessionsPtr);
-                    if (sessions == null) continue;
-                    if (sessions.GetCount(out int n) != 0) continue;
+                    if (sessions == null)
+                    {
+                        continue;
+                    }
+
+                    if (sessions.GetCount(out int n) != 0)
+                    {
+                        continue;
+                    }
+
                     for (int i = 0; i < n; i++)
                     {
                         CoreAudio.IAudioSessionControl2? session = null;
                         try
                         {
-                            if (sessions.GetSession(i, out IntPtr sessionPtr) != 0) continue;
+                            if (sessions.GetSession(i, out IntPtr sessionPtr) != 0)
+                            {
+                                continue;
+                            }
+
                             session = CoreAudio.Own<CoreAudio.IAudioSessionControl2>(sessionPtr);
-                            if (session == null) continue;
-                            if (session.GetProcessId(out uint pid) != 0 || pid == 0 || !IsDiscord(pid)) continue;
+                            if (session == null)
+                            {
+                                continue;
+                            }
+
+                            if (session.GetProcessId(out uint pid) != 0 || pid == 0 || !IsDiscord(pid))
+                            {
+                                continue;
+                            }
                             // The session identifier (unlike the instance identifier) has no process id in it.
-                            if (session.GetSessionIdentifier(out string key) != 0 || key == null) continue;
+                            if (session.GetSessionIdentifier(out string key) != 0 || key == null)
+                            {
+                                continue;
+                            }
+
                             found.Add(new CoreAudioSession(key, (CoreAudio.ISimpleAudioVolume)session)); // the same object's volume interface
                             session = null; // kept: handed over above
                         }
@@ -290,41 +394,55 @@ internal sealed class WindowsAppVolume : IAppVolume
         return found;
     }
 
-    private bool IsDiscord(uint pid)
+    bool IsDiscord(uint pid)
     {
-        if (isDiscord.TryGetValue(pid, out bool yes)) return yes;
+        if (isDiscord.TryGetValue(pid, out bool yes))
+        {
+            return yes;
+        }
+
         yes = false;
         try
         {
             using (var p = Process.GetProcessById((int)pid))
+            {
                 foreach (var n in names)
+                {
                     if (string.Equals(p.ProcessName, n, StringComparison.OrdinalIgnoreCase)) { yes = true; break; }
+                }
+            }
         }
         catch { } // exited, or not ours to see
         return isDiscord[pid] = yes;
     }
 
-    private static void Check(int hr) { if (hr != 0) Marshal.ThrowExceptionForHR(hr); }
+    static void Check(int hr) { if (hr != 0)
+        {
+            Marshal.ThrowExceptionForHR(hr);
+        }
+    }
 
     /// <summary>Every wrapper here is the extension's own (see <see cref="CoreAudio.Own{T}"/>), so releasing it never touches vatSys's.</summary>
-    private static void Release(object? com)
+    static void Release(object? com)
     {
         if (com != null && Marshal.IsComObject(com))
+        {
             try { Marshal.FinalReleaseComObject(com); } catch { }
+        }
     }
 }
 
 /// <summary>The few Windows Core Audio interfaces Duck Discord needs (method order must match Windows').</summary>
-internal static class CoreAudio
+static class CoreAudio
 {
     public const int Render = 0;
     public const uint DeviceStateActive = 1;
     public const uint ClsCtxAll = 0x17;
 
-    private static Guid EnumeratorClsid = new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E");
+    static Guid EnumeratorClsid = new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E");
 
     [DllImport("ole32.dll")]
-    private static extern int CoCreateInstance(ref Guid clsid, IntPtr outer, uint clsCtx, ref Guid iid, out IntPtr instance);
+static extern int CoCreateInstance(ref Guid clsid, IntPtr outer, uint clsCtx, ref Guid iid, out IntPtr instance);
 
     /// <summary>
     /// Windows hands every caller in a process the same device enumerator (and often the same devices), and
@@ -336,18 +454,30 @@ internal static class CoreAudio
     {
         var iid = typeof(IMMDeviceEnumerator).GUID;
         int hr = CoCreateInstance(ref EnumeratorClsid, IntPtr.Zero, 1 /* in-process */, ref iid, out IntPtr p);
-        if (hr != 0) Marshal.ThrowExceptionForHR(hr);
+        if (hr != 0)
+        {
+            Marshal.ThrowExceptionForHR(hr);
+        }
+
         return Own<IMMDeviceEnumerator>(p) ?? throw new COMException("No audio device enumerator");
     }
 
     /// <summary>Wraps a Windows object the extension was just given in a wrapper of its own (never one vatSys holds), and drops the raw reference.</summary>
     public static T? Own<T>(IntPtr p) where T : class
     {
-        if (p == IntPtr.Zero) return null;
+        if (p == IntPtr.Zero)
+        {
+            return null;
+        }
+
         object o;
         try { o = Marshal.GetUniqueObjectForIUnknown(p); }
         finally { Marshal.Release(p); }
-        if (o is T t) return t;
+        if (o is T t)
+        {
+            return t;
+        }
+
         Marshal.FinalReleaseComObject(o);
         throw new InvalidCastException("Windows audio object has no " + typeof(T).Name);
     }

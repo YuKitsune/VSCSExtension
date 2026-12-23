@@ -96,7 +96,11 @@ sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> l
             lock (_levelLock)
             {
                 _inputLevel -= value;
-                if (_inputLevel is not null || _streamHandler is null) return;
+                if (_inputLevel is not null || _streamHandler is null)
+                {
+                    return;
+                }
+
                 InputVolumeStream?.RemoveEventHandler(null, _streamHandler);
                 _streamHandler = null;
             }
@@ -106,7 +110,10 @@ sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> l
     void OnInputVolumeStream(object? sender, object e)
     {
         _peakVu ??= e.GetType().GetProperty("PeakVU");
-        if (_peakVu?.GetValue(e) is float level) _inputLevel?.Invoke(level);
+        if (_peakVu?.GetValue(e) is float level)
+        {
+            _inputLevel?.Invoke(level);
+        }
     }
 
     /// <summary>
@@ -114,7 +121,11 @@ sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> l
     /// </summary>
     public void Start()
     {
-        if (_started) return;
+        if (_started)
+        {
+            return;
+        }
+
         _started = true;
         // vatSys raises an event for Mute Input only (its setup page's key, or its mute toggle key). Speaker Tones
         // changes only on its VSCS setup page, which ours replaces.
@@ -129,7 +140,11 @@ sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> l
     /// <summary>Stops publishing. Call on vatSys's UI thread.</summary>
     public void Stop()
     {
-        if (!_started) return;
+        if (!_started)
+        {
+            return;
+        }
+
         _started = false;
         Audio.MuteInputChanged -= OnKeysChanged;
         Audio.DevicesChanged -= OnDevicesChanged;
@@ -219,7 +234,9 @@ sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> l
             var list = kind == AudioDeviceKind.Input ? GetInputDevices : GetOutputDevices;
             var set = kind == AudioDeviceKind.Input ? SetInputDevice : SetOutputDevice;
             if (list is null || set is null)
+            {
                 throw new InvalidOperationException("This version of vatSys does not let the VSCS choose audio devices");
+            }
 
             var device = Devices(list, audio).FirstOrDefault(d => IdOf(d) == id)
                          ?? throw new InvalidOperationException("That audio device is no longer connected");
@@ -241,9 +258,14 @@ sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> l
         return VatSysThread.Run(() =>
         {
             if (UseHfSquelch is null || SetUseHfSquelch is null)
+            {
                 throw new InvalidOperationException("This version of vatSys does not let the VSCS change realistic HF");
+            }
+
             if (AFV.IsConnected)
+            {
                 throw new InvalidOperationException("Disconnect from the voice server to change realistic HF");
+            }
 
             // As vatSys's toggle: realistic HF is HF without its squelch
             Call(SetUseHfSquelch, GetAudio(), !value);
@@ -288,12 +310,18 @@ sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> l
     static void SetSpeaker(Audio audio, string id)
     {
         if (AdditionalDevices is null || SetAdditionalDevicePair is null || RemoveAdditionalDevicePair is null)
+        {
             throw new InvalidOperationException("This version of vatSys does not let the VSCS choose a speaker");
+        }
 
         var speaker = Pairs(audio).FirstOrDefault(IsSpeaker);
         if (id == "")
         {
-            if (speaker is null) return;
+            if (speaker is null)
+            {
+                return;
+            }
+
             EnsureUnlocked();
             Call(RemoveAdditionalDevicePair, audio, PairId(speaker));
             return;
@@ -319,7 +347,9 @@ sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> l
     static void EnsureUnlocked()
     {
         if (AFV.IsConnected)
+        {
             throw new InvalidOperationException("Disconnect from the voice server to add or remove a speaker");
+        }
     }
 
     // vatSys's AudioDevicePairs, with their Id, Input, Output and Speaker
@@ -418,7 +448,10 @@ sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> l
     static void SetCoordinationVolume(float level)
     {
         if (CoordinationVolume is null)
+        {
             throw new InvalidOperationException("This version of vatSys does not let the VSCS set this volume");
+        }
+
         CoordinationVolume.SetValue(null, level);
     }
 
@@ -426,7 +459,9 @@ sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> l
     static (object Engine, PropertyInfo Volume)? Engine(PropertyInfo? engine)
     {
         if (AudioInstance?.GetValue(null) is not Audio audio || engine?.GetValue(audio) is not { } value)
+        {
             return null;
+        }
 
         var volume = value.GetType().GetProperty("Volume", AnyInstance);
         return volume is null ? null : (value, volume);

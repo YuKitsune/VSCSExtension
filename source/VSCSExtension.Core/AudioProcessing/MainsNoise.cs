@@ -23,12 +23,16 @@ public sealed class MainsNoise : ISampleProvider
         (500, -74.4, 1.9),
     };
 
-    private readonly double[] amp, step, phase;
-    private readonly int channels;
+    readonly double[] amp, step, phase;
+    readonly int channels;
 
     public MainsNoise(int sampleRate, int channels)
     {
-        if (sampleRate <= 0) throw new ArgumentOutOfRangeException(nameof(sampleRate));
+        if (sampleRate <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sampleRate));
+        }
+
         this.channels = Math.Max(1, channels);
         WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, this.channels);
         amp = new double[Partials.Length];
@@ -54,12 +58,22 @@ public sealed class MainsNoise : ISampleProvider
             {
                 s += amp[i] * Math.Sin(phase[i]);
                 phase[i] += step[i];
-                if (phase[i] > 2 * Math.PI) phase[i] -= 2 * Math.PI;
+                if (phase[i] > 2 * Math.PI)
+                {
+                    phase[i] -= 2 * Math.PI;
+                }
             }
-            for (int c = 0; c < channels; c++) buffer[offset + f * channels + c] = (float)s;
+            for (int c = 0; c < channels; c++)
+            {
+                buffer[offset + f * channels + c] = (float)s;
+            }
         }
         // A partial frame (never expected) is filled with silence so the mixer always gets count.
-        for (int k = frames * channels; k < count; k++) buffer[offset + k] = 0;
+        for (int k = frames * channels; k < count; k++)
+        {
+            buffer[offset + k] = 0;
+        }
+
         return count;
     }
 }

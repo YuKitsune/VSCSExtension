@@ -14,14 +14,14 @@ public sealed class PcmBuffer
     /// <summary>About 0.68 s; 64 KB, under the large-object heap's 85 KB.</summary>
     public const int ChunkSize = 1 << Shift;
 
-    private const int Shift = 15;
-    private const int Mask = ChunkSize - 1;
+    const int Shift = 15;
+    const int Mask = ChunkSize - 1;
 
     // Chunks to reuse, cleared: enough for about half a minute of recording at once without allocating
-    private const int MaxPooled = 48;
-    private static readonly Stack<short[]> Pool = new Stack<short[]>();
+    const int MaxPooled = 48;
+    static readonly Stack<short[]> Pool = new Stack<short[]>();
 
-    private readonly List<short[]> chunks = new List<short[]>();
+    readonly List<short[]> chunks = new List<short[]>();
 
     /// <summary>How many samples it holds.</summary>
     public int Length { get; private set; }
@@ -44,7 +44,11 @@ public sealed class PcmBuffer
     /// <summary>Adds one sample to the end.</summary>
     public void Add(short sample)
     {
-        if ((Length & Mask) == 0 && Length >> Shift == chunks.Count) chunks.Add(Rent());
+        if ((Length & Mask) == 0 && Length >> Shift == chunks.Count)
+        {
+            chunks.Add(Rent());
+        }
+
         chunks[Length >> Shift][Length & Mask] = sample;
         Length++;
     }
@@ -54,7 +58,11 @@ public sealed class PcmBuffer
     {
         while (count > 0)
         {
-            if ((Length & Mask) == 0 && Length >> Shift == chunks.Count) chunks.Add(Rent());
+            if ((Length & Mask) == 0 && Length >> Shift == chunks.Count)
+            {
+                chunks.Add(Rent());
+            }
+
             int n = Math.Min(count, ChunkSize - (Length & Mask));
             Array.Copy(samples, offset, chunks[Length >> Shift], Length & Mask, n);
             Length += n;
@@ -69,7 +77,11 @@ public sealed class PcmBuffer
         // Chunks come cleared
         while (count > 0)
         {
-            if ((Length & Mask) == 0 && Length >> Shift == chunks.Count) chunks.Add(Rent());
+            if ((Length & Mask) == 0 && Length >> Shift == chunks.Count)
+            {
+                chunks.Add(Rent());
+            }
+
             int n = Math.Min(count, ChunkSize - (Length & Mask));
             Length += n;
             count -= n;
@@ -79,9 +91,17 @@ public sealed class PcmBuffer
     /// <summary>Cuts it down to its first <paramref name="length"/> samples, clearing the rest.</summary>
     public void Truncate(int length)
     {
-        if (length >= Length) return;
+        if (length >= Length)
+        {
+            return;
+        }
+
         int keep = length == 0 ? 0 : ((length - 1) >> Shift) + 1;
-        if (keep > 0) Array.Clear(chunks[keep - 1], length - ((keep - 1) << Shift), ChunkSize - (length - ((keep - 1) << Shift)));
+        if (keep > 0)
+        {
+            Array.Clear(chunks[keep - 1], length - ((keep - 1) << Shift), ChunkSize - (length - ((keep - 1) << Shift)));
+        }
+
         for (int i = chunks.Count - 1; i >= keep; i--)
         {
             Return(chunks[i], Math.Min(ChunkSize, Length - (i << Shift)));
@@ -93,21 +113,27 @@ public sealed class PcmBuffer
     /// <summary>Clears the audio and empties it.</summary>
     public void Clear() => Truncate(0);
 
-    private static short[] Rent()
+    static short[] Rent()
     {
         lock (Pool)
         {
-            if (Pool.Count > 0) return Pool.Pop();
+            if (Pool.Count > 0)
+            {
+                return Pool.Pop();
+            }
         }
         return new short[ChunkSize];
     }
 
-    private static void Return(short[] chunk, int used)
+    static void Return(short[] chunk, int used)
     {
         Array.Clear(chunk, 0, used);
         lock (Pool)
         {
-            if (Pool.Count < MaxPooled) Pool.Push(chunk);
+            if (Pool.Count < MaxPooled)
+            {
+                Pool.Push(chunk);
+            }
         }
     }
 }

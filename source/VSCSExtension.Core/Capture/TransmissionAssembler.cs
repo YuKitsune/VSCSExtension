@@ -58,12 +58,23 @@ public sealed class TransmissionAssembler(Action<RawRecording> kept)
     /// </summary>
     public void Release(Func<uint, bool> receiving, DateTime now)
     {
-        if (_waiting.Count == 0) return;
+        if (_waiting.Count == 0)
+        {
+            return;
+        }
+
         var done = _waiting
             .Where(w => !receiving(w.Recording.FrequencyHz) || now - w.Recording.EndUtc >= CopyWaitLimit)
             .ToList();
-        if (done.Count == 0) return;
-        foreach (var w in done) _waiting.Remove(w);
+        if (done.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var w in done)
+        {
+            _waiting.Remove(w);
+        }
 
         // The loudest copy first: each one after that a kept one copies is dropped
         foreach (var (recording, rms) in done.OrderByDescending(w => w.Rms))
@@ -84,7 +95,11 @@ public sealed class TransmissionAssembler(Action<RawRecording> kept)
     /// <summary>Drops every transmission waiting, and forgets those kept.</summary>
     public void Wipe()
     {
-        foreach (var (recording, _) in _waiting) recording.Pcm.Clear();
+        foreach (var (recording, _) in _waiting)
+        {
+            recording.Pcm.Clear();
+        }
+
         _waiting.Clear();
         _recent.Clear();
     }

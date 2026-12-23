@@ -480,12 +480,16 @@ sealed class WebServer : IDisposable
             }
 
             if (!result.EndOfMessage)
+            {
                 continue;
+            }
 
             var text = Encoding.UTF8.GetString(message.ToArray());
             message.SetLength(0);
             if (result.MessageType != WebSocketMessageType.Text)
+            {
                 continue;
+            }
 
             var reply = await _hub.HandleMessage(text, clientId, _stopping.Token);
             if (reply is not null)

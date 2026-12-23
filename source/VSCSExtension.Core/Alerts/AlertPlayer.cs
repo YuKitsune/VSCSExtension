@@ -24,16 +24,16 @@ public interface IAlertOutput
 /// </summary>
 public sealed class AlertPlayer(IAlertOutput output, IMessageBus bus, TimeProvider time, ILogger logger) : IDisposable
 {
-    private readonly object sync = new object();
-    private Task queue = Task.CompletedTask;
-    private DateTime playingUntilUtc;
-    private bool playing; // under sync: AlertToneStarted was published, and AlertToneEnded not yet
-    private ITimer? ended;
+    readonly object sync = new object();
+    Task queue = Task.CompletedTask;
+    DateTime playingUntilUtc;
+    bool playing; // under sync: AlertToneStarted was published, and AlertToneEnded not yet
+    ITimer? ended;
 
     /// <summary>0..1, applied on top of vatSys's alert volume.</summary>
     public float Volume { get; set; } = 1f;
 
-    private DateTime Now() => time.GetUtcNow().UtcDateTime;
+    DateTime Now() => time.GetUtcNow().UtcDateTime;
 
     public void Play(AlertTone tone)
     {
@@ -56,11 +56,15 @@ public sealed class AlertPlayer(IAlertOutput output, IMessageBus bus, TimeProvid
     }
 
     // When the last tone queued should have ended
-    private void EndIfDone()
+    void EndIfDone()
     {
         lock (sync)
         {
-            if (!playing) return;
+            if (!playing)
+            {
+                return;
+            }
+
             var now = Now();
             if (now < playingUntilUtc)
             {
@@ -75,7 +79,10 @@ public sealed class AlertPlayer(IAlertOutput output, IMessageBus bus, TimeProvid
 
     public void Dispose()
     {
-        lock (sync) ended?.Dispose();
+        lock (sync)
+        {
+            ended?.Dispose();
+        }
     }
 
     /// <summary>How long each handoff tone lasts.</summary>
@@ -84,7 +91,7 @@ public sealed class AlertPlayer(IAlertOutput output, IMessageBus bus, TimeProvid
     /// <summary>How long <paramref name="tone"/> lasts.</summary>
     public static TimeSpan LengthOf(AlertTone tone) => tone == AlertTone.Quack ? QuackLength : Length;
 
-    private void PlayNow(AlertTone tone)
+    void PlayNow(AlertTone tone)
     {
         try
         {
@@ -98,9 +105,9 @@ public sealed class AlertPlayer(IAlertOutput output, IMessageBus bus, TimeProvid
 
     // ------------------------------------------------------------------ the tones (Matt's)
 
-    private const int ToneMs = 110, GapMs = 45;
+    const int ToneMs = 110, GapMs = 45;
 
-    private static int[] Frequencies(AlertTone tone)
+    static int[] Frequencies(AlertTone tone)
     {
         switch (tone)
         {
@@ -126,9 +133,9 @@ public sealed class AlertPlayer(IAlertOutput output, IMessageBus bus, TimeProvid
     /// The recorded quack ("Duck Quack - Sound Effect (HD)" by Tabby+Gus. on Freesound, CC0), built into the DLL as a
     /// WAV.
     /// </summary>
-    private const string QuackResource = "VSCSExtension.Alerts.quack.wav";
+    const string QuackResource = "VSCSExtension.Alerts.quack.wav";
 
-    private static readonly Lazy<TimeSpan> QuackDuration = new Lazy<TimeSpan>(() =>
+    static readonly Lazy<TimeSpan> QuackDuration = new Lazy<TimeSpan>(() =>
     {
         try
         {
@@ -141,9 +148,9 @@ public sealed class AlertPlayer(IAlertOutput output, IMessageBus bus, TimeProvid
         }
     });
 
-    private static TimeSpan QuackLength => QuackDuration.Value;
+    static TimeSpan QuackLength => QuackDuration.Value;
 
-    private static Stream? OpenQuack() => typeof(AlertPlayer).Assembly.GetManifestResourceStream(QuackResource);
+    static Stream? OpenQuack() => typeof(AlertPlayer).Assembly.GetManifestResourceStream(QuackResource);
 
     /// <summary>The quack at <paramref name="sampleRate"/>, mono. Empty if it can't be read.</summary>
     internal static float[] QuackSamples(int sampleRate)

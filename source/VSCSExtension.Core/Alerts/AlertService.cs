@@ -74,8 +74,7 @@ public sealed class AlertService : IStartable, IDisposable
             bus.Subscribe<HandoffsSeen>(OnHandoffsSeen),
             bus.Subscribe<HandoffRefused>(_ =>
             {
-                if (Settings.HandoffAlert) Tones.Play(AlertTone.Refused);
-            }),
+                if (Settings.HandoffAlert) { Tones.Play(AlertTone.Refused); } }),
             bus.Subscribe<AfvDisconnected>(_ => _blocked.Reset()),
             bus.Subscribe<NetworkDisconnected>(_ => _blocked.Reset()),
             bus.Subscribe<OwnTransmissionStarted>(_ => OnOwnTransmissionStarted()),
@@ -87,7 +86,10 @@ public sealed class AlertService : IStartable, IDisposable
     {
         get
         {
-            lock (_settingsSync) return _settings;
+            lock (_settingsSync)
+            {
+                return _settings;
+            }
         }
     }
 
@@ -121,10 +123,16 @@ public sealed class AlertService : IStartable, IDisposable
     public BlockedState GetBlocked()
     {
         BlockedTransmission? transmission = null;
-        if (_blocked.Current(Now()) is { } current) transmission = new BlockedTransmission(current.Callsign, current.Where);
+        if (_blocked.Current(Now()) is { } current)
+        {
+            transmission = new BlockedTransmission(current.Callsign, current.Where);
+        }
 
         uint[] frequencies;
-        lock (_blockingSync) frequencies = _blockingOn.Keys.OrderBy(f => f).ToArray();
+        lock (_blockingSync)
+        {
+            frequencies = _blockingOn.Keys.OrderBy(f => f).ToArray();
+        }
 
         return new BlockedState(transmission, frequencies);
     }
@@ -141,13 +149,19 @@ public sealed class AlertService : IStartable, IDisposable
             _reported = true;
             transmitting = _transmitting;
         }
-        if (!first) return;
+        if (!first)
+        {
+            return;
+        }
 
         _logger.LogInformation("blocked transmission caught");
         var releasedAlready = _blocked.Report(
             message.Callsign, FrequencyFormat.Megahertz(message.FrequencyHz), transmitting, Now());
         var tone = Settings.BlockedTone;
-        if (tone == BlockedTone.During || (tone == BlockedTone.After && releasedAlready)) Tones.Play(AlertTone.Blocked);
+        if (tone == BlockedTone.During || (tone == BlockedTone.After && releasedAlready))
+        {
+            Tones.Play(AlertTone.Blocked);
+        }
     }
 
     // Handoff Alert: a tone when a handoff to the controller starts (and again while it waits), and when one from them is
@@ -163,7 +177,10 @@ public sealed class AlertService : IStartable, IDisposable
 
     void CountBlocking(uint frequencyHz, int change)
     {
-        lock (_blockingSync) Count(frequencyHz, change);
+        lock (_blockingSync)
+        {
+            Count(frequencyHz, change);
+        }
     }
 
     // Under _blockingSync
@@ -171,8 +188,14 @@ public sealed class AlertService : IStartable, IDisposable
     {
         _blockingOn.TryGetValue(frequencyHz, out var count);
         count += change;
-        if (count > 0) _blockingOn[frequencyHz] = count;
-        else _blockingOn.Remove(frequencyHz);
+        if (count > 0)
+        {
+            _blockingOn[frequencyHz] = count;
+        }
+        else
+        {
+            _blockingOn.Remove(frequencyHz);
+        }
     }
 
     // A new transmission: its first blocker is reported
@@ -187,9 +210,16 @@ public sealed class AlertService : IStartable, IDisposable
 
     void OnOwnTransmissionEnded()
     {
-        lock (_blockingSync) _transmitting = false;
+        lock (_blockingSync)
+        {
+            _transmitting = false;
+        }
+
         var blocked = _blocked.TransmitEnded(Now());
-        if (blocked && Settings.BlockedTone == BlockedTone.After) Tones.Play(AlertTone.Blocked);
+        if (blocked && Settings.BlockedTone == BlockedTone.After)
+        {
+            Tones.Play(AlertTone.Blocked);
+        }
     }
 
     void PublishBlocked() => _bus.Publish(new BlockedChanged(GetBlocked()));
@@ -198,7 +228,11 @@ public sealed class AlertService : IStartable, IDisposable
 
     public void Dispose()
     {
-        foreach (var subscription in _subscriptions) subscription.Dispose();
+        foreach (var subscription in _subscriptions)
+        {
+            subscription.Dispose();
+        }
+
         _timer?.Dispose();
         Tones.Dispose();
     }

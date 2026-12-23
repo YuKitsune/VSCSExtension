@@ -31,7 +31,10 @@ public sealed class HandoffAlertTests : IDisposable
     async Task<List<AlertTone>> Played()
     {
         await Task.Delay(100);
-        lock (_output.Played) return _output.Played.ToList();
+        lock (_output.Played)
+        {
+            return _output.Played.ToList();
+        }
     }
 
     [Fact]

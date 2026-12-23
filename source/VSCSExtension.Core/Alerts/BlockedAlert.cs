@@ -10,10 +10,10 @@ public sealed class BlockedAlert
 {
     public static readonly TimeSpan ReportFor = TimeSpan.FromSeconds(6);
 
-    private readonly object sync = new object();
-    private string? callsign, where;
-    private DateTime? reportUntilUtc;
-    private bool pendingTone;
+    readonly object sync = new object();
+    string? callsign, where;
+    DateTime? reportUntilUtc;
+    bool pendingTone;
 
     /// <summary>
     /// A station blocked your transmission. Returns true if your transmission had already ended when the report
@@ -42,7 +42,11 @@ public sealed class BlockedAlert
     {
         lock (sync)
         {
-            if (!pendingTone) return false;
+            if (!pendingTone)
+            {
+                return false;
+            }
+
             pendingTone = false;
             reportUntilUtc = nowUtc + ReportFor;
             return true;
@@ -54,7 +58,11 @@ public sealed class BlockedAlert
     {
         lock (sync)
         {
-            if (reportUntilUtc == null || nowUtc >= reportUntilUtc.Value) return null;
+            if (reportUntilUtc == null || nowUtc >= reportUntilUtc.Value)
+            {
+                return null;
+            }
+
             return (callsign ?? "?", where ?? "");
         }
     }
