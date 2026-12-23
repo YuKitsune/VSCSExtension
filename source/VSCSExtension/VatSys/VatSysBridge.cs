@@ -750,15 +750,13 @@ static class VatSysBridge
     public static void UpdateAfvFrequencies() => AfvUpdateFrequencies.Invoke(null, null);
 
     // Optional: additional frequencies, which are no Audio for VATSIM stations. vatSys makes one as it makes a station's
-    // (VSCSFrequency(name, Hz, alias)), here at the transceiver sites of other frequencies, and puts it on the VSCS with its
-    // own Audio.AddVSCSFrequency, as for any frequency. If any of this changes, there are no additional frequencies.
+    // (VSCSFrequency(name, Hz, alias)), here at the transceiver sites of other frequencies. If any of this changes, or
+    // what AddToVscs needs, there are no additional frequencies.
     static readonly ConstructorInfo AliasedFrequencyConstructor = typeof(vatsys.VSCSFrequency)
         .GetConstructor(Inst, null, [typeof(string), typeof(uint), typeof(uint)], null)!;
     // The frequency vatSys tells the network for it, and sends its text on (GetFSDFrequency)
     static readonly MethodInfo FrequencyAliasSetter = typeof(vatsys.VSCSFrequency)
         .GetProperty(nameof(vatsys.VSCSFrequency.AliasFrequency), Inst)?.GetSetMethod(true)!;
-    static readonly MethodInfo AudioAddFrequency = typeof(vatsys.Audio)
-        .GetMethod("AddVSCSFrequency", Inst, null, [typeof(vatsys.VSCSFrequency), typeof(bool)], null)!;
 
     /// <summary>vatSys's "no frequency" (VSCSFrequency.None), which as an alias means none.</summary>
     public const uint NoFrequency = 199_998_000;
@@ -782,16 +780,6 @@ static class VatSysBridge
         if (FrequencyAliasSetter == null)
         {
             missing.Add("VSCSFrequency.AliasFrequency");
-        }
-
-        if (AudioInstance?.FieldType != typeof(vatsys.Audio))
-        {
-            missing.Add("Audio.Instance");
-        }
-
-        if (AudioAddFrequency == null)
-        {
-            missing.Add("Audio.AddVSCSFrequency");
         }
 
         if (AfvUpdateFrequencies == null)
@@ -819,28 +807,11 @@ static class VatSysBridge
         return made;
     }
 
-    /// <summary>
-    /// Puts the frequency on the VSCS as vatSys's add frequency page does (Audio.AddVSCSFrequency), with vatSys's own
-    /// checks and errors (<see cref="VatSysMaxFrequencies"/>, a name already there). vatSys raises VSCSFrequenciesChanged. UI thread
-    /// only.
-    /// </summary>
-    public static void AddToVscs(vatsys.VSCSFrequency frequency)
-    {
-        var audio = AudioInstance.GetValue(null) ?? throw new InvalidOperationException("vatSys's audio is not started");
-        try
-        {
-            AudioAddFrequency.Invoke(audio, [frequency, false]);
-        }
-        catch (TargetInvocationException ex) when (ex.InnerException is not null)
-        {
-            throw ex.InnerException;
-        }
-    }
-
-    // Optional: more frequencies than vatSys takes. Its limit is a check in Audio.AddVSCSFrequency and nothing else: its
-    // list, its transceivers and Audio for VATSIM's receivers take any number. So past the limit, the rest of what
+    // Optional: adding frequencies without vatSys's limit of 8. The limit is a check in Audio.AddVSCSFrequency and nothing
+    // else: vatSys's list, its transceivers and Audio for VATSIM's receivers take any number. So the rest of what
     // AddVSCSFrequency does is done here: add to the list under its lock, hook the handlers that tell Audio for VATSIM
-    // and the network of its RX and TX, and raise VSCSFrequenciesChanged. If any of this changes, vatSys's limit stays.
+    // and the network of its RX and TX, and raise VSCSFrequenciesChanged. If any of this changes, vatSys adds the
+    // stations' frequencies itself, with its limit.
     static readonly FieldInfo AudioFrequencies = typeof(vatsys.Audio).GetField("vscsFrequencies", Inst)!;
     static readonly FieldInfo AudioFrequenciesLock = typeof(vatsys.Audio).GetField("vscsLock", Stat)!;
     static readonly FieldInfo AudioFrequenciesChanged = typeof(vatsys.Audio)
@@ -852,21 +823,13 @@ static class VatSysBridge
     static readonly MethodInfo AfvLookUpFrequencies = typeof(vatsys.AFV)
         .GetMethod("GetVSCSFrequencies", Stat, null, [typeof(string), typeof(bool), typeof(bool)], null)!;
 
-    /// <summary>The most frequencies Audio.AddVSCSFrequency takes (Audio.MAX_FREQ_COUNT).</summary>
-    public const int VatSysMaxFrequencies = 8;
-
-    /// <summary>Returns null when vatSys can be given more frequencies than it takes, otherwise what is missing.</summary>
-    public static string? ValidateAddPastLimit()
+    /// <summary>Returns null when frequencies can be added without vatSys's limit, otherwise what is missing.</summary>
+    public static string? ValidateAddToVscs()
     {
         var missing = new List<string>();
         if (AudioInstance?.FieldType != typeof(vatsys.Audio))
         {
             missing.Add("Audio.Instance");
-        }
-
-        if (AudioAddFrequency == null)
-        {
-            missing.Add("Audio.AddVSCSFrequency");
         }
 
         if (AudioFrequencies?.FieldType != typeof(List<vatsys.VSCSFrequency>))
@@ -916,11 +879,11 @@ static class VatSysBridge
         (Task<List<vatsys.VSCSFrequency>>)AfvLookUpFrequencies.Invoke(null, [station, group, false]);
 
     /// <summary>
-    /// Puts the frequency on the VSCS as Audio.AddVSCSFrequency does, however many are there already. As there, one
+    /// Puts the frequency on the VSCS as Audio.AddVSCSFrequency does, but however many are there already. As there, one
     /// whose name is on the VSCS already is left out, and one with no transceiver sites is refused with vatSys's error.
     /// Returns the exceptions of VSCSFrequenciesChanged handlers that failed. UI thread only.
     /// </summary>
-    public static IReadOnlyList<Exception> AddToVscsPastLimit(vatsys.VSCSFrequency frequency)
+    public static IReadOnlyList<Exception> AddToVscs(vatsys.VSCSFrequency frequency)
     {
         var audio = AudioInstance.GetValue(null) ?? throw new InvalidOperationException("vatSys's audio is not started");
         if (!HasSites([frequency]))

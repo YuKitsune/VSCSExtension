@@ -204,16 +204,15 @@ export function useRadioPanel(): RadioPanel {
         return () => observer.disconnect();
     }, []);
 
-    const items = stations.length + 1;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     const space = height - BORDERS_PX - 2 * PADDING_REM * rem + GAP_REM * rem;
     const perColumn = height > 0 ? Math.max(1, Math.floor(space / ((OBJECT_HEIGHT_REM + GAP_REM) * rem))) : 4;
     const pageColumns = Math.max(2, Math.ceil(MIN_PAGE_ITEMS / perColumn));
     const pageSize = pageColumns * perColumn;
-    const isFull = stations.length > 0 && stations.length % pageSize === 0;
-    const pageCount = Math.ceil((isFull ? stations.length : items) / pageSize);
+    const pageCount = Math.max(1, Math.ceil(stations.length / pageSize));
+    const isFull = stations.length === pageCount * pageSize;
     // Every page is as wide as the first, so the panel keeps its width as the pages change
-    const count = Math.min(pageColumns, Math.ceil(items / perColumn));
+    const count = Math.min(pageColumns, Math.ceil((stations.length + 1) / perColumn));
 
     const width =
         `calc(${count} * ${OBJECT_WIDTH_REM}rem + ${count - 1} * ${GAP_REM}rem` +
