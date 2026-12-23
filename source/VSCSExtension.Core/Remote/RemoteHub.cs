@@ -489,7 +489,15 @@ public sealed class RemoteHub : IDisposable
                 return null;
 
             case Commands.PushToTalk:
-                await _pushToTalk.Set(clientId, GetBool(args, "value"), GetOptionalString(args, "id"), cancellationToken);
+                if (GetBool(args, "value"))
+                {
+                    await _pushToTalk.Begin(clientId, GetOptionalString(args, "id"), cancellationToken);
+                }
+                else
+                {
+                    await _pushToTalk.End(clientId, cancellationToken);
+                }
+
                 return null;
 
             case Commands.RemoveStation:

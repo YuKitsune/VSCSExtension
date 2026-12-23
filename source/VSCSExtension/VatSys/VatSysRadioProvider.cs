@@ -277,16 +277,10 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
         });
     }
 
-    public Task SetPushToTalk(bool isOn, string? stationId, CancellationToken cancellationToken)
+    public Task BeginTransmitting(string? stationId, CancellationToken cancellationToken)
     {
         return VatSysThread.Run(() =>
         {
-            if (!isOn)
-            {
-                ReleasePushToTalk();
-                return;
-            }
-
             if (_isPushToTalkActive)
                 return;
 
@@ -325,6 +319,8 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
             _isPushToTalkActive = true;
         });
     }
+
+    public Task EndTransmitting(CancellationToken cancellationToken) => VatSysThread.Run(ReleasePushToTalk);
 
     // Moves TX to the frequency alone, for push to talk on it, and keeps the TX the controller had to give back. Pressed
     // again before that came back, it is still the TX to give back. Call on vatSys's UI thread.

@@ -62,12 +62,18 @@ public interface IRadioProvider
     Task AddStation(string stationName, bool group, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Turns push to talk on or off, as the controller's PTT key does: while on, the controller transmits on the
-    /// frequencies with TX on, or, given <paramref name="stationId"/>, on that frequency alone: TX moves there for the
-    /// transmission, and the TX the controller had comes back when it is over. Turning it off only ends a transmission
-    /// that this started, never one from the PTT key.
+    /// Begins transmitting, as the controller's PTT key does: on the frequencies with TX on, or, given
+    /// <paramref name="stationId"/>, on that frequency alone: TX moves there for the transmission, and the TX the
+    /// controller had comes back when it is over. Nothing happens if the PTT key is transmitting already, but on one
+    /// frequency alone that is refused.
     /// </summary>
-    Task SetPushToTalk(bool isOn, string? stationId, CancellationToken cancellationToken);
+    Task BeginTransmitting(string? stationId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Ends the transmission <see cref="BeginTransmitting"/> began, never one from the PTT key. Nothing happens if there
+    /// is none.
+    /// </summary>
+    Task EndTransmitting(CancellationToken cancellationToken);
 
     /// <summary>Removes a frequency from the VSCS. It goes, through <see cref="RadioStationsChanged"/>.</summary>
     Task RemoveStation(string stationId, CancellationToken cancellationToken);

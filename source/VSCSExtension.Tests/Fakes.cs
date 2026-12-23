@@ -125,10 +125,16 @@ sealed class FakeRadioProvider : IRadioProvider
     /// <summary>The frequency each press of push to talk was on alone (null: those with TX on), in order.</summary>
     public List<string?> PushToTalkStations { get; } = [];
 
-    public Task SetPushToTalk(bool isOn, string? stationId, CancellationToken cancellationToken)
+    public Task BeginTransmitting(string? stationId, CancellationToken cancellationToken)
     {
-        PushToTalk.Add(isOn);
-        if (isOn) PushToTalkStations.Add(stationId);
+        PushToTalk.Add(true);
+        PushToTalkStations.Add(stationId);
+        return Task.CompletedTask;
+    }
+
+    public Task EndTransmitting(CancellationToken cancellationToken)
+    {
+        PushToTalk.Add(false);
         return Task.CompletedTask;
     }
 
