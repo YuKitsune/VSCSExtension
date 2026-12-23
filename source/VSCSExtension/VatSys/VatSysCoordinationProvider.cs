@@ -111,6 +111,19 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
                 return;
 
             EnsureVoicePath(line);
+
+            // Only one landline call at a time: answering ends the call that is open, or being made
+            foreach (var other in _linesById)
+            {
+                if (other.Value != line
+                    && other.Value.Type is VSCSLineTypes.Hotline or VSCSLineTypes.Coldline
+                    && other.Value.State is VSCSLineStates.Open or VSCSLineStates.Outbound)
+                {
+                    _hungUp.Add(other.Key);
+                    Audio.HangUp(other.Value);
+                }
+            }
+
             Audio.Answer(line);
         });
     }
