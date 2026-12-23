@@ -10,14 +10,19 @@ const ANSWER_KEY_SLOTS = 5;
 
 /**
  * The call queue from the vacs client (components/CallQueue.tsx): the call display at the bottom shows the current
- * call, and the answer keys above it show the incoming calls. Pressing an answer key answers that call.
+ * call, and the answer keys above it show the incoming calls in the order they rang in, the first in line at the bottom.
+ * The queue has no limit: the calls past the answer keys wait out of sight, and move into view as those below are
+ * answered. Pressing an answer key answers that call.
  */
 function CallQueue() {
     const blink = useBlink();
     const lines = useVscsStore(state => state.lines);
 
     const current = lines.find(l => l.state === "connected") ?? lines.find(l => l.state === "outgoing");
-    const incoming = lines.filter(l => l.state === "incoming");
+    const incoming = lines
+        .filter(l => l.state === "incoming")
+        .sort((a, b) => (a.queuePosition ?? Number.MAX_SAFE_INTEGER) - (b.queuePosition ?? Number.MAX_SAFE_INTEGER))
+        .slice(0, ANSWER_KEY_SLOTS);
 
     return (
         <div className="flex flex-col-reverse gap-2.5 pt-3 pr-px overflow-hidden [&>button]:shrink-0">

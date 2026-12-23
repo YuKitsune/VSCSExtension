@@ -21,6 +21,10 @@ export type CoordinationLine = {
     state: LineState;
     available: boolean;
     facility: Facility;
+    /** Idle, and the call this controller last made on it was rejected at once. */
+    busy: boolean;
+    /** Ringing in: the call's place in the call queue, in the order the calls rang in, from 0 for the first in line. */
+    queuePosition: number | null;
 };
 
 export type RadioStation = {

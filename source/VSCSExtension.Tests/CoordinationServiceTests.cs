@@ -57,7 +57,7 @@ public class CoordinationServiceTests
     }
 
     [Fact]
-    public async Task HangUpAll_HangsUpEveryLineThatIsNotIdle()
+    public async Task HangUpAll_HangsUpTheConnectedAndOutgoingCalls_AndLeavesTheQueueRinging()
     {
         var vatSys = new FakeCoordinationProvider("vatsys");
         var custom = new FakeCoordinationProvider("custom");
@@ -70,7 +70,7 @@ public class CoordinationServiceTests
         await service.HangUpAll(CancellationToken.None);
 
         vatSys.Calls.ShouldBe(["hangup connected"]);
-        custom.Calls.ShouldBe(["hangup incoming", "hangup outgoing"]);
+        custom.Calls.ShouldBe(["hangup outgoing"]);
     }
 
     [Fact]

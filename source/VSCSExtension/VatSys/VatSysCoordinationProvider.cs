@@ -12,10 +12,28 @@ namespace VSCSExtension.VatSys;
 /// vatSys's own hotlines, coldlines, and monitor lines, through vatSys's public plugin API.
 /// vatSys sets up these calls and carries their audio itself. Publishes <see cref="ProviderLinesChanged"/>.
 /// </summary>
-sealed class VatSysCoordinationProvider(IMessageBus bus, ILogger<VatSysCoordinationProvider> logger) 
+/// <remarks>
+/// vatSys has no call queue, rejection, or busy state, so this makes up the VSCS's rules
+/// (<see cref="ICoordinationProvider"/>) from vatSys's line states:
+/// <list type="bullet">
+/// <item>A hotline that opens by itself while another hotline or coldline is open is rejected: it is reported as
+/// closed from the change it opens in, and hung up once vatSys is done taking it in, which closes the caller's line at
+/// once. vatSys's ring tone is silenced for it, so the controller hears nothing.</item>
+/// <item>The inbound calls are queued in the order they rang in.</item>
+/// <item>A call this controller makes that closes by itself within <see cref="RejectedCallLength"/> of starting was
+/// rejected by the other end, so its line is busy for <see cref="BusyShownFor"/>, or until it is used again.</item>
+/// </list>
+/// </remarks>
+sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILogger<VatSysCoordinationProvider> logger)
     : ICoordinationProvider, IStartable, IDisposable
 {
     public const string ProviderId = "vatsys";
+
+    /// <summary>A call this controller makes that closes by itself sooner than this was rejected.</summary>
+    static readonly TimeSpan RejectedCallLength = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>How long a line whose call was rejected shows as busy.</summary>
+    static readonly TimeSpan BusyShownFor = TimeSpan.FromSeconds(5);
 
     readonly object _gate = new();
 
@@ -23,6 +41,23 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, ILogger<VatSysCoordinat
     Dictionary<string, VSCSLine> _linesById = new();
     IReadOnlyList<CoordinationLine> _snapshot = [];
     bool _started;
+
+    // The calls, as the rules see them. Only used on vatSys's UI thread.
+    // Each line's state as last read
+    readonly Dictionary<string, LineState> _states = new(StringComparer.Ordinal);
+    // The lines this controller is calling out on, and when each call started
+    readonly Dictionary<string, DateTimeOffset> _calling = new(StringComparer.Ordinal);
+    // The lines hung up from here since they were last closed: by the controller, or rejected
+    readonly HashSet<string> _hungUp = new(StringComparer.Ordinal);
+    // The rejected calls, reported as closed until they are
+    readonly HashSet<string> _rejected = new(StringComparer.Ordinal);
+    // The busy lines, and when each stops being busy
+    readonly Dictionary<string, DateTimeOffset> _busyUntil = new(StringComparer.Ordinal);
+    // The inbound calls, first in line first
+    readonly List<string> _queue = [];
+    // What puts back the ring tones silenced for the calls just rejected
+    readonly List<Action> _silencedTones = [];
+    ITimer? _busyEnds;
 
     public string Id => ProviderId;
 
@@ -36,6 +71,7 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, ILogger<VatSysCoordinat
         
         _started = true;
         Audio.VSCSLinesChanged += OnVatSysLinesChanged;
+        _busyEnds = time.CreateTimer(_ => VatSysThread.Run(Refresh), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         
         Refresh();
     }
@@ -75,6 +111,19 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, ILogger<VatSysCoordinat
                 return;
 
             EnsureVoicePath(line);
+
+            // Only one landline call at a time: answering ends the call that is open, or being made
+            foreach (var other in _linesById)
+            {
+                if (other.Value != line
+                    && other.Value.Type is VSCSLineTypes.Hotline or VSCSLineTypes.Coldline
+                    && other.Value.State is VSCSLineStates.Open or VSCSLineStates.Outbound)
+                {
+                    _hungUp.Add(other.Key);
+                    Audio.HangUp(other.Value);
+                }
+            }
+
             Audio.Answer(line);
         });
     }
@@ -83,11 +132,15 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, ILogger<VatSysCoordinat
     {
         return VatSysThread.Run(() =>
         {
-            // vatSys's own VSCS only closes open and outbound lines. An inbound call cannot be refused there either:
-            // it rings until the caller ends it.
+            // vatSys has no way to reject a call: its own VSCS only closes open and outbound lines. Audio.HangUp closes
+            // the line and sends vatSys's landline end whatever the line's state, and the caller's vatSys closes its
+            // line on that. So a ringing coldline is rejected by hanging it up, and a hotline once it has opened by
+            // itself. Closing an inbound line only mutes a voice path that never opened, which needs no Mumble
+            // connection.
             var line = GetLine(lineId);
-            if (line.State is VSCSLineStates.Open or VSCSLineStates.Outbound)
+            if (line.State is VSCSLineStates.Open or VSCSLineStates.Outbound or VSCSLineStates.Inbound)
             {
+                _hungUp.Add(lineId);
                 Audio.HangUp(line);
             }
         });
@@ -127,6 +180,14 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, ILogger<VatSysCoordinat
     // Runs on vatSys's UI thread: vatSys raises its events there.
     void Refresh()
     {
+        if (!_started)
+            return;
+
+        // vatSys plays a line's ring tone just after it raises the line's StateChanged, so by the next change it has
+        // played. A hotline's next change is vatSys opening it, straight after.
+        RestoreTones();
+
+        List<(string Id, VSCSLine Line)> reject;
         try
         {
             foreach (var line in _linesById.Values)
@@ -162,11 +223,28 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, ILogger<VatSysCoordinat
                 .Select(f => f.Coordination)
                 .ToList();
 
+            var now = time.GetUtcNow();
+            reject = ApplyRules(snapshot, now).Select(id => (id, linesById[id])).ToList();
+            foreach (var (_, line) in reject)
+            {
+                // Rejected as it rings in: vatSys has yet to play its ring tone
+                if (line.State == VSCSLineStates.Inbound && VatSysBridge.SilenceRingTone(line.Type) is { } restore)
+                {
+                    _silencedTones.Add(restore);
+                }
+            }
+
+            snapshot = Show(snapshot);
+
             _linesById = linesById;
             lock (_gate)
             {
                 _snapshot = snapshot;
             }
+
+            _busyEnds?.Change(
+                _busyUntil.Count == 0 ? Timeout.InfiniteTimeSpan : Max(_busyUntil.Values.Min() - now, TimeSpan.Zero),
+                Timeout.InfiniteTimeSpan);
         }
         catch (Exception ex)
         {
@@ -175,6 +253,161 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, ILogger<VatSysCoordinat
         }
 
         bus.Publish(new ProviderLinesChanged(ProviderId));
+
+        // Once vatSys is done taking the calls in: it may still be opening a hotline when it raises the line's event,
+        // and hanging up changes the lines again
+        foreach (var (id, line) in reject)
+        {
+            _ = Task.Run(() => VatSysThread.Run(() => Reject(id, line)));
+        }
+    }
+
+    static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
+
+    void RestoreTones()
+    {
+        // Last silenced first, so a tone silenced twice ends up as vatSys's own
+        for (var i = _silencedTones.Count - 1; i >= 0; i--)
+        {
+            try
+            {
+                _silencedTones[i]();
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Cannot put back vatSys's ring tone");
+            }
+        }
+
+        _silencedTones.Clear();
+    }
+
+    // Takes in the lines' changes, and returns the IDs of the calls to reject. The calls there already when the lines
+    // are first read are not rejected.
+    List<string> ApplyRules(IReadOnlyList<CoordinationLine> lines, DateTimeOffset now)
+    {
+        var first = _states.Count == 0;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        // Hotlines that have just opened (or rung) by themselves
+        var arrived = new List<string>();
+        foreach (var line in lines)
+        {
+            var id = line.Key.Id;
+            seen.Add(id);
+            var before = _states.TryGetValue(id, out var state) ? state : LineState.Idle;
+            _states[id] = line.State;
+            if (before == line.State)
+                continue;
+
+            if (line.State == LineState.Idle)
+            {
+                if (_calling.TryGetValue(id, out var started)
+                    && !_hungUp.Contains(id)
+                    && now - started < RejectedCallLength)
+                {
+                    _busyUntil[id] = now + BusyShownFor;
+                }
+
+                Forget(id);
+                continue;
+            }
+
+            _busyUntil.Remove(id);
+            if (line.State == LineState.Outgoing && before == LineState.Idle)
+            {
+                _calling[id] = now;
+            }
+
+            // A hotline this controller calls opens too, but goes out first
+            if (line.Type == LineType.Hotline
+                && line.State is LineState.Connected or LineState.Incoming
+                && before is LineState.Idle or LineState.Incoming
+                && !_calling.ContainsKey(id))
+            {
+                arrived.Add(id);
+            }
+        }
+
+        foreach (var id in _states.Keys.Where(k => !seen.Contains(k)).ToList())
+        {
+            _states.Remove(id);
+            _busyUntil.Remove(id);
+            Forget(id);
+        }
+
+        foreach (var id in _busyUntil.Where(b => b.Value <= now).Select(b => b.Key).ToList())
+        {
+            _busyUntil.Remove(id);
+        }
+
+        var reject = new List<string>();
+        if (!first)
+        {
+            var connected = lines.Any(l =>
+                l.Type is LineType.Hotline or LineType.Coldline
+                && l.State == LineState.Connected
+                && !arrived.Contains(l.Key.Id)
+                && !_rejected.Contains(l.Key.Id));
+            foreach (var id in arrived)
+            {
+                if (connected)
+                {
+                    reject.Add(id);
+                    _rejected.Add(id);
+                    _hungUp.Add(id);
+                }
+
+                connected = true;
+            }
+        }
+
+        // The queue: the calls that stopped ringing leave it, and those that started join its end
+        var ringing = lines
+            .Where(l => l.State == LineState.Incoming && !_rejected.Contains(l.Key.Id))
+            .Select(l => l.Key.Id)
+            .ToList();
+        _queue.RemoveAll(id => !ringing.Contains(id));
+        _queue.AddRange(ringing.Where(id => !_queue.Contains(id)));
+
+        return reject;
+    }
+
+    // The lines as the rules have them: the rejected calls closed, the busy lines busy, and the inbound calls with their
+    // places in the queue
+    List<CoordinationLine> Show(IReadOnlyList<CoordinationLine> lines)
+    {
+        return lines
+            .Select(l =>
+                _rejected.Contains(l.Key.Id) ? l with { State = LineState.Idle } :
+                l.State == LineState.Idle && _busyUntil.ContainsKey(l.Key.Id) ? l with { Busy = true } :
+                l.State == LineState.Incoming && _queue.IndexOf(l.Key.Id) is >= 0 and var place
+                    ? l with { QueuePosition = place }
+                    : l)
+            .ToList();
+    }
+
+    void Forget(string id)
+    {
+        _calling.Remove(id);
+        _hungUp.Remove(id);
+        _rejected.Remove(id);
+    }
+
+    // vatSys has no way to reject a call, so the hotline, which vatSys has opened, is hung up
+    void Reject(string id, VSCSLine line)
+    {
+        try
+        {
+            if (line.State is VSCSLineStates.Open or VSCSLineStates.Inbound)
+            {
+                Audio.HangUp(line);
+                logger.LogInformation("Rejected the call on {Line}: a line is open", id);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Cannot reject the call on {Line}", id);
+        }
     }
 
     static string UniqueId(Dictionary<string, VSCSLine> existing, string id)
@@ -262,6 +495,7 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, ILogger<VatSysCoordinat
         
         _started = false;
 
+        RestoreTones();
         Audio.VSCSLinesChanged -= OnVatSysLinesChanged;
         foreach (var line in _linesById.Values)
         {
@@ -269,6 +503,15 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, ILogger<VatSysCoordinat
         }
         
         _linesById.Clear();
+
+        _busyEnds?.Dispose();
+        _busyEnds = null;
+        _states.Clear();
+        _calling.Clear();
+        _hungUp.Clear();
+        _rejected.Clear();
+        _busyUntil.Clear();
+        _queue.Clear();
     }
 
     // StopAsync normally stops the provider first, on the UI thread

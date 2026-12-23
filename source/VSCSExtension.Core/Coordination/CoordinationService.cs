@@ -97,11 +97,12 @@ public sealed class CoordinationService : IDisposable
     }
 
     /// <summary>
-    /// Ends every call that is not idle: connected, incoming, or outgoing. This is the END key.
+    /// Ends the calls going on: connected or outgoing. This is the END key. The calls in the queue keep ringing, to be
+    /// answered next.
     /// </summary>
     public async Task HangUpAll(CancellationToken cancellationToken)
     {
-        foreach (var line in GetLines().Where(l => l.State != LineState.Idle))
+        foreach (var line in GetLines().Where(l => l.State is LineState.Connected or LineState.Outgoing))
         {
             await HangUp(line.Key, cancellationToken);
         }
