@@ -64,9 +64,9 @@ public class RemoteHubTests
         var effects = new AudioEffects(new FakeSettingsProvider<EffectsSettings>(), _bus, _time,
             NullLogger<AudioEffects>.Instance);
         var atis = _atisMonitor = new AtisMonitorService(_atis, _bus, NullLogger<AtisMonitorService>.Instance);
-        return new RemoteHub(coordination, calls, _radio, new PushToTalk(_radio), new TransmitHolds(_radio), _session,
-            _selectedPilot, audio, new InputLevelMeter(audio, _bus), playback, afk, alerts, effects, atis, _bus, window,
-            remoteAccess, lineColours);
+        return new RemoteHub(coordination, calls, _radio, new PushToTalk(_radio), new SingleFrequencyTransmitter(_radio),
+            _session, _selectedPilot, audio, new InputLevelMeter(audio, _bus), playback, afk, alerts, effects, atis, _bus,
+            window, remoteAccess, lineColours);
     }
 
     static async Task<JsonElement> Send(RemoteHub hub, string message)
@@ -109,23 +109,6 @@ public class RemoteHubTests
         line.GetProperty("state").GetString().ShouldBe("incoming");
         data.GetProperty("stations")[0].GetProperty("frequency").GetUInt32().ShouldBe(132_200_000u);
         data.GetProperty("transmitting").GetBoolean().ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task GetState_MarksGuardAndUnicom()
-    {
-        _radio.Stations.Add(new RadioStation("1", "BIK", 132_200_000, true, true, false, []));
-        _radio.Stations.Add(new RadioStation(
-            SpecialFrequencies.Id(SpecialFrequency.Guard), "GUARD", 121_500_000, true, false, false, [],
-            SpecialFrequency.Guard));
-        using var hub = CreateHub();
-
-        var reply = await Send(hub, """{"type":"invoke","id":"1","cmd":"state_get"}""");
-
-        var stations = reply.GetProperty("data").GetProperty("stations");
-        stations[0].GetProperty("special").ValueKind.ShouldBe(JsonValueKind.Null);
-        stations[1].GetProperty("id").GetString().ShouldBe("guard");
-        stations[1].GetProperty("special").GetString().ShouldBe("guard");
     }
 
     [Fact]
@@ -472,9 +455,9 @@ public class RemoteHubTests
     }
 
     [Fact]
-    public async Task StationOptions_OfferGuardAndUnicom_AsOther()
+    public async Task StationOptions_OfferTheAdditionalFrequencies()
     {
-        _radio.Options.Add(new StationOption("GUARD", null, 121_500_000, StationSource.Other));
+        _radio.Options.Add(new StationOption("GUARD", null, 121_500_000, StationSource.Additional));
         using var hub = CreateHub();
 
         var options = await Send(hub, """{"type":"invoke","id":"1","cmd":"radio_station_options"}""");
@@ -483,7 +466,7 @@ public class RemoteHubTests
         option.GetProperty("callsign").GetString().ShouldBe("GUARD");
         option.GetProperty("positionId").ValueKind.ShouldBe(JsonValueKind.Null);
         option.GetProperty("frequency").GetUInt32().ShouldBe(121_500_000u);
-        option.GetProperty("source").GetString().ShouldBe("other");
+        option.GetProperty("source").GetString().ShouldBe("additional");
     }
 
     [Fact]
@@ -528,46 +511,48 @@ public class RemoteHubTests
     }
 
     [Fact]
-    public async Task HoldTransmit_IsLetGoOnlyByTheUiHoldingIt()
+    public async Task ATransmission_IsEndedOnlyByTheUiThatBeganIt_OnItsFrequency()
     {
         using var hub = CreateHub();
-        const string hold = """{"type":"invoke","id":"1","cmd":"radio_hold_tx","args":{"id":"guard","value":true}}""";
-        const string release = """{"type":"invoke","id":"2","cmd":"radio_hold_tx","args":{"id":"guard","value":false}}""";
+        const string begin = """{"type":"invoke","id":"1","cmd":"radio_transmit_begin","args":{"id":"1"}}""";
+        const string end = """{"type":"invoke","id":"2","cmd":"radio_transmit_end","args":{"id":"1"}}""";
+        const string endAnother = """{"type":"invoke","id":"3","cmd":"radio_transmit_end","args":{"id":"2"}}""";
 
-        await hub.HandleMessage(hold, "ipad", CancellationToken.None);
-        await hub.HandleMessage(release, "desktop", CancellationToken.None);
-        _radio.Holds.ShouldBe(["guard"]);
+        await hub.HandleMessage(begin, "ipad", CancellationToken.None);
+        await hub.HandleMessage(end, "desktop", CancellationToken.None);
+        await hub.HandleMessage(endAnother, "ipad", CancellationToken.None);
+        _radio.Transmissions.ShouldBe(["begin 1"]);
 
-        await hub.HandleMessage(release, "ipad", CancellationToken.None);
-        await hub.HandleMessage(release, "ipad", CancellationToken.None);
-        _radio.Holds.ShouldBe(["guard", "release"]);
+        await hub.HandleMessage(end, "ipad", CancellationToken.None);
+        await hub.HandleMessage(end, "ipad", CancellationToken.None);
+        _radio.Transmissions.ShouldBe(["begin 1", "end 1"]);
     }
 
     [Fact]
-    public async Task HoldTransmit_IsLetGo_WhenTheUiHoldingItDisconnects()
+    public async Task ATransmission_Ends_WhenTheUiThatBeganItDisconnects()
     {
         using var hub = CreateHub();
 
-        await hub.HandleMessage("""{"type":"invoke","id":"1","cmd":"radio_hold_tx","args":{"id":"7:BIK","value":true}}""",
+        await hub.HandleMessage("""{"type":"invoke","id":"1","cmd":"radio_transmit_begin","args":{"id":"7:BIK"}}""",
             "ipad", CancellationToken.None);
         await hub.ClientDisconnected("desktop");
-        _radio.Holds.ShouldBe(["7:BIK"]);
+        _radio.Transmissions.ShouldBe(["begin 7:BIK"]);
 
         await hub.ClientDisconnected("ipad");
-        _radio.Holds.ShouldBe(["7:BIK", "release"]);
+        _radio.Transmissions.ShouldBe(["begin 7:BIK", "end 7:BIK"]);
     }
 
     [Fact]
-    public async Task HoldTransmit_Refused_HoldsNothing()
+    public async Task ATransmissionRefused_HasNothingToEnd()
     {
         using var hub = CreateHub();
-        _radio.HoldFails = new InvalidOperationException("Release push to talk first");
+        _radio.BeginTransmissionError = new InvalidOperationException("Already transmitting");
 
-        await hub.HandleMessage("""{"type":"invoke","id":"1","cmd":"radio_hold_tx","args":{"id":"guard","value":true}}""",
-            "ipad", CancellationToken.None);
-        await hub.ClientDisconnected("ipad");
+        var reply = await Send(hub, """{"type":"invoke","id":"1","cmd":"radio_transmit_begin","args":{"id":"1"}}""");
+        await hub.ClientDisconnected("");
 
-        _radio.Holds.ShouldBeEmpty();
+        reply.GetProperty("ok").GetBoolean().ShouldBeFalse();
+        _radio.Transmissions.ShouldBeEmpty();
     }
 
     [Fact]

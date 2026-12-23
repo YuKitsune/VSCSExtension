@@ -5,15 +5,16 @@ import AddFrequencyDialog from "../components/AddFrequencyDialog.tsx";
 import Button from "../components/Button.tsx";
 import RemoveFrequencyDialog from "../components/RemoveFrequencyDialog.tsx";
 import {useBlockedFlash} from "../lib/blink.ts";
-import {canAddFrequency, ownStations, specialStations} from "../lib/features/radio.ts";
 import {setReceive, useVscsStore} from "../lib/store.ts";
 import {useTxKey} from "../lib/tx-key.ts";
 import type {RadioStation} from "../lib/types.ts";
 
+/** With this many frequencies, the Add tile goes: the radio panel has room for two columns of them. */
+export const MAX_FREQUENCIES = 8;
+
 /**
  * The VSCS frequencies as VACS frequency objects, down each column from the top and then into the next. Narrower
- * beside the direct access keys (split), as in the vacs client. After the controller's own frequencies, always, Guard
- * and Unicom, then the Add tile while vatSys takes another frequency.
+ * beside the direct access keys (split), as in the vacs client.
  */
 function RadioPage({split = false}: {split?: boolean}) {
     const stations = useVscsStore(state => state.stations);
@@ -28,7 +29,7 @@ function RadioPage({split = false}: {split?: boolean}) {
         // Down each column from the top, then on into the next column. The VSCS does not scroll.
         <div className="relative w-full h-full overflow-hidden">
             <div className="h-full w-max p-1.5 flex flex-col flex-wrap content-start gap-2">
-                {[...ownStations(stations), ...specialStations(stations)].map(station => (
+                {stations.map(station => (
                     <FrequencyObject
                         key={station.id}
                         station={station}
@@ -38,7 +39,9 @@ function RadioPage({split = false}: {split?: boolean}) {
                         onSelect={() => setRemoving(station)}
                     />
                 ))}
-                {canAddFrequency(stations) && <AddFrequencyTile split={split} onClick={() => setAdding(true)} />}
+                {stations.length < MAX_FREQUENCIES && (
+                    <AddFrequencyTile split={split} onClick={() => setAdding(true)} />
+                )}
             </div>
             {stations.length === 0 && (
                 <div className="absolute inset-0 pointer-events-none p-1 flex flex-col justify-center items-center text-slate-600 text-center">
@@ -132,7 +135,7 @@ function FrequencyObject(props: {
             <div className="border border-l-0 border-t-0 border-gray-800 rounded-br-md">
                 <Button
                     // Blue while held, until the transmission starts, as push to talk
-                    color={tx.held && !txActive ? "blue" : station.transmit ? (txActive ? "cornflower" : "emerald") : "gray"}
+                    color={tx.isHeld && !txActive ? "blue" : station.transmit ? (txActive ? "cornflower" : "emerald") : "gray"}
                     className={clsx(
                         "h-full w-full !outline-0 !rounded-none !rounded-br-md flex justify-center items-center font-semibold text-lg touch-none select-none",
                         observer && "text-gray-500",
@@ -181,7 +184,7 @@ export function useRadioPanelWidth(): {ref: RefObject<HTMLDivElement | null>; wi
         return () => observer.disconnect();
     }, []);
 
-    const items = stations.length + (canAddFrequency(stations) ? 1 : 0);
+    const items = stations.length + (stations.length < MAX_FREQUENCIES ? 1 : 0);
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     const space = height - BORDERS_PX - 2 * PADDING_REM * rem + GAP_REM * rem;
     const perColumn = height > 0 ? Math.max(1, Math.floor(space / ((OBJECT_HEIGHT_REM + GAP_REM) * rem))) : 4;

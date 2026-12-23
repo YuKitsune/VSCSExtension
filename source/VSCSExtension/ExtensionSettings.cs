@@ -54,12 +54,25 @@ public sealed class ExtensionSettings
     /// <summary>Pause Media and Duck Discord.</summary>
     public EffectsSettings Effects { get; set; } = new();
 
+    /// <summary>
+    /// Frequencies offered when adding a frequency, beside the stations of the position and the profile. They are no
+    /// stations on the network: each is heard and transmitted on from the transceivers of the controller's own
+    /// frequencies.
+    /// </summary>
+    public List<AdditionalFrequency> AdditionalFrequencies { get; set; } =
+    [
+        new() { Name = "GUARD", Frequency = 121.5m },
+        new() { Name = "UNICOM", Frequency = 122.8m },
+    ];
+
     // The features save from the web server's threads
     static readonly object SaveLock = new();
 
     static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
+        // Edited by hand: "additionalFrequencies" is AdditionalFrequencies
+        PropertyNameCaseInsensitive = true,
         Converters = { new JsonStringEnumConverter() },
     };
 
@@ -81,6 +94,7 @@ public sealed class ExtensionSettings
         settings.Playback ??= new PlaybackSettings();
         settings.Alerts ??= new AlertSettings();
         settings.Effects ??= new EffectsSettings();
+        settings.AdditionalFrequencies ??= [];
 
         if (settings.AllowRemoteAccess && string.IsNullOrWhiteSpace(settings.AccessKey))
         {
@@ -126,4 +140,18 @@ public sealed class ExtensionSettings
             File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
         }
     }
+}
+
+/// <summary>A frequency in <see cref="ExtensionSettings.AdditionalFrequencies"/>.</summary>
+public sealed class AdditionalFrequency
+{
+    /// <summary>The name it is offered and shown by, e.g. GUARD. Unique, and no station's callsign.</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>The frequency in MHz, e.g. 121.5.</summary>
+    public decimal Frequency { get; set; }
+
+    /// <summary>The frequency in Hz, or null if it is not one.</summary>
+    [JsonIgnore]
+    public uint? Hz => Frequency is > 0 and < 1000 ? (uint)Math.Round(Frequency * 1_000_000m) : null;
 }

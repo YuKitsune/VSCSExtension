@@ -10,54 +10,57 @@ using VSCSExtension.Core.Radio.Messages;
 namespace VSCSExtension.VatSys;
 
 /// <summary>
-/// vatSys's VSCS frequencies, through vatSys's public plugin API, with Guard and Unicom, and holding a Tx key.
-/// Publishes <see cref="RadioStationsChanged"/>, <see cref="OwnTransmissionStarted"/> and
-/// <see cref="OwnTransmissionEnded"/>.
+/// vatSys's VSCS frequencies, through vatSys's public plugin API. Publishes <see cref="RadioStationsChanged"/>,
+/// <see cref="OwnTransmissionStarted"/> and <see cref="OwnTransmissionEnded"/>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Guard and Unicom are offered for adding, as other stations (<see cref="StationSource.Other"/>). Added, they are vatSys
-/// frequencies of their own (named GUARD and UNICOM), made by reflection (<see cref="VatSysBridge"/>), at the transceiver
-/// sites of the controller's own frequencies, and never count toward vatSys's eight frequencies: the extension puts
-/// frequencies on vatSys's VSCS itself, counting only the controller's own. Their alias is the controller's primary
-/// frequency, so the network is never told the controller is on 121.500 or 122.800, and frequency text goes out on the
-/// controller's own frequency. When the controller's frequencies or their TX change, Guard and Unicom follow their sites
-/// and primary frequency; with none left, they go. When the extension stops, they stay, as frequencies the controller
-/// added, and the next start takes them on.
+/// The additional frequencies of the settings (<see cref="ExtensionSettings.AdditionalFrequencies"/>) are offered for
+/// adding beside the stations (<see cref="StationSource.Additional"/>). They are no stations on the network, so each is
+/// made as vatSys makes a station's frequency (<see cref="VatSysBridge.NewFrequency"/>), at the transceiver sites of the
+/// controller's other frequencies, and announced to the network as the controller's primary frequency (its alias).
+/// When the frequencies or their TX change, it follows their sites and the primary frequency. On the VSCS, it is a
+/// frequency like any other.
 /// </para>
 /// <para>
-/// Holding a Tx key follows <see cref="Core.Radio.HoldTransmit"/>, which switches TX on every frequency in one change,
-/// and is told when the controller stops transmitting.
+/// Transmitting on one frequency alone follows <see cref="SingleFrequencyTransmission"/>, which switches TX on every
+/// frequency in one change, and is told when the controller stops transmitting.
 /// </para>
 /// </remarks>
-sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> logger)
-    : IRadioProvider, IStartable, IDisposable
+sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
 {
+    readonly IMessageBus _bus;
+    readonly ILogger _logger;
+
+    // The additional frequencies of the settings, by name (as vatSys keeps names, in capitals)
+    readonly IReadOnlyDictionary<string, uint> _additional;
+
     readonly object _gate = new();
 
-    // Only changed on vatSys's UI thread. _snapshot and _transmitting are read from any thread, under _gate.
-    // _frequenciesById: every frequency on vatSys's VSCS, Guard and Unicom by their fixed IDs.
+    // Only changed on vatSys's UI thread. _snapshot and _isTransmitting are read from any thread, under _gate.
     Dictionary<string, VSCSFrequency> _frequenciesById = new();
     IReadOnlyList<RadioStation> _snapshot = [];
-    bool _transmitting;
-    bool _started;
+    bool _isTransmitting;
+    bool _isStarted;
 
-    // Only on vatSys's UI thread: this pressed push to talk, and has not let go yet; a held Tx key keyed the radio
-    bool _pushToTalk;
-    bool _holdKeyed;
+    // Only on vatSys's UI thread: push to talk from this is on; a single-frequency transmission
+    // keyed the radio
+    bool _isPushToTalkActive;
+    bool _isKeyedForTransmission;
 
-    // Holding a Tx key, and refreshing. Only used on vatSys's UI thread.
-    readonly HoldTransmit _hold = new();
+    // Only on vatSys's UI thread
+    readonly SingleFrequencyTransmission _transmission = new();
     Switchboard? _switchboard;
-    bool _refreshing;
-    bool _refreshAgain;
-    bool _followSpecials;
-    bool _removalQueued;
+    bool _isRefreshing;
+    bool _shouldRefreshAgain;
+    bool _shouldFollowFrequencies;
 
-    // What this vatSys lacks for Guard and Unicom and holding a Tx key, or null
-    static readonly Lazy<string?> SpecialsMissing = new(VatSysBridge.ValidateSpecialFrequencies);
+    // What this vatSys lacks for additional frequencies, and for transmitting on one frequency alone, or null
+    static readonly Lazy<string?> AdditionalMissing = new(VatSysBridge.ValidateAdditionalFrequencies);
+    static readonly Lazy<string?> SwitchTransmitMissing = new(VatSysBridge.ValidateSwitchTransmit);
 
-    static bool SpecialsSupported => SpecialsMissing.Value is null;
+    static bool IsAdditionalSupported => AdditionalMissing.Value is null;
+    static bool IsSwitchTransmitSupported => SwitchTransmitMissing.Value is null;
 
     Switchboard Board => _switchboard ??= new Switchboard(this);
 
@@ -71,13 +74,34 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
         return setter is null ? null : value => setter.Invoke(null, [value]);
     });
 
+    public VatSysRadioProvider(IMessageBus bus, ExtensionSettings settings, ILogger<VatSysRadioProvider> logger)
+    {
+        _bus = bus;
+        _logger = logger;
+
+        var additional = new Dictionary<string, uint>(StringComparer.Ordinal);
+        foreach (var frequency in settings.AdditionalFrequencies)
+        {
+            var name = frequency?.Name?.Trim().ToUpperInvariant();
+            if (string.IsNullOrEmpty(name) || frequency!.Hz is not { } hz)
+            {
+                logger.LogWarning("An additional frequency in the settings has no name or frequency: it is left out");
+                continue;
+            }
+
+            additional[name!] = hz;
+        }
+
+        _additional = additional;
+    }
+
     public bool Transmitting
     {
         get
         {
             lock (_gate)
             {
-                return _transmitting;
+                return _isTransmitting;
             }
         }
     }
@@ -85,24 +109,28 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
     /// <summary>Starts following vatSys's frequencies. Call on vatSys's UI thread.</summary>
     public void Start()
     {
-        if (_started)
+        if (_isStarted)
             return;
 
-        _started = true;
+        _isStarted = true;
         Audio.VSCSFrequenciesChanged += OnFrequenciesChanged;
         Audio.TransmittingChanged += OnTransmittingChanged;
         Network.ValidATCChanged += OnValidAtcChanged;
         Network.Connected += OnValidAtcChanged;
 
-        if (SpecialsMissing.Value is { } missing)
+        if (_additional.Count > 0 && AdditionalMissing.Value is { } additionalMissing)
         {
-            logger.LogWarning(
-                "Guard, Unicom and holding a Tx key cannot work with vatSys {Version} ({Missing})",
-                VatSysBridge.VatSysVersion,
-                missing);
+            _logger.LogWarning("The additional frequencies cannot work with vatSys {Version} ({Missing})",
+                VatSysBridge.VatSysVersion, additionalMissing);
         }
 
-        Refresh(followSpecials: true);
+        if (SwitchTransmitMissing.Value is { } switchMissing)
+        {
+            _logger.LogWarning("Transmitting on one frequency alone cannot work with vatSys {Version} ({Missing})",
+                VatSysBridge.VatSysVersion, switchMissing);
+        }
+
+        Refresh(shouldFollowFrequencies: true);
         OnTransmittingChanged(null, EventArgs.Empty);
 
         // Cross-coupling is always on, whatever vatSys started with
@@ -112,7 +140,7 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Cannot turn on cross-coupling");
+            _logger.LogError(ex, "Cannot turn on cross-coupling");
         }
     }
 
@@ -122,7 +150,7 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
     void TurnOnCrossCoupling()
     {
         Audio.GroupFrequencies = true;
-        logger.LogInformation("Cross-coupling is {State}", Audio.GroupFrequencies ? "on" : "off");
+        _logger.LogInformation("Cross-coupling is {State}", Audio.GroupFrequencies ? "on" : "off");
     }
 
     public IReadOnlyList<RadioStation> GetStations()
@@ -164,10 +192,11 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
                 frequency.Receive = true;
             }
 
-            // Guard and Unicom take the controller's frequency as alias first, so the network never sees theirs
-            if (transmit && IsSpecial(frequency))
+            // An additional frequency takes the controller's primary frequency as alias first, so the network never
+            // sees its own
+            if (transmit && IsAdditional(frequency))
             {
-                VatSysBridge.SetAlias(frequency, PrimaryFrequency(OwnFrequencies(), frequency.AliasFrequency));
+                VatSysBridge.SetAlias(frequency, PrimaryFrequency(StationFrequencies(), frequency.AliasFrequency));
             }
 
             frequency.Transmit = transmit;
@@ -176,8 +205,8 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
 
     // First the stations vatSys's own add frequency page offers: the callsigns of the controller's position, its
     // sectors' and its controller info's, then the controller's own callsign, each with its frequency from AFV. Then the
-    // profile's other sectors, by position ID, with their frequencies from Sectors.xml. Then Guard and Unicom. Stations
-    // already on the VSCS are left out.
+    // profile's other sectors, by position ID, with their frequencies from Sectors.xml. Then the additional frequencies.
+    // Those already on the VSCS are left out.
     public async Task<IReadOnlyList<StationOption>> GetStationOptions(CancellationToken cancellationToken)
     {
         var (own, api, loaded) = await VatSysThread.Run(() =>
@@ -216,7 +245,7 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Cannot read the stations' frequencies from AFV");
+                _logger.LogWarning(ex, "Cannot read the stations' frequencies from AFV");
             }
         }
 
@@ -241,15 +270,11 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
                 .OrderBy(s => s.PositionId ?? s.Callsign, StringComparer.OrdinalIgnoreCase)
                 .Select(s => new StationOption(s.Callsign, s.PositionId, s.Frequency, StationSource.Profile)));
 
-            if (SpecialsSupported)
+            if (IsAdditionalSupported)
             {
-                options.AddRange(SpecialFrequencies.All
-                    .Where(special => !loaded.Contains(SpecialFrequencies.Name(special)))
-                    .Select(special => new StationOption(
-                        SpecialFrequencies.Name(special),
-                        null,
-                        SpecialFrequencies.Hz(special),
-                        StationSource.Other)));
+                options.AddRange(_additional
+                    .Where(a => !loaded.Contains(a.Key))
+                    .Select(a => new StationOption(a.Key, null, a.Value, StationSource.Additional)));
             }
 
             return options;
@@ -263,7 +288,7 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
             if (pressed)
             {
                 // Already transmitting (the PTT key is down): leave it to the key, and do not let go of it later
-                if (_pushToTalk || Audio.Transmitting)
+                if (_isPushToTalkActive || Audio.Transmitting)
                     return;
 
                 if (!Network.IsConnected)
@@ -274,7 +299,7 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
                 var setTransmitting = SetTransmitting.Value
                     ?? throw new InvalidOperationException("This version of vatSys does not let the VSCS transmit");
                 setTransmitting(true);
-                _pushToTalk = true;
+                _isPushToTalkActive = true;
             }
             else
             {
@@ -291,8 +316,8 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
             throw new InvalidOperationException("Observers cannot transmit");
     }
 
-    // Connected as an observer: no TX on any frequency, and let go of push to talk and a held Tx key. Call on vatSys's UI
-    // thread.
+    // Connected as an observer: no TX on any frequency, and push to talk and a single-frequency transmission let go.
+    // Call on vatSys's UI thread.
     void OnValidAtcChanged(object? sender, EventArgs e)
     {
         if (!Network.IsConnected || Network.ValidATC)
@@ -301,9 +326,9 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
         try
         {
             ReleasePushToTalk();
-            if (SpecialsSupported)
+            if (_transmission.FrequencyId is { } frequencyId)
             {
-                _hold.Release(Board);
+                _transmission.End(Board, frequencyId);
             }
 
             foreach (var frequency in Audio.VSCSFrequencies.Where(f => f is { Transmit: true }))
@@ -313,47 +338,49 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Cannot stop an observer transmitting");
+            _logger.LogError(ex, "Cannot stop an observer transmitting");
         }
     }
 
     // Call on vatSys's UI thread
     void ReleasePushToTalk()
     {
-        if (!_pushToTalk)
+        if (!_isPushToTalkActive)
             return;
 
-        _pushToTalk = false;
-        if (Audio.Transmitting && !_holdKeyed)
+        _isPushToTalkActive = false;
+        if (Audio.Transmitting && !_isKeyedForTransmission)
         {
             SetTransmitting.Value?.Invoke(false);
         }
     }
 
-    public Task HoldTransmit(string stationId, CancellationToken cancellationToken)
+    public Task BeginTransmission(string stationId, CancellationToken cancellationToken)
     {
         return VatSysThread.Run(() =>
         {
-            EnsureSpecialsSupported();
-            _hold.Hold(Board, stationId);
-            logger.LogInformation("Tx held on {Id}: transmitting there alone", stationId);
+            if (!IsSwitchTransmitSupported)
+                throw new InvalidOperationException("This version of vatSys does not let the VSCS transmit on one frequency alone");
+
+            _transmission.Begin(Board, stationId);
+            _logger.LogInformation("Transmitting on {Id} alone", stationId);
         });
     }
 
-    public Task ReleaseTransmit(CancellationToken cancellationToken)
+    public Task EndTransmission(string stationId, CancellationToken cancellationToken)
     {
         return VatSysThread.Run(() =>
         {
-            if (!SpecialsSupported || _hold.Held is not { } held)
+            if (_transmission.FrequencyId != stationId)
                 return;
 
-            _hold.Release(Board);
-            logger.LogInformation("Tx let go on {Id}", held);
+            _transmission.End(Board, stationId);
+            _logger.LogInformation("Transmitting on {Id} alone ended", stationId);
         });
     }
 
     // Why the controller cannot key the radio now, or null. Call on vatSys's UI thread.
-    static string? CannotKey()
+    static string? CannotKeyReason()
     {
         if (!Network.IsConnected)
             return "Connect to VATSIM to transmit";
@@ -364,24 +391,24 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
         return SetTransmitting.Value is null ? "This version of vatSys does not let the VSCS transmit" : null;
     }
 
-    // A held Tx key keys the radio as push to talk does, apart from it: neither lets go of the other's transmission. Call
-    // on vatSys's UI thread.
-    void SetHoldKeyed(bool keyed)
+    // A single-frequency transmission keys the radio as push to talk does, apart from it: neither lets go of the
+    // other's transmission. Call on vatSys's UI thread.
+    void SetKeyedForTransmission(bool isKeyed)
     {
         var setTransmitting = SetTransmitting.Value
             ?? throw new InvalidOperationException("This version of vatSys does not let the VSCS transmit");
-        if (keyed)
+        if (isKeyed)
         {
             setTransmitting(true);
-            _holdKeyed = true;
+            _isKeyedForTransmission = true;
             return;
         }
 
-        if (!_holdKeyed)
+        if (!_isKeyedForTransmission)
             return;
 
-        _holdKeyed = false;
-        if (Audio.Transmitting && !_pushToTalk)
+        _isKeyedForTransmission = false;
+        if (Audio.Transmitting && !_isPushToTalkActive)
         {
             setTransmitting(false);
         }
@@ -395,7 +422,7 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
 
             // As vatSys's own remove frequency page does. vatSys raises VSCSFrequenciesChanged.
             Audio.RemoveFrequency(frequency);
-            logger.LogInformation("Removed the frequency {Name} ({Frequency})", frequency.Name, frequency.Frequency);
+            _logger.LogInformation("Removed the frequency {Name} ({Frequency})", frequency.Name, frequency.Frequency);
         });
     }
 
@@ -407,80 +434,40 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
             throw new ArgumentException("Enter a station to add");
         }
 
-        if (SpecialFrequencies.TryParseName(name, out var special))
+        return VatSysThread.Run(() =>
         {
-            return VatSysThread.Run(() =>
+            if (_additional.TryGetValue(name, out var hz))
             {
-                EnsureSpecialsSupported();
-                if (SpecialOnVscs(special) is null)
-                {
-                    AddSpecial(special);
-                }
-            });
-        }
+                AddAdditional(name, hz);
+                return;
+            }
 
-        return AddOwnStation(name, group);
-    }
-
-    async Task AddOwnStation(string name, bool group)
-    {
-        var lookUp = await VatSysThread.Run<Task<List<VSCSFrequency>>?>(() =>
-        {
             // vatSys asks Audio for Voice for the station's frequencies, which needs the network
             if (!Network.IsConnected)
             {
                 throw new InvalidOperationException("Connect to VATSIM to add frequencies");
             }
 
-            if (!SpecialsSupported)
-            {
-                // As vatSys's own add frequency page does. The frequencies arrive through VSCSFrequenciesChanged.
-                Audio.LoadFrequency(name, group);
-                logger.LogInformation("Asked vatSys to add the frequencies of {Station} (group: {Group})", name, group);
-                return null;
-            }
-
-            // vatSys's own look-up, as its add frequency page does; vatSys shows its own error if the station is not found
-            return VatSysBridge.LookUpFrequencies(name, group);
-        }).ConfigureAwait(false);
-
-        if (lookUp is null)
-            return;
-
-        var found = await lookUp.ConfigureAwait(false) ?? [];
-        await VatSysThread.Run(() => AddOwn(name, group, found)).ConfigureAwait(false);
+            // As vatSys's own add frequency page does. The frequencies arrive through VSCSFrequenciesChanged.
+            Audio.LoadFrequency(name, group);
+            _logger.LogInformation("Asked vatSys to add the frequencies of {Station} (group: {Group})", name, group);
+        });
     }
 
-    // Puts the controller's own frequencies on vatSys's VSCS as vatSys's add frequency page does (AddVSCSFrequency), with
-    // its errors, but with only the controller's own counting toward its 8: not Guard and Unicom. Call on vatSys's UI
-    // thread.
-    void AddOwn(string station, bool group, IReadOnlyList<VSCSFrequency> found)
+    // Puts an additional frequency on vatSys's VSCS, at the transceiver sites of the stations' frequencies, as vatSys
+    // puts any frequency there. Call on vatSys's UI thread.
+    void AddAdditional(string name, uint hz)
     {
-        var withSites = found.Where(f => VatSysBridge.HasSites([f])).ToList();
-        if (withSites.Count < found.Count)
-        {
-            Errors.Add(new Exception("No tranceivers exist"), "AFV");
-        }
+        if (!IsAdditionalSupported)
+            throw new InvalidOperationException("This version of vatSys does not let the VSCS add additional frequencies");
 
-        var result = VatSysBridge.AddFrequencies(withSites, CountsTowardLimit);
-        LogHandlerErrors(result.Errors, "Something told of vatSys's frequencies changing failed");
-        if (result.TooMany.Count > 0)
-        {
-            Errors.Add(new Exception("Maximum number of frequencies " + VatSysBridge.MaxFrequencies), "VSCS");
-        }
+        var stations = StationFrequencies();
+        if (!VatSysBridge.HasSites(stations))
+            throw new InvalidOperationException($"{name} uses the transceivers of your frequencies: add one of them first");
 
-        logger.LogInformation(
-            "Added the frequencies of {Station} (group: {Group}): {Added}; not added, as vatSys takes {Max} of your own: {TooMany}; without transceivers: {NoSites}",
-            station,
-            group,
-            string.Join(", ", result.Added.Select(f => f.Name)),
-            VatSysBridge.MaxFrequencies,
-            string.Join(", ", result.TooMany.Select(f => f.Name)),
-            found.Count - withSites.Count);
+        VatSysBridge.AddToVscs(VatSysBridge.NewFrequency(name, hz, PrimaryFrequency(stations), stations));
+        _logger.LogInformation("Added the additional frequency {Name} ({Frequency})", name, hz);
     }
-
-    // What counts toward vatSys's 8 frequencies: the controller's own, not Guard and Unicom
-    static bool CountsTowardLimit(VSCSFrequency frequency) => !IsSpecial(frequency);
 
     VSCSFrequency GetFrequency(string stationId)
     {
@@ -490,82 +477,82 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
     }
 
     // vatSys raises these on other threads too: it adds frequencies on a thread pool thread, and Audio for VATSIM sets
-    // Receiving on its own. On the UI thread they run at once. Guard and Unicom follow the list of frequencies and their
-    // TX, not who is transmitting on them, which changes most often.
-    void OnFrequenciesChanged(object? sender, EventArgs e) => _ = VatSysThread.Run(() => Refresh(followSpecials: true));
+    // Receiving on its own. On the UI thread they run at once. The additional frequencies follow the list of frequencies
+    // and their TX, not who is transmitting on them, which changes most often.
+    void OnFrequenciesChanged(object? sender, EventArgs e) =>
+        _ = VatSysThread.Run(() => Refresh(shouldFollowFrequencies: true));
 
-    void OnTransmitChanged(object? sender, EventArgs e) => _ = VatSysThread.Run(() => Refresh(followSpecials: true));
+    void OnTransmitChanged(object? sender, EventArgs e) =>
+        _ = VatSysThread.Run(() => Refresh(shouldFollowFrequencies: true));
 
-    void OnFrequencyChanged(object? sender, EventArgs e) => _ = VatSysThread.Run(() => Refresh(followSpecials: false));
+    void OnFrequencyChanged(object? sender, EventArgs e) =>
+        _ = VatSysThread.Run(() => Refresh(shouldFollowFrequencies: false));
 
     void OnTransmittingChanged(object? sender, EventArgs e)
     {
-        bool transmitting;
+        bool isTransmitting;
         lock (_gate)
         {
-            transmitting = Audio.Transmitting;
-            if (transmitting != _transmitting)
+            isTransmitting = Audio.Transmitting;
+            if (isTransmitting != _isTransmitting)
             {
-                if (transmitting) bus.Publish(new OwnTransmissionStarted());
-                else bus.Publish(new OwnTransmissionEnded());
+                if (isTransmitting) _bus.Publish(new OwnTransmissionStarted());
+                else _bus.Publish(new OwnTransmissionEnded());
             }
 
-            _transmitting = transmitting;
+            _isTransmitting = isTransmitting;
         }
 
-        if (!SpecialsSupported)
-            return;
-
-        // vatSys's PTT keys change it on its input thread. A held Tx key hears of it on the UI thread, with whether the
-        // controller was transmitting then: a short press may be over by the time it does.
+        // vatSys's PTT keys change it on its input thread. A single-frequency transmission hears of it on the UI thread,
+        // with whether the controller was transmitting then: a short one may be over by the time it does.
         _ = VatSysThread.Run(() =>
         {
-            if (!_started)
+            if (!_isStarted)
                 return;
 
             try
             {
-                _hold.TransmittingChanged(Board, transmitting);
+                _transmission.OnTransmittingChanged(Board, isTransmitting);
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Cannot give back the TX after a held Tx key");
+                _logger.LogError(ex, "Cannot give back the TX after transmitting on one frequency alone");
             }
         });
     }
 
-    // Call on vatSys's UI thread. Following Guard and Unicom changes vatSys's frequencies, which raises events that would
+    // Call on vatSys's UI thread. Following the frequencies changes vatSys's frequencies, which raises events that would
     // refresh again: the refresh runs again after this one instead, until nothing changes.
-    void Refresh(bool followSpecials)
+    void Refresh(bool shouldFollowFrequencies)
     {
-        if (!_started)
+        if (!_isStarted)
             return;
 
-        _followSpecials |= followSpecials;
-        if (_refreshing)
+        _shouldFollowFrequencies |= shouldFollowFrequencies;
+        if (_isRefreshing)
         {
-            _refreshAgain = true;
+            _shouldRefreshAgain = true;
             return;
         }
 
-        _refreshing = true;
+        _isRefreshing = true;
         try
         {
             do
             {
-                _refreshAgain = false;
+                _shouldRefreshAgain = false;
                 PublishStations();
 
-                if (_followSpecials)
+                if (_shouldFollowFrequencies)
                 {
-                    _followSpecials = false;
-                    FollowSpecials();
+                    _shouldFollowFrequencies = false;
+                    FollowStationFrequencies();
                 }
-            } while (_refreshAgain && _started);
+            } while (_shouldRefreshAgain && _isStarted);
         }
         finally
         {
-            _refreshing = false;
+            _isRefreshing = false;
         }
     }
 
@@ -585,8 +572,7 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
                 if (frequency is null)
                     continue;
 
-                var special = SpecialOf(frequency);
-                var id = IdOf(frequency, special);
+                var id = IdOf(frequency);
                 if (frequenciesById.ContainsKey(id))
                     continue;
 
@@ -595,13 +581,12 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
                 // Shown by its position ID (SAN), not its callsign (SY-N_APP), as on the real console
                 snapshot.Add(new RadioStation(
                     id,
-                    special is { } s ? SpecialFrequencies.Name(s) : PositionIds.ForFrequency(frequency),
+                    PositionIds.ForFrequency(frequency),
                     frequency.Frequency,
                     frequency.Receive,
                     frequency.Transmit,
                     frequency.Receiving,
-                    frequency.ReceivingCallsigns?.ToArray() ?? [],
-                    special));
+                    frequency.ReceivingCallsigns?.ToArray() ?? []));
             }
 
             _frequenciesById = frequenciesById;
@@ -610,11 +595,11 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
                 _snapshot = snapshot;
             }
 
-            bus.Publish(new RadioStationsChanged(snapshot));
+            _bus.Publish(new RadioStationsChanged(snapshot));
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Cannot read the vatSys frequencies");
+            _logger.LogError(ex, "Cannot read the vatSys frequencies");
         }
     }
 
@@ -632,177 +617,104 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
         frequency.ReceivingChanged -= OnFrequencyChanged;
     }
 
-    // A frequency's ID: Guard's and Unicom's fixed ones, else its frequency and name
-    static string IdOf(VSCSFrequency frequency, SpecialFrequency? special) =>
-        special is { } s ? SpecialFrequencies.Id(s) : $"{frequency.Frequency}:{frequency.Name}";
+    static string IdOf(VSCSFrequency frequency) => $"{frequency.Frequency}:{frequency.Name}";
 
-    static string IdOf(VSCSFrequency frequency) => IdOf(frequency, SpecialOf(frequency));
+    // One of the settings' additional frequencies: by its name and frequency, so those added before a reload are too
+    bool IsAdditional(VSCSFrequency frequency) =>
+        frequency.Name is { } name && _additional.TryGetValue(name, out var hz) && hz == frequency.Frequency;
 
-    // Guard and Unicom are known by their names and frequencies, so those left by an earlier start of the extension are
-    // taken on again
-    static SpecialFrequency? SpecialOf(VSCSFrequency frequency) =>
-        SpecialFrequencies.TryFind(frequency.Name, frequency.Frequency, out var special) ? special : null;
+    // The frequencies of stations on vatSys's VSCS now: not the additional ones
+    List<VSCSFrequency> StationFrequencies() =>
+        Audio.VSCSFrequencies.Where(f => f is not null && !IsAdditional(f)).ToList();
 
-    static bool IsSpecial(VSCSFrequency frequency) => SpecialOf(frequency) is not null;
-
-    // The controller's own frequencies on vatSys's VSCS now: not Guard or Unicom
-    static List<VSCSFrequency> OwnFrequencies() =>
-        Audio.VSCSFrequencies.Where(f => f is not null && !IsSpecial(f)).ToList();
-
-    // Guard or Unicom, while on vatSys's VSCS
-    static VSCSFrequency? SpecialOnVscs(SpecialFrequency special) =>
-        Audio.VSCSFrequencies.FirstOrDefault(f => f is not null && SpecialOf(f) == special);
-
-    static void EnsureSpecialsSupported()
+    // The frequency vatSys tells the network is the controller's: that of its first station frequency with TX on; with
+    // none (an additional frequency transmitting alone), the current one while it is still one of theirs; else their
+    // first. The additional frequencies take it as their alias, so the network keeps seeing it while they transmit.
+    static uint PrimaryFrequency(IReadOnlyList<VSCSFrequency> stations, uint? current = null)
     {
-        if (!SpecialsSupported)
-            throw new InvalidOperationException("This version of vatSys does not let the VSCS use Guard, Unicom or a held Tx key");
-    }
-
-    // Puts Guard or Unicom on vatSys's VSCS, not heard, at the controller's frequencies' transceiver sites. Call on
-    // vatSys's UI thread.
-    void AddSpecial(SpecialFrequency special)
-    {
-        var name = SpecialFrequencies.Name(special);
-        var own = OwnFrequencies();
-        if (!VatSysBridge.HasSites(own))
-            throw new InvalidOperationException($"{name} uses the transceivers of your frequencies: add a frequency first");
-
-        var frequency = VatSysBridge.NewSiteSharingFrequency(
-            name, SpecialFrequencies.Hz(special), PrimaryFrequency(own), own);
-
-        // Not counting toward vatSys's 8, as vatSys's own AddVSCSFrequency would count it
-        var result = VatSysBridge.AddFrequencies([frequency], CountsTowardLimit);
-        LogHandlerErrors(result.Errors, "Something told of vatSys's frequencies changing failed");
-        if (SpecialOnVscs(special) is null)
-            throw new InvalidOperationException($"vatSys did not add {name}");
-
-        logger.LogInformation("Added {Name}", name);
-    }
-
-    // The frequency vatSys tells the network is the controller's: that of its first frequency with TX on; with none
-    // (Guard or Unicom transmitting alone), the current one while it is still the controller's; else its first. Guard
-    // and Unicom take it as their alias, so the network keeps seeing it while they transmit.
-    static uint PrimaryFrequency(IReadOnlyList<VSCSFrequency> own, uint? current = null)
-    {
-        if (own.FirstOrDefault(f => f.Transmit) is { } transmitting)
+        if (stations.FirstOrDefault(f => f.Transmit) is { } transmitting)
             return NetworkFrequency(transmitting);
 
-        if (current is { } c && own.Any(f => NetworkFrequency(f) == c))
+        if (current is { } c && stations.Any(f => NetworkFrequency(f) == c))
             return c;
 
-        return own.FirstOrDefault() is { } first ? NetworkFrequency(first) : VatSysBridge.NoFrequency;
+        return stations.FirstOrDefault() is { } first ? NetworkFrequency(first) : VatSysBridge.NoFrequency;
     }
 
     // As vatSys's GetFSDFrequency: the alias, if there is one
     static uint NetworkFrequency(VSCSFrequency frequency) =>
         frequency.AliasFrequency != VatSysBridge.NoFrequency ? frequency.AliasFrequency : frequency.Frequency;
 
-    // Guard and Unicom follow the controller's frequencies' transceiver sites and primary frequency, and go with the
-    // last of them. Call on vatSys's UI thread.
-    void FollowSpecials()
+    // The additional frequencies follow the transceiver sites and the primary frequency of the stations' frequencies.
+    // With none left, they keep their sites. Call on vatSys's UI thread.
+    void FollowStationFrequencies()
     {
-        if (!SpecialsSupported)
+        if (_additional.Count == 0 || !IsAdditionalSupported)
             return;
 
         try
         {
-            var specials = SpecialFrequencies.All.Select(SpecialOnVscs).OfType<VSCSFrequency>().ToList();
-            if (specials.Count == 0)
+            var additional = Audio.VSCSFrequencies.Where(f => f is not null && IsAdditional(f)).ToList();
+            if (additional.Count == 0)
                 return;
 
-            var own = OwnFrequencies();
-            if (!VatSysBridge.HasSites(own))
+            var stations = StationFrequencies();
+            if (VatSysBridge.HasSites(stations))
             {
-                // Nothing left to hear them with
-                QueueSpecialsRemoval();
-                return;
+                var isMoved = false;
+                foreach (var frequency in additional)
+                {
+                    isMoved |= VatSysBridge.ShareSites(frequency, stations);
+                }
+
+                if (isMoved)
+                {
+                    VatSysBridge.UpdateAfvFrequencies();
+                    _logger.LogInformation("The additional frequencies moved to the transceiver sites of your frequencies");
+                }
             }
 
-            var moved = false;
-            foreach (var special in specials)
-            {
-                moved |= VatSysBridge.ShareSites(special, own);
-            }
-
-            if (moved)
-            {
-                VatSysBridge.UpdateAfvFrequencies();
-                logger.LogInformation("Guard and Unicom moved to the transceiver sites of your frequencies");
-            }
-
-            FollowPrimaryFrequency(specials, own);
+            FollowPrimaryFrequency(additional, stations);
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Cannot keep Guard and Unicom with your frequencies");
+            _logger.LogError(ex, "Cannot keep the additional frequencies with your frequencies");
         }
     }
 
-    // Not while vatSys is raising its event for the last frequency's removal: after it
-    void QueueSpecialsRemoval()
+    // The network sees the controller's primary frequency for the additional frequencies (their alias). When that
+    // changes, vatSys is told again of the TX of one transmitting, so that it tells the network. Call on vatSys's UI
+    // thread.
+    void FollowPrimaryFrequency(IReadOnlyList<VSCSFrequency> additional, IReadOnlyList<VSCSFrequency> stations)
     {
-        if (_removalQueued)
-            return;
-
-        _removalQueued = true;
-        MMI.InvokeOnGUI(() =>
+        foreach (var frequency in additional)
         {
-            _removalQueued = false;
-            if (!_started)
-                return;
-
-            try
-            {
-                if (VatSysBridge.HasSites(OwnFrequencies()))
-                    return;
-
-                foreach (var special in SpecialFrequencies.All)
-                {
-                    if (SpecialOnVscs(special) is { } frequency)
-                    {
-                        Audio.RemoveFrequency(frequency);
-                        logger.LogInformation("Removed {Name}", SpecialFrequencies.Name(special));
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Cannot remove Guard and Unicom");
-            }
-        });
-    }
-
-    // The network sees the controller's primary frequency for Guard and Unicom (their alias). When that changes, vatSys
-    // is told again of the TX of one transmitting, so that it tells the network. Call on vatSys's UI thread.
-    void FollowPrimaryFrequency(IReadOnlyList<VSCSFrequency> specials, IReadOnlyList<VSCSFrequency> own)
-    {
-        foreach (var special in specials)
-        {
-            var alias = PrimaryFrequency(own, special.AliasFrequency);
-            if (alias == special.AliasFrequency)
+            var alias = PrimaryFrequency(stations, frequency.AliasFrequency);
+            if (alias == frequency.AliasFrequency)
                 continue;
 
-            VatSysBridge.SetAlias(special, alias);
-            if (special.Transmit)
+            VatSysBridge.SetAlias(frequency, alias);
+            if (frequency.Transmit)
             {
-                LogHandlerErrors(VatSysBridge.RaiseTransmitChanged(special), "A handler of a frequency's TX failed");
+                LogHandlerErrors(VatSysBridge.RaiseTransmitChanged(frequency));
             }
         }
     }
 
-    // HoldTransmit's one change: TX on these frequencies, and off on every other. Call on vatSys's UI thread.
+    // SingleFrequencyTransmission's one change: TX on these frequencies, and off on every other. Call on vatSys's UI
+    // thread.
     void SwitchTransmit(IReadOnlyCollection<string> frequencyIds)
     {
-        // Everything is found before anything changes. Guard and Unicom first take the controller's frequency as alias.
+        // Everything is found before anything changes. Additional frequencies first take the primary as alias.
         var all = Audio.VSCSFrequencies.Where(f => f is not null).Distinct().ToList();
         var on = frequencyIds
-            .Select(id => all.FirstOrDefault(f => IdOf(f) == id) ?? throw new KeyNotFoundException($"vatSys has no frequency {id}"))
+            .Select(id => all.FirstOrDefault(f => IdOf(f) == id)
+                          ?? throw new KeyNotFoundException($"vatSys has no frequency {id}"))
             .ToList();
-        var own = OwnFrequencies();
-        foreach (var special in on.Where(IsSpecial))
+        var stations = StationFrequencies();
+        foreach (var frequency in on.Where(IsAdditional))
         {
-            VatSysBridge.SetAlias(special, PrimaryFrequency(own, special.AliasFrequency));
+            VatSysBridge.SetAlias(frequency, PrimaryFrequency(stations, frequency.AliasFrequency));
         }
 
         // TX needs RX: a change of its own, before
@@ -811,25 +723,24 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
             frequency.Receive = true;
         }
 
-        var changes = all.Select(f => (f, on.Contains(f))).ToList();
-        LogHandlerErrors(VatSysBridge.SetTransmit(changes), "A handler of a frequency's TX failed");
-        logger.LogInformation(
+        LogHandlerErrors(VatSysBridge.SetTransmit(all.Select(f => (f, on.Contains(f))).ToList()));
+        _logger.LogInformation(
             "TX on {Frequencies}, and off on every other frequency",
             on.Count == 0 ? "none" : string.Join(", ", on.Select(f => f.Name)));
     }
 
-    void LogHandlerErrors(IReadOnlyList<Exception> errors, string message)
+    void LogHandlerErrors(IReadOnlyList<Exception> errors)
     {
         foreach (var error in errors)
         {
-            logger.LogWarning(error, message);
+            _logger.LogWarning(error, "A handler of a frequency's TX failed");
         }
     }
 
     /// <summary>Stops following vatSys's frequencies. Call on vatSys's UI thread.</summary>
     public void Stop()
     {
-        if (!_started)
+        if (!_isStarted)
             return;
 
         // An old build must not leave the controller transmitting
@@ -839,24 +750,21 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Cannot release push to talk");
+            _logger.LogError(ex, "Cannot release push to talk");
         }
 
-        // A held Tx key lets go and the TX the controller had comes back at once. Guard and Unicom stay, as frequencies
-        // the controller added: the next start (a reload) takes them on again.
-        if (SpecialsSupported)
+        // A single-frequency transmission ends, and the TX the controller had comes back at once. Additional
+        // frequencies stay, as frequencies the controller added: the next start (a reload) takes them on again.
+        try
         {
-            try
-            {
-                _hold.Stop(Board);
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Cannot let go of a held Tx key");
-            }
+            _transmission.Stop(Board);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Cannot end the transmission on one frequency alone");
         }
 
-        _started = false;
+        _isStarted = false;
         Audio.VSCSFrequenciesChanged -= OnFrequenciesChanged;
         Audio.TransmittingChanged -= OnTransmittingChanged;
         Network.ValidATCChanged -= OnValidAtcChanged;
@@ -876,21 +784,21 @@ sealed class VatSysRadioProvider(IMessageBus bus, ILogger<VatSysRadioProvider> l
         VatSysThread.Run(Stop);
     }
 
-    /// <summary>vatSys's VSCS as <see cref="Core.Radio.HoldTransmit"/> switches it. Use on vatSys's UI thread only.</summary>
+    /// <summary>vatSys's VSCS as <see cref="SingleFrequencyTransmission"/> switches it. Use on vatSys's UI thread only.</summary>
     sealed class Switchboard(VatSysRadioProvider provider) : IRadioSwitchboard
     {
         public IReadOnlyList<string> Frequencies =>
             Audio.VSCSFrequencies.Where(f => f is not null).Select(IdOf).Distinct().ToList();
 
-        public bool Transmits(string frequencyId) =>
+        public bool IsTransmitOn(string frequencyId) =>
             Audio.VSCSFrequencies.FirstOrDefault(f => f is not null && IdOf(f) == frequencyId) is { Transmit: true };
 
-        public bool Transmitting => Audio.Transmitting;
+        public bool IsTransmitting => Audio.Transmitting;
 
-        public string? CannotTransmit => CannotKey();
+        public string? CannotTransmitReason => CannotKeyReason();
 
         public void SwitchTransmit(IReadOnlyCollection<string> frequencyIds) => provider.SwitchTransmit(frequencyIds);
 
-        public void SetKeyed(bool keyed) => provider.SetHoldKeyed(keyed);
+        public void SetKeyed(bool isKeyed) => provider.SetKeyedForTransmission(isKeyed);
     }
 }

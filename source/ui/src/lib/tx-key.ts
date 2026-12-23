@@ -6,21 +6,22 @@ import type {RadioStation} from "./types.ts";
 /** How long a Tx key is held before it transmits on its frequency alone. */
 export const HOLD_MS = 1000;
 
-const holdTransmit = (stationId: string, value: boolean) => transport.invoke("radio_hold_tx", {id: stationId, value});
+const beginTransmission = (stationId: string) => transport.invoke("radio_transmit_begin", {id: stationId});
+const endTransmission = (stationId: string) => transport.invoke("radio_transmit_end", {id: stationId});
 
 /**
  * A frequency's Tx key. A click turns its TX on or off. Held for HOLD_MS, it transmits on that frequency alone until let
- * go (radio_hold_tx): the extension turns TX on there and off everywhere else, keys the radio, and gives the TX back
- * after. A press shorter than that is a click, and nothing goes out.
+ * go: it begins a transmission on the frequency (radio_transmit_begin), and ends it (radio_transmit_end) when let go. A
+ * press shorter than that is a click, and nothing goes out.
  *
  * As push to talk, it holds the pointer while pressed, so sliding off the key does not lose the release, and lets go if
  * the page is hidden or loses focus, or the key can no longer transmit. If this device drops off the network while
- * holding it, the extension lets go.
+ * holding it, the extension ends the transmission.
  */
-export function useTxKey(station: RadioStation, enabled: boolean) {
-    // Sent radio_hold_tx: the key is held down past HOLD_MS
-    const [held, setHeld] = useState(false);
-    const heldId = useRef<string | undefined>(undefined);
+export function useTxKey(station: RadioStation, isEnabled: boolean) {
+    // Held down past HOLD_MS: transmitting on its frequency alone
+    const [isHeld, setIsHeld] = useState(false);
+    const transmittingId = useRef<string | undefined>(undefined);
     const timer = useRef<number | undefined>(undefined);
     const current = useRef(station);
     current.current = station;
@@ -34,27 +35,29 @@ export function useTxKey(station: RadioStation, enabled: boolean) {
 
     const letGo = () => {
         cancelTimer();
-        const id = heldId.current;
+        const id = transmittingId.current;
         if (id === undefined) return;
-        heldId.current = undefined;
-        setHeld(false);
-        void holdTransmit(id, false).catch(setError);
+        transmittingId.current = undefined;
+        setIsHeld(false);
+        void endTransmission(id).catch(setError);
     };
 
     const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
-        if (event.button !== 0 || !enabled || timer.current !== undefined || heldId.current !== undefined) return;
+        if (event.button !== 0 || !isEnabled || timer.current !== undefined || transmittingId.current !== undefined) {
+            return;
+        }
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
         timer.current = window.setTimeout(() => {
             timer.current = undefined;
             const id = current.current.id;
-            heldId.current = id;
-            setHeld(true);
-            holdTransmit(id, true).catch((e: unknown) => {
-                // Refused (another key held, push to talk down, an observer): nothing to let go of
-                if (heldId.current === id) {
-                    heldId.current = undefined;
-                    setHeld(false);
+            transmittingId.current = id;
+            setIsHeld(true);
+            beginTransmission(id).catch((e: unknown) => {
+                // Refused (already transmitting, an observer): nothing to end
+                if (transmittingId.current === id) {
+                    transmittingId.current = undefined;
+                    setIsHeld(false);
                 }
                 setError(e);
             });
@@ -76,8 +79,8 @@ export function useTxKey(station: RadioStation, enabled: boolean) {
     };
 
     useEffect(() => {
-        if (!enabled) letGo();
-    }, [enabled]);
+        if (!isEnabled) letGo();
+    }, [isEnabled]);
 
     useEffect(() => {
         const onHidden = () => {
@@ -93,7 +96,7 @@ export function useTxKey(station: RadioStation, enabled: boolean) {
     }, []);
 
     return {
-        held,
+        isHeld,
         handlers: {
             onPointerDown,
             onPointerUp,

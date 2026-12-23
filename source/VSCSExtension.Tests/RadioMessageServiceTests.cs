@@ -49,16 +49,6 @@ public sealed class RadioMessageServiceTests : IDisposable
     }
 
     [Fact]
-    public void TheTitle_LeavesOutGuardAndUnicom()
-    {
-        Stations(
-            Station("a", 124_200_000, receive: true, transmit: true),
-            Station("guard", 121_500_000, receive: true, transmit: false) with { Special = SpecialFrequency.Guard });
-
-        _chat.State.Title.ShouldBe("Radio Messages - 124.200");
-    }
-
-    [Fact]
     public void OnlyAController_MaySend()
     {
         var disconnected = _chat.State.CanSend;

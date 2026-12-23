@@ -7,8 +7,7 @@ function InfoGrid() {
     const linked = useVscsStore(state => state.linked);
     const session = useVscsStore(state => state.session);
     const error = useVscsStore(state => state.error);
-    // The controller's own: the network is never told Guard's or Unicom's frequency
-    const primary = useVscsStore(state => state.stations.find(s => s.transmit && !s.special));
+    const primary = useVscsStore(state => state.stations.find(s => s.transmit));
 
     // Without the extension the UI cannot know, so that is not connected either
     const connected = linked && session.connected;
