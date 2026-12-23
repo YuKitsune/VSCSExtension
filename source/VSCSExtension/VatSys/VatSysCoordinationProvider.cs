@@ -30,7 +30,7 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
     public const string ProviderId = "vatsys";
 
     /// <summary>A call this controller makes that closes by itself sooner than this was rejected.</summary>
-    static readonly TimeSpan RejectedCallLength = TimeSpan.FromMilliseconds(250);
+    static readonly TimeSpan RejectedCallLength = TimeSpan.FromMilliseconds(500);
 
     /// <summary>How long a line whose call was rejected shows as busy.</summary>
     static readonly TimeSpan BusyShownFor = TimeSpan.FromSeconds(5);
