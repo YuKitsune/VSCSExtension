@@ -151,3 +151,8 @@ logs/
 # Web UI
 node_modules/
 source/ui/dist/
+
+# Claude Code: share CLAUDE.md and .claude/rules, keep personal and local files out
+.claude/worktrees/
+.claude/settings.local.json
+CLAUDE.local.md
