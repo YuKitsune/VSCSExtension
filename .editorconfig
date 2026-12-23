@@ -24,6 +24,6 @@ csharp_style_expression_bodied_accessors = true
 csharp_style_namespace_declarations = file_scoped
 dotnet_diagnostic.IDE0161.severity = error
 
-# No conditional returns. Stop the IDE from suggesting them (IDE0046); ArchitectureTests bans them.
+# No conditional returns: stop the IDE from suggesting them (IDE0046).
 dotnet_style_prefer_conditional_expression_over_return = false
 dotnet_diagnostic.IDE0046.severity = none

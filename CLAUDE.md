@@ -13,7 +13,7 @@ hotlines/coldlines through vatSys's API, records frequencies for replay, and ser
 - Microsoft.Extensions.DependencyInjection and Logging, VatSysExtensions (hosting, plugin messaging over MediatR).
 - NAudio and Concentus (Opus) for audio. CefSharp hosts the web UI in vatSys.
 - UI: React + TypeScript + Vite + Tailwind in `source/ui`.
-- Tests: xUnit v3, Shouldly, NSubstitute, Microsoft.Extensions.TimeProvider.Testing, Mono.Cecil (architecture tests).
+- Tests: xUnit v3, Shouldly, NSubstitute, Microsoft.Extensions.TimeProvider.Testing.
 - Build: Fallout (`dotnet fallout <target>`, or `.\build.cmd` / `./build.sh`).
 
 ## Layout
@@ -24,7 +24,7 @@ hotlines/coldlines through vatSys's API, records frequencies for replay, and ser
   Shared by all: `Messaging` (the bus), `AudioProcessing` (pure sample in/sample out), and Core's root.
 - `source/VSCSExtension` — the adapters and composition root. `Extension.cs` wires everything; `VatSys/` is the only code
   that touches vatSys; `Hosting/` is the web server; `Windows/` the CefSharp windows; `Media/` Windows media APIs.
-- `source/VSCSExtension.Tests` — tests of Core, plus `ArchitectureTests` and `CodeStyleTests`, which enforce the rules below.
+- `source/VSCSExtension.Tests` — tests of Core (they don't use vatSys, so they run on any OS).
 - `source/ui` — the web UI. `build/` — the Fallout build.
 
 ## Commands
@@ -33,10 +33,7 @@ Run from the repo root.
 
 - `dotnet tool restore` — once.
 - `dotnet fallout Compile` — builds the UI and the extension (needs Windows; downloads vatSys if missing).
-- `dotnet fallout Compile Test` — build, then test. The architecture tests read the most recently built extension
-  assembly: after changing `source/VSCSExtension` they mean something only after a fresh `Compile`, and they fail
-  if there is no build at all.
-- `dotnet test source/VSCSExtension.Tests` — quick loop for Core-only changes.
+- `dotnet fallout Test` (or `dotnet test source/VSCSExtension.Tests`) — the tests.
 - `dotnet fallout InstallExtension --profile-name "<profile>"` — install into vatSys to try it; **Reload** in vatSys's
   Extension Manager picks up a new build.
 - `dotnet fallout InstallPlugin --profile-name "<Profile>"` — install into vatSys as a traditional plugin if the extension host isn't installed. Requires vatSys to restart.
@@ -78,19 +75,17 @@ General .NET conventions apply (Microsoft's C# coding conventions and framework 
   state. Each module registers itself in `<Name>Module.cs` with `AddModule<T>()`; `Extension.cs` only lists modules.
   Inject `TimeProvider` for time and `ILogger<T>` for logging.
 - **No custom C# events in the backend.** Backend notifications are bus messages (see `.claude/rules/core-modules.md`).
-  C# events are for UI/WinForms/WPF code and for subscribing to vatSys's own events. `CodeStyleTests` rule 3 fails
-  on a new event in Core.
+  C# events are for UI/WinForms/WPF code and for subscribing to vatSys's own events.
 - **One behaviour per method.** No `bool` (or enum) parameter that switches what a method does: write two methods
   (`BeginTransmitting(id)` / `EndTransmitting()`, not `SetTransmitting(bool)`). An optional parameter that narrows the
-  same behaviour (which station to transmit on) is fine. `CodeStyleTests` rule 5 fails on a new `bool` parameter on a
-  method (constructors, records and `[Theory]` data are fine).
+  same behaviour (which station to transmit on) is fine.
 - **Bools are facts, not verbs.** Fields, properties, parameters, locals, tuple elements, and methods returning `bool`
   start with `Is`, `Has`, `Did`, `Should`, `Can`, `Will`, ... in the present tense: `IsReceiving`, `HasRecordings`,
   `ShouldRetry`, `IsAllowed(...)`; a bool method may also be `Try...`. Never a bare verb (`Transmit`) or participle
-  (`started`, `enabled`). `CodeStyleTests` rule 4 checks everything declared `bool`. Much existing code breaks this
-  (`RadioStation.Receive`, `AfkChanged.On`): don't copy it, and don't rename it unasked.
-- **No unsafe code and no memory-model tricks** (`CodeStyleTests`, `ArchitectureTests`): no `unsafe`, `fixed`,
-  `stackalloc`, `volatile`, `Volatile.*`, `Thread.VolatileRead`/`VolatileWrite`, `Thread.MemoryBarrier`. A plain field where a stale read is harmless;
+  (`started`, `enabled`). Much existing code breaks this (`RadioStation.Receive`, `AfkChanged.On`): don't copy it, and
+  don't rename it unasked.
+- **No unsafe code and no memory-model tricks**: no `unsafe`, `fixed`, `stackalloc`, `volatile`, `Volatile.*`,
+  `Thread.VolatileRead`/`VolatileWrite`, `Thread.MemoryBarrier`. A plain field where a stale read is harmless;
   otherwise synchronise properly.
 - **Synchronisation.** Use `SemaphoreSlim` when the critical section awaits, needs a timeout or cancellation, or limits
   concurrency (`WaitAsync` + `try`/`finally` `Release`). Use `lock` (on a private `readonly object`) only for short,
@@ -101,12 +96,10 @@ General .NET conventions apply (Microsoft's C# coding conventions and framework 
 - **Disposal.** A type that subscribes, starts something, or holds a resource is `IDisposable` and undoes it in
   `Dispose`. The container disposes singletons in reverse order when the extension stops.
 - **Style** (fails the build via `.editorconfig`): file-scoped namespaces, braces on every block, no redundant `private`.
-  `CodeStyleTests` bans conditional returns (`return x ? a : b`): use an `if`.
+- No conditional returns (`return x ? a : b`): use an `if`.
 - Types are `sealed` unless designed for inheritance; `internal` unless another assembly needs them. Prefer records for
   immutable data. Keep xmldoc short: say what a type or method does, not who calls it.
-- Don't suppress warnings or analyzers, `#pragma` them off, or add to the "known violations" lists in
-  `ArchitectureTests`, `CodeStyleTests` or `CodeStyleTests.Violations.cs`. Those lists only shrink: when you fix
-  something on one, take it off. If a rule seems wrong for a case, stop and ask.
+- Don't suppress warnings or analyzers, or `#pragma` them off. If a rule seems wrong for a case, stop and ask.
 
 ## Language (use these words in code, docs and UI)
 

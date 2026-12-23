@@ -42,8 +42,7 @@ Rules:
 
 ## Talking to vatSys
 
-- Only `VatSys/` uses vatSys's types (enforced by `ArchitectureTests`); only `VatSys/Attachments` (and `VatSysBridge`)
-  use AFV and Mumble. Everything else goes through the Core ports (`IRadioProvider`, `ICoordinationProvider`, ...).
+- Only `VatSys/` uses vatSys's types; only `VatSys/Attachments` (and `VatSysBridge`) use AFV and Mumble. Everything else goes through the Core ports (`IRadioProvider`, `ICoordinationProvider`, ...).
 - Use vatSys's public API first. Reflection into non-public members is a last resort: keep it in one adapter, look the
   member up once, and if it is missing (a vatSys update), log once and leave vatSys alone instead of throwing.
 - vatSys's audio, lines and windows are used from its UI thread only: `VatSysThread.Run`.

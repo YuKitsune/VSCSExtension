@@ -12,9 +12,9 @@ Core is the domain. It has no vatSys, CefSharp or WinForms references, and runs 
 
 - A module is a folder: `<Name>Module.cs` (an `Add<Name>()` extension on `IServiceCollection` that calls
   `AddModule<T>()`), its services, its ports, and `Messages/`.
-- A module may depend only on itself, Core's root, `Messaging`, `AudioProcessing`, and **other modules' `Messages`**
-  (enforced by `ArchitectureTests`). To react to another module, subscribe to its messages; to ask it for something,
-  it should already be publishing the state you need. Don't reach into its services.
+- A module may depend only on itself, Core's root, `Messaging`, `AudioProcessing`, and **other modules' `Messages`**.
+  To react to another module, subscribe to its messages; to ask it for something, it should already be publishing the
+  state you need. Don't reach into its services.
 - `Remote/RemoteHub` is the one adapter to the UI and the only type that may depend on every module.
 - `AudioProcessing` is pure: samples in, samples out, nothing else in Core.
 - A new feature that fits an existing module goes in it. A new module needs a reason a reviewer would accept.
@@ -23,7 +23,7 @@ Core is the domain. It has no vatSys, CefSharp or WinForms references, and runs 
 
 - Notifications between modules are messages on `IMessageBus`, not C# events, callbacks, or direct calls.
 - A message is a `sealed record` (or an `abstract record` base) in the module's `Messages/` folder, immutable, with
-  data only (enforced by `ArchitectureTests`).
+  data only.
 - Name a notification in the past tense for what happened in the domain: `LineCallStarted`, `RecordingCaptured`,
   `AfkChanged`, `RadioStationsChanged`. Name a request in the imperative: `PlayAlertTone`.
 - Carry the facts the subscribers need, not the publisher's internals or UI concerns.
@@ -51,5 +51,4 @@ Core is the domain. It has no vatSys, CefSharp or WinForms references, and runs 
 - Name tests as a sentence describing the behaviour, words joined by underscores at the clauses:
   `TurningItOn_RequestsABreak_AndTurningItOff_EndsIt`, `ReadingAfk_NeverWaits_ForVatSysToSetRequestBreak`.
 - Test through the public surface and the bus (publish a message in, assert on messages out), not private state.
-- Never weaken an assertion, add a sleep, or add to the known-violations lists in `ArchitectureTests`/`CodeStyleTests`
-  to make a test pass.
+- Never weaken an assertion or add a sleep to make a test pass.

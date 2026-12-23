@@ -115,9 +115,7 @@ partial class Build : FalloutBuild
             }
         });
 
-    // After Compile, when both run: the architecture tests read the extension's assembly that Compile builds
     Target Test => _ => _
-        .After(Compile)
         .Executes(() =>
         {
             DotNetTasks.DotNetTest(s => s
