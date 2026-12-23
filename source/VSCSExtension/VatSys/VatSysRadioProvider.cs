@@ -200,9 +200,9 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
     }
 
     // First the stations vatSys's own add frequency page offers: the callsigns of the controller's position, its
-    // sectors' and its controller info's, then the controller's own callsign, each with its frequency from AFV. Then the
-    // profile's other sectors, by position ID, with their frequencies from Sectors.xml. Then the additional frequencies.
-    // Those already on the VSCS are left out.
+    // sectors' and its controller info's, then the controller's own callsign, each with its frequency from AFV. Then every
+    // sector of the profile, by position ID, with its frequency from Sectors.xml: the own position's too, so the profile
+    // has them all. Then the additional frequencies. Those already on the VSCS are left out.
     public async Task<IReadOnlyList<StationOption>> GetStationOptions(CancellationToken cancellationToken)
     {
         var (own, api, loaded) = await VatSysThread.Run(() =>
@@ -245,7 +245,7 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
             }
         }
 
-        // Position IDs, and the rest of the profile's sectors (Sectors.xml) with their own frequencies, are read on
+        // Position IDs, and the profile's sectors (Sectors.xml) with their own frequencies, are read on
         // vatSys's thread
         return await VatSysThread.Run<IReadOnlyList<StationOption>>(() =>
         {
@@ -258,9 +258,8 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
                     StationSource.OwnPosition))
                 .ToList();
 
-            var offered = new HashSet<string>(own, StringComparer.OrdinalIgnoreCase);
             options.AddRange(PositionIds.All()
-                .Where(s => s.Frequency > 0 && !offered.Contains(s.Callsign) && !loaded.Contains(s.Callsign))
+                .Where(s => s.Frequency > 0 && !loaded.Contains(s.Callsign))
                 .GroupBy(s => s.Callsign, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.First())
                 .OrderBy(s => s.PositionId ?? s.Callsign, StringComparer.OrdinalIgnoreCase)

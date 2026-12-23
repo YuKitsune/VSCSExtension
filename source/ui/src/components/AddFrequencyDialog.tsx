@@ -6,14 +6,14 @@ import type {StationOption} from "../lib/types.ts";
 import Button from "./Button.tsx";
 import List from "./telephone/List.tsx";
 
-// The lists the dialog shows: the controller's own position's stations, the profile's other sectors (from
-// Sectors.xml), or the additional frequencies (from the extension's settings)
+// The lists the dialog shows: the controller's own position's stations, every sector of the profile (from Sectors.xml,
+// the own position's included), or the additional frequencies (from the extension's settings)
 type Shown = "own" | "profile" | "additional";
 
 // The characters of a callsign or a position ID (A-Z, 0-9, - and _), and the frequency's point
 const FILTER_CHARACTERS = /^[A-Z0-9_.-]$/;
 
-// Adds a station's frequencies to the VSCS. It opens on the controller's own position's stations. The profile's other
+// Adds a station's frequencies to the VSCS. It opens on the controller's own position's stations. The profile's
 // sectors, a long list, have a filter under the tabs, typed on keys of its own, so a tablet's keyboard does not come up
 // (a computer's keys type into it too). Any number can be chosen, from any list, and are added together.
 function AddFrequencyDialog(props: {onClose: () => void}) {
@@ -259,7 +259,7 @@ function emptyText(shown: Shown, filter: string): string {
         case "own":
             return "None. Your position's stations are all on the VSCS already.";
         case "profile":
-            return "None. The profile has no other sectors with a frequency.";
+            return "None. The profile's sectors with a frequency are all on the VSCS already, or there are none.";
         case "additional":
             return "None. The additional frequencies in VSCSExtension.json are all on the VSCS already, or there are none.";
     }

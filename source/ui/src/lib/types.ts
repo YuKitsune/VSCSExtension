@@ -207,7 +207,7 @@ export type StationOption = {
     positionId: string | null;
     /** Its frequency in Hz, if it is known. */
     frequency: number | null;
-    /** Where it comes from: the controller's own position, the profile's other sectors, or the extension's settings. */
+    /** Where it comes from: the controller's own position, every sector of the profile, or the extension's settings. */
     source: "ownPosition" | "profile" | "additional";
 };
 

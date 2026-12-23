@@ -19,7 +19,7 @@ public enum StationSource
     /// <summary>The controller's own position: its sectors, its controller info, and its callsign.</summary>
     OwnPosition,
 
-    /// <summary>The profile: another sector in its Sectors.xml.</summary>
+    /// <summary>The profile: a sector in its Sectors.xml, the own position's included.</summary>
     Profile,
 
     /// <summary>The extension's settings: an additional frequency, which is no station on the network.</summary>
