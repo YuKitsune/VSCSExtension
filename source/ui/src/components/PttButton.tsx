@@ -53,7 +53,7 @@ function PttButton() {
     return (
         <Button
             color={transmitting ? "cornflower" : held ? "blue" : "cyan"}
-            className={clsx("w-28 text-xl touch-none select-none", !enabled && "text-gray-500")}
+            className={clsx("w-28 shrink-0 text-xl touch-none select-none", !enabled && "text-gray-500")}
             disabled={!enabled}
             onPointerDown={press}
             onPointerUp={release}

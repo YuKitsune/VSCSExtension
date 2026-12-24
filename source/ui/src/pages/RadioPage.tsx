@@ -13,7 +13,7 @@ import type {RadioStation} from "../lib/types.ts";
 /**
  * The VSCS frequencies as VACS frequency objects, down each column from the top and then into the next. Narrower
  * beside the direct access keys (split), as in the vacs client. Only the chosen page's (useRadioPanel), and the Add tile
- * after the last one, unless the pages are full: then the Add key is beside the tabs (RadioTabs).
+ * after the last one.
  */
 function RadioPage({split = false, panel}: {split?: boolean; panel: RadioPanel}) {
     const stations = useVscsStore(state => state.stations);
@@ -21,6 +21,7 @@ function RadioPage({split = false, panel}: {split?: boolean; panel: RadioPanel})
     // A frequency where a station is blocking the controller flashes red
     const blockedFrequencies = useVscsStore(state => shownBlocked(state).frequencies);
     const flash = useBlockedFlash();
+    const [isAdding, setIsAdding] = useState(false);
     const [removing, setRemoving] = useState<RadioStation | undefined>();
 
     return (
@@ -37,8 +38,8 @@ function RadioPage({split = false, panel}: {split?: boolean; panel: RadioPanel})
                         onSelect={() => setRemoving(station)}
                     />
                 ))}
-                {!panel.isFull && panel.page === panel.pageCount - 1 && (
-                    <AddFrequencyTile split={split} onClick={() => panel.setIsAdding(true)} />
+                {panel.hasAddTile && panel.page === panel.pageCount - 1 && (
+                    <AddFrequencyTile split={split} onClick={() => setIsAdding(true)} />
                 )}
             </div>
             {stations.length === 0 && (
@@ -46,7 +47,7 @@ function RadioPage({split = false, panel}: {split?: boolean; panel: RadioPanel})
                     <p>No frequencies.</p>
                 </div>
             )}
-            {panel.isAdding && <AddFrequencyDialog onClose={() => panel.setIsAdding(false)} />}
+            {isAdding && <AddFrequencyDialog onClose={() => setIsAdding(false)} />}
             {removing !== undefined && (
                 <RemoveFrequencyDialog station={removing} onClose={() => setRemoving(undefined)} />
             )}
@@ -163,8 +164,10 @@ const GAP_REM = 0.5;
 const PADDING_REM = 0.375;
 const BORDERS_PX = 3;
 
-// A page has room for at least this many items: two columns in the usual window, more in a short one
-const MIN_PAGE_ITEMS = 8;
+const MAX_COLUMNS = 3;
+
+// As many tabs as fit under three columns. Once their pages are full, the Add tile goes.
+const MAX_PAGES = 5;
 
 export type RadioPanel = {
     /** For an element as high as the panel. */
@@ -176,11 +179,7 @@ export type RadioPanel = {
     /** How many items (the frequencies, and the Add tile) a page has room for. */
     pageSize: number;
     choosePage: (page: number) => void;
-    /** The frequencies fill their pages, with no room for the Add tile, which would be alone on a page of its own. */
-    isFull: boolean;
-    /** The Add frequency dialog is open. */
-    isAdding: boolean;
-    setIsAdding: (isAdding: boolean) => void;
+    hasAddTile: boolean;
 };
 
 /**
@@ -193,7 +192,6 @@ export function useRadioPanel(): RadioPanel {
     const ref = useRef<HTMLDivElement>(null);
     const [height, setHeight] = useState(0);
     const [chosenPage, choosePage] = useState(0);
-    const [isAdding, setIsAdding] = useState(false);
 
     useEffect(() => {
         const element = ref.current;
@@ -207,19 +205,19 @@ export function useRadioPanel(): RadioPanel {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     const space = height - BORDERS_PX - 2 * PADDING_REM * rem + GAP_REM * rem;
     const perColumn = height > 0 ? Math.max(1, Math.floor(space / ((OBJECT_HEIGHT_REM + GAP_REM) * rem))) : 4;
-    const pageColumns = Math.max(2, Math.ceil(MIN_PAGE_ITEMS / perColumn));
-    const pageSize = pageColumns * perColumn;
-    const pageCount = Math.max(1, Math.ceil(stations.length / pageSize));
-    const isFull = stations.length === pageCount * pageSize;
+    const pageSize = MAX_COLUMNS * perColumn;
+    const hasAddTile = stations.length < MAX_PAGES * pageSize;
+    const items = hasAddTile ? stations.length + 1 : stations.length;
+    const pageCount = Math.ceil(items / pageSize);
     // Every page is as wide as the first, so the panel keeps its width as the pages change
-    const count = Math.min(pageColumns, Math.ceil((stations.length + 1) / perColumn));
+    const count = Math.min(MAX_COLUMNS, Math.ceil(items / perColumn));
 
     const width =
         `calc(${count} * ${OBJECT_WIDTH_REM}rem + ${count - 1} * ${GAP_REM}rem` +
         ` + ${2 * PADDING_REM}rem + ${BORDERS_PX}px)`;
     // The page chosen may be gone, as frequencies are removed or the window grows
     const page = Math.min(chosenPage, pageCount - 1);
-    return {ref, width, page, pageCount, pageSize, choosePage, isFull, isAdding, setIsAdding};
+    return {ref, width, page, pageCount, pageSize, choosePage, hasAddTile};
 }
 
 export default RadioPage;

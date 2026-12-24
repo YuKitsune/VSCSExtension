@@ -26,10 +26,6 @@ namespace VSCSExtension.VatSys;
 /// Transmitting on one frequency alone moves TX there for the transmission, in one change, and gives back the TX the
 /// controller had when the transmission is over (when vatSys says it stopped transmitting: a PTT key may still be down).
 /// </para>
-/// <para>
-/// Frequencies are put on vatSys's VSCS as it does, but without its limit of 8 (<see cref="VatSysBridge.AddToVscs"/>).
-/// They stay when the extension stops, as any frequency the controller added: vatSys drives and removes them as its own.
-/// </para>
 /// </remarks>
 sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
 {
@@ -488,24 +484,36 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
             var frequencies = await VatSysBridge.LookUpFrequencies(station, group).ConfigureAwait(false);
             await VatSysThread.Run(() =>
             {
-                // The extension stopped, or the controller disconnected (vatSys then clears its VSCS), meanwhile
                 if (!_isStarted || !Network.IsConnected)
                 {
                     return;
                 }
 
-                foreach (var frequency in frequencies ?? [])
+                frequencies ??= [];
+                foreach (var frequency in frequencies)
                 {
-                    LogHandlerErrors(VatSysBridge.AddToVscs(frequency));
+                    AddToVscs(frequency);
                 }
 
-                _logger.LogInformation("Added the frequencies of {Station}: {Count} are on the VSCS now",
-                    station, Audio.VSCSFrequencies.Count);
+                _logger.LogInformation("Added the frequencies of {Station}", station);
             }).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Cannot add the frequencies of {Station}", station);
+        }
+    }
+
+    // A failed handler of vatSys's event does not stop the frequency from being added, or the next ones
+    void AddToVscs(VSCSFrequency frequency)
+    {
+        try
+        {
+            VatSysBridge.AddToVscs(frequency);
+        }
+        catch (AggregateException ex)
+        {
+            _logger.LogWarning(ex, "A handler of VSCSFrequenciesChanged failed");
         }
     }
 
@@ -524,8 +532,7 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
             throw new InvalidOperationException($"{name} uses the transceivers of your frequencies: add one of them first");
         }
 
-        var frequency = VatSysBridge.NewFrequency(name, hz, PrimaryFrequency(stations), stations);
-        LogHandlerErrors(VatSysBridge.AddToVscs(frequency));
+        AddToVscs(VatSysBridge.NewFrequency(name, hz, PrimaryFrequency(stations), stations));
         _logger.LogInformation("Added the additional frequency {Name} ({Frequency})", name, hz);
     }
 
@@ -785,7 +792,7 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
             VatSysBridge.SetAlias(frequency, alias);
             if (frequency.Transmit)
             {
-                LogHandlerErrors(VatSysBridge.RaiseTransmitChanged(frequency));
+                LogHandlerErrors(() => VatSysBridge.RaiseTransmitChanged(frequency));
             }
         }
     }
@@ -807,17 +814,21 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
             frequency.Receive = true;
         }
 
-        LogHandlerErrors(VatSysBridge.SetTransmit(all.Select(f => (f, on.Contains(f))).ToList()));
+        LogHandlerErrors(() => VatSysBridge.SetTransmit(all.Select(f => (f, on.Contains(f))).ToList()));
         _logger.LogInformation(
             "TX on {Frequencies}, and off on every other frequency",
             on.Count == 0 ? "none" : string.Join(", ", on.Select(f => f.Name)));
     }
 
-    void LogHandlerErrors(IReadOnlyList<Exception> errors)
+    void LogHandlerErrors(Action changeTransmit)
     {
-        foreach (var error in errors)
+        try
         {
-            _logger.LogWarning(error, "A handler of vatSys's frequencies or their TX failed");
+            changeTransmit();
+        }
+        catch (AggregateException ex)
+        {
+            _logger.LogWarning(ex, "A handler of a frequency's TX failed");
         }
     }
 

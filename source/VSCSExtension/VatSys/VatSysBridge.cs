@@ -879,17 +879,16 @@ static class VatSysBridge
         (Task<List<vatsys.VSCSFrequency>>)AfvLookUpFrequencies.Invoke(null, [station, group, false]);
 
     /// <summary>
-    /// Puts the frequency on the VSCS as Audio.AddVSCSFrequency does, but however many are there already. As there, one
-    /// whose name is on the VSCS already is left out, and one with no transceiver sites is refused with vatSys's error.
-    /// Returns the exceptions of VSCSFrequenciesChanged handlers that failed. UI thread only.
+    /// Puts the frequency on the VSCS.
     /// </summary>
-    public static IReadOnlyList<Exception> AddToVscs(vatsys.VSCSFrequency frequency)
+    /// <exception cref="AggregateException">Handlers of VSCSFrequenciesChanged failed. The frequency is added.</exception>
+    public static void AddToVscs(vatsys.VSCSFrequency frequency)
     {
         var audio = AudioInstance.GetValue(null) ?? throw new InvalidOperationException("vatSys's audio is not started");
         if (!HasSites([frequency]))
         {
             vatsys.Errors.Add(new Exception("No tranceivers exist"), "AFV");
-            return [];
+            return;
         }
 
         var onReceiveChanged = (EventHandler)Delegate.CreateDelegate(typeof(EventHandler), audio, AudioReceiveChanged);
@@ -899,7 +898,7 @@ static class VatSysBridge
             var frequencies = (List<vatsys.VSCSFrequency>)AudioFrequencies.GetValue(audio);
             if (frequencies.Any(f => f.Name == frequency.Name))
             {
-                return [];
+                return;
             }
 
             frequencies.Add(frequency);
@@ -907,7 +906,7 @@ static class VatSysBridge
 
         frequency.ReceiveChanged += onReceiveChanged;
         frequency.TransmitChanged += onTransmitChanged;
-        return Raise(AudioFrequenciesChanged.GetValue(null) as EventHandler, audio);
+        RaiseAll([(AudioFrequenciesChanged.GetValue(null) as EventHandler, audio)]);
     }
 
     /// <summary>Whether the frequencies have any transceiver site.</summary>
@@ -992,10 +991,10 @@ static class VatSysBridge
 
     /// <summary>
     /// Sets TX on the frequencies as one change: every field first, and only then the events, so that what vatSys does
-    /// on each (Audio for VATSIM's transceivers, the network's frequencies) only ever sees the final state. Returns the
-    /// exceptions of handlers that failed: every event is raised, whatever fails. UI thread only.
+    /// on each (Audio for VATSIM's transceivers, the network's frequencies) only ever sees the final state. UI thread only.
     /// </summary>
-    public static IReadOnlyList<Exception> SetTransmit(
+    /// <exception cref="AggregateException">Handlers failed. Every event was raised.</exception>
+    public static void SetTransmit(
         IReadOnlyCollection<(vatsys.VSCSFrequency Frequency, bool IsTransmitOn)> changes)
     {
         var changed = changes.Where(c => c.Frequency.Transmit != c.IsTransmitOn).ToList();
@@ -1004,38 +1003,41 @@ static class VatSysBridge
             FrequencyTransmitField.SetValue(frequency, isTransmitOn);
         }
 
-        return changed.SelectMany(c => RaiseTransmitChanged(c.Frequency)).ToList();
+        RaiseAll(changed.Select(c => TransmitChangedOf(c.Frequency)));
     }
 
     /// <summary>
     /// Raises the frequency's TransmitChanged though TX has not changed, so that vatSys tells Audio for VATSIM and the
-    /// network again (after its alias changed). Returns the exceptions of handlers that failed: every handler is called,
-    /// whatever fails. UI thread only.
+    /// network again (after its alias changed). UI thread only.
     /// </summary>
-    public static IReadOnlyList<Exception> RaiseTransmitChanged(vatsys.VSCSFrequency frequency) =>
-        Raise(FrequencyTransmitChanged.GetValue(frequency) as EventHandler, frequency);
+    /// <exception cref="AggregateException">Handlers failed. Every handler was called.</exception>
+    public static void RaiseTransmitChanged(vatsys.VSCSFrequency frequency) => RaiseAll([TransmitChangedOf(frequency)]);
 
-    // Calls every handler of the event, whatever fails, and returns the exceptions of those that did
-    static IReadOnlyList<Exception> Raise(EventHandler? handlers, object sender)
+    static (EventHandler? Handlers, object Sender) TransmitChangedOf(vatsys.VSCSFrequency frequency) =>
+        (FrequencyTransmitChanged.GetValue(frequency) as EventHandler, frequency);
+
+    // Calls every handler of the events, whatever fails, and then throws what failed
+    static void RaiseAll(IEnumerable<(EventHandler? Handlers, object Sender)> events)
     {
-        if (handlers is null)
-        {
-            return [];
-        }
-
         var errors = new List<Exception>();
-        foreach (var handler in handlers.GetInvocationList().Cast<EventHandler>())
+        foreach (var (handlers, sender) in events)
         {
-            try
+            foreach (var handler in handlers?.GetInvocationList().Cast<EventHandler>() ?? [])
             {
-                handler(sender, EventArgs.Empty);
-            }
-            catch (Exception ex)
-            {
-                errors.Add(ex);
+                try
+                {
+                    handler(sender, EventArgs.Empty);
+                }
+                catch (Exception ex)
+                {
+                    errors.Add(ex);
+                }
             }
         }
 
-        return errors;
+        if (errors.Count > 0)
+        {
+            throw new AggregateException(errors);
+        }
     }
 }

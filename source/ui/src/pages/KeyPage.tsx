@@ -1,7 +1,8 @@
-import {type RefObject, useEffect, useRef, useState} from "react";
+import {useRef, useState} from "react";
 import Button from "../components/Button.tsx";
 import Key from "../components/Key.tsx";
 import {usePageKeys} from "../lib/keys.ts";
+import {useSize} from "../lib/size.ts";
 import {useVscsStore} from "../lib/store.ts";
 
 /** The gap between keys, and around them, in rem: as in the vacs client's split view, beside the frequencies. */
@@ -95,27 +96,6 @@ function KeyPage() {
             </div>
         </div>
     );
-}
-
-// The element's size, following it as the window or the zoom changes. 0 until it has been measured. The element only
-// exists once there are keys, so this looks again after each render.
-function useSize(ref: RefObject<HTMLElement | null>) {
-    const [width, setWidth] = useState(0);
-    const [height, setHeight] = useState(0);
-
-    useEffect(() => {
-        const element = ref.current;
-        if (element === null) return;
-
-        const observer = new ResizeObserver(entries => {
-            setWidth(entries[0].contentRect.width);
-            setHeight(entries[0].contentRect.height);
-        });
-        observer.observe(element);
-        return () => observer.disconnect();
-    });
-
-    return {width, height};
 }
 
 export default KeyPage;
