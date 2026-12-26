@@ -177,7 +177,6 @@ export function FrequencyControl({panel}: {panel: RadioPanel}) {
             style={{
                 gridTemplateRows: `repeat(4, ${Math.floor(panel.keyHeight / 2)}px)`,
                 gridTemplateColumns: `repeat(2, ${panel.keyWidth}px)`,
-                gap: `${GAP_REM}rem`,
                 padding: `${PADDING_REM}rem`,
             }}
         >
