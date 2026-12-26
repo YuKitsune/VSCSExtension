@@ -55,7 +55,8 @@ function Vscs() {
             </div>
             <div className="w-full flex-1 min-h-0 flex flex-col">
                 {/* Top Button Row */}
-                <FunctionKeys />
+                {/* The radio panel lines up with it */}
+                <FunctionKeys rowRef={radio.topRowRef} />
                 {/* The panels. Their height sets the radio panel's columns. */}
                 <div ref={radio.ref} className="relative flex flex-row w-full h-[calc(100%-10rem)] gap-1">
                     <MainPageContainer width={radio.width}>

@@ -1,4 +1,5 @@
 import {clsx} from "clsx";
+import type {RefObject} from "react";
 import mission from "../assets/mission.svg";
 import wrenchAndDriver from "../assets/wrench-and-driver.svg";
 import {shownBlocked} from "../lib/features/alerts.ts";
@@ -24,11 +25,11 @@ import Button from "./Button.tsx";
 // The top row of keys from the vacs client (components/FunctionKeys.tsx), with vatSys's Mute Input, Speaker Tones and
 // All to Speaker (AUDIO TO LS) in place of its SUITE PICKUP and TRANS, and MINI in place of CONF. The audio, MINI, settings, AFK, PLAY BACK and SAY AGAIN keys work: the other functions do not exist for vatSys lines yet, so their keys are shown
 // disabled, as VACS shows the ones it does not have.
-function FunctionKeys() {
+function FunctionKeys({rowRef}: {rowRef?: RefObject<HTMLDivElement | null>}) {
     const menu = useVscsStore(state => state.menu);
 
     return (
-        <div className="h-20 w-full flex flex-row gap-2 justify-between py-2 [&>button]:shrink-0">
+        <div ref={rowRef} className="h-20 w-full flex flex-row gap-2 justify-between py-2 [&>button]:shrink-0">
             <Button color="cyan" className="text-slate-400" disabled>
                 PRIO
             </Button>

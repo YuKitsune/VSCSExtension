@@ -22,16 +22,24 @@ const COLUMNS = 3;
 const ROWS = 5;
 const PER_TAB = COLUMNS * ROWS;
 
-/** The largest a key gets, the gap between keys, and the space around them, in rem: as the direct access keys. */
+/**
+ * The tallest a key gets, the gaps between keys (down and across), and the space above and below them, in rem. Down,
+ * as the direct access keys; across, wider. The keys have no space at their sides, so the panel lines up with the top
+ * row of keys.
+ */
 const KEY_REM = 5.5;
 const GAP_REM = 0.375;
+const GAP_ACROSS_REM = 1;
 const PADDING_REM = 0.375;
+
+/** The panel reaches as far right as this key of the top row ends (the 4th, SPEAKER TONES), counted from 1. */
+const ALIGN_WITH_TOP_KEY = 4;
 
 /** The key's text: dark on the frequency colours, as on the real console. */
 const KEY_TEXT = "#303030";
 
 /**
- * The radio panel: the chosen tab's grid of square frequency keys, three columns of five, filled down each column and
+ * The radio panel: the chosen tab's grid of frequency keys, three columns of five, filled down each column and
  * then on into the next, in the VSCS's order. A key with no frequency is blank; pressing it offers to add one. Pressing
  * a frequency's key opens its control window (FrequencyControl), and pressing it again closes it.
  */
@@ -50,10 +58,11 @@ function RadioPage({panel}: {panel: RadioPanel}) {
             <div
                 className="w-min grid grid-flow-col"
                 style={{
-                    gridTemplateRows: `repeat(${ROWS}, ${panel.keySize}px)`,
-                    gridTemplateColumns: `repeat(${COLUMNS}, ${panel.keySize}px)`,
-                    gap: `${GAP_REM}rem`,
-                    padding: `${PADDING_REM}rem`,
+                    gridTemplateRows: `repeat(${ROWS}, ${panel.keyHeight}px)`,
+                    gridTemplateColumns: `repeat(${COLUMNS}, ${panel.keyWidth}px)`,
+                    rowGap: `${GAP_REM}rem`,
+                    columnGap: `${GAP_ACROSS_REM}rem`,
+                    padding: `${PADDING_REM}rem 0`,
                 }}
             >
                 {Array.from({length: PER_TAB}, (_, cell) => {
@@ -87,7 +96,7 @@ function RadioPage({panel}: {panel: RadioPanel}) {
 }
 
 /**
- * A frequency's key, square and split across: the top half in the frequency's colour (receive only, or receive and
+ * A frequency's key, split across: the top half in the frequency's colour (receive only, or receive and
  * transmit, or receiving a transmission, as vatSys's VSCS colours them), the bottom half green while it transmits. Its
  * name and frequency are on top; where it is heard and whether it is cross-coupled below. Framed in the selected colour
  * while its control window is open.
@@ -164,13 +173,12 @@ export function FrequencyControl({panel}: {panel: RadioPanel}) {
         return isAdding ? <AddFrequencyDialog onClose={() => setIsAdding(false)} /> : null;
     }
 
-    const size = panel.keySize;
     return (
         <div
             className="grid border-4 border-blue-700 bg-gray-400 rounded shadow-lg"
             style={{
-                gridTemplateRows: `repeat(${ROWS}, ${size}px)`,
-                gridTemplateColumns: `repeat(2, ${size}px)`,
+                gridTemplateRows: `repeat(${ROWS}, ${panel.keyHeight}px)`,
+                gridTemplateColumns: `repeat(2, ${panel.keyWidth}px)`,
                 gap: `${GAP_REM}rem`,
                 padding: `${PADDING_REM}rem`,
             }}
@@ -300,10 +308,14 @@ function Segment(props: {isOn: boolean; isDisabled?: boolean; onClick?: () => vo
 export type RadioPanel = {
     /** For an element as high as the panel. */
     ref: RefObject<HTMLDivElement | null>;
+    /** For the top row of keys, which the panel lines up with. */
+    topRowRef: RefObject<HTMLDivElement | null>;
     /** The panel's width, as CSS. */
     width: string;
-    /** The size of a key, in px: as large as five rows fit in the panel's height, up to the direct access keys'. */
-    keySize: number;
+    /** A key's width, in px: three across fill the panel. */
+    keyWidth: number;
+    /** A key's height, in px: as tall as five rows fit in the panel's height, up to the direct access keys'. */
+    keyHeight: number;
     /** The tab shown, from 0. */
     page: number;
     choosePage: (page: number) => void;
@@ -312,10 +324,15 @@ export type RadioPanel = {
     select: (id: string | undefined) => void;
 };
 
-/** The radio panel's layout, at the height of the element in the ref, and the tab and frequency chosen. */
+/**
+ * The radio panel's layout, and the tab and frequency chosen: as high as the element in ref, and as wide as the top row
+ * of keys (in topRowRef) up to the end of its 4th key.
+ */
 export function useRadioPanel(): RadioPanel {
     const ref = useRef<HTMLDivElement>(null);
+    const topRowRef = useRef<HTMLDivElement>(null);
     const [height, setHeight] = useState(0);
+    const [alignedWidth, setAlignedWidth] = useState(0);
     const [page, choosePage] = useState(0);
     const [selectedId, select] = useState<string | undefined>();
 
@@ -328,13 +345,31 @@ export function useRadioPanel(): RadioPanel {
         return () => observer.disconnect();
     }, []);
 
+    // The top row spreads its keys across the window, so where the key ends changes with the window's width
+    useEffect(() => {
+        const row = topRowRef.current;
+        if (row === null) return;
+
+        const measure = () => {
+            const key = row.children.item(ALIGN_WITH_TOP_KEY - 1);
+            if (key === null) return;
+            setAlignedWidth(key.getBoundingClientRect().right - row.getBoundingClientRect().left);
+        };
+        const observer = new ResizeObserver(measure);
+        observer.observe(row);
+        return () => observer.disconnect();
+    }, []);
+
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     const largest = KEY_REM * rem;
     const fitting = (height - 2 * PADDING_REM * rem - (ROWS - 1) * GAP_REM * rem) / ROWS;
-    const keySize = height > 0 ? Math.max(1, Math.min(largest, Math.floor(fitting))) : largest;
-    const width = `calc(${COLUMNS} * ${keySize}px + ${(COLUMNS - 1) * GAP_REM + 2 * PADDING_REM}rem)`;
+    const keyHeight = height > 0 ? Math.max(1, Math.min(largest, Math.floor(fitting))) : largest;
+    // Until the top row is measured, square keys
+    const gaps = (COLUMNS - 1) * GAP_ACROSS_REM * rem;
+    const keyWidth = alignedWidth > 0 ? Math.max(1, Math.floor((alignedWidth - gaps) / COLUMNS)) : keyHeight;
+    const width = `${COLUMNS * keyWidth + gaps}px`;
 
-    return {ref, width, keySize, page, choosePage, selectedId, select};
+    return {ref, topRowRef, width, keyWidth, keyHeight, page, choosePage, selectedId, select};
 }
 
 /** The frequencies on a tab of the radio panel. */
