@@ -24,7 +24,7 @@ import {useBrowserZoom} from "./lib/zoom.ts";
 import MiniPage from "./pages/MiniPage.tsx";
 import KeyPage from "./pages/KeyPage.tsx";
 import PlaybackPage from "./pages/PlaybackPage.tsx";
-import RadioPage, {useRadioPanelWidth} from "./pages/RadioPage.tsx";
+import RadioPage, {useRadioPanel} from "./pages/RadioPage.tsx";
 import SettingsPage from "./pages/SettingsPage.tsx";
 import TelephonePage from "./pages/TelephonePage.tsx";
 
@@ -46,7 +46,7 @@ function Vscs() {
     const menu = useVscsStore(state => state.menu);
     // A call is being replayed, from the SAY AGAIN key or PLAY BACK (playing or paused)
     const playing = useVscsStore(state => state.playback?.playing != null);
-    const radio = useRadioPanelWidth();
+    const radio = useRadioPanel();
 
     return (
         <div className="h-full flex flex-col">
@@ -60,7 +60,7 @@ function Vscs() {
                 {/* The panels. Their height sets the radio panel's columns. */}
                 <div ref={radio.ref} className="relative flex flex-row w-full h-[calc(100%-10rem)] pl-1 gap-1">
                     <MainPageContainer width={radio.width}>
-                        <RadioPage split />
+                        <RadioPage split panel={radio} />
                     </MainPageContainer>
                     <MainPageContainer>
                         <KeyPage />
@@ -95,7 +95,7 @@ function Vscs() {
                 {/* Bottom Row: each panel's tabs under it, then END under the filters and the calls */}
                 <div className="h-20 w-full py-2 pl-1 flex flex-row gap-1">
                     <div className="h-full shrink-0" style={{width: radio.width}}>
-                        <RadioTabs />
+                        <RadioTabs panel={radio} />
                     </div>
                     <div className="h-full flex-1 min-w-0 pr-2 flex flex-row justify-between gap-3">
                         <DirectAccessTabs />

@@ -750,15 +750,13 @@ static class VatSysBridge
     public static void UpdateAfvFrequencies() => AfvUpdateFrequencies.Invoke(null, null);
 
     // Optional: additional frequencies, which are no Audio for VATSIM stations. vatSys makes one as it makes a station's
-    // (VSCSFrequency(name, Hz, alias)), here at the transceiver sites of other frequencies, and puts it on the VSCS with its
-    // own Audio.AddVSCSFrequency, as for any frequency. If any of this changes, there are no additional frequencies.
+    // (VSCSFrequency(name, Hz, alias)), here at the transceiver sites of other frequencies. If any of this changes, or
+    // what AddToVscs needs, there are no additional frequencies.
     static readonly ConstructorInfo AliasedFrequencyConstructor = typeof(vatsys.VSCSFrequency)
         .GetConstructor(Inst, null, [typeof(string), typeof(uint), typeof(uint)], null)!;
     // The frequency vatSys tells the network for it, and sends its text on (GetFSDFrequency)
     static readonly MethodInfo FrequencyAliasSetter = typeof(vatsys.VSCSFrequency)
         .GetProperty(nameof(vatsys.VSCSFrequency.AliasFrequency), Inst)?.GetSetMethod(true)!;
-    static readonly MethodInfo AudioAddFrequency = typeof(vatsys.Audio)
-        .GetMethod("AddVSCSFrequency", Inst, null, [typeof(vatsys.VSCSFrequency), typeof(bool)], null)!;
 
     /// <summary>vatSys's "no frequency" (VSCSFrequency.None), which as an alias means none.</summary>
     public const uint NoFrequency = 199_998_000;
@@ -782,16 +780,6 @@ static class VatSysBridge
         if (FrequencyAliasSetter == null)
         {
             missing.Add("VSCSFrequency.AliasFrequency");
-        }
-
-        if (AudioInstance?.FieldType != typeof(vatsys.Audio))
-        {
-            missing.Add("Audio.Instance");
-        }
-
-        if (AudioAddFrequency == null)
-        {
-            missing.Add("Audio.AddVSCSFrequency");
         }
 
         if (AfvUpdateFrequencies == null)
@@ -819,22 +807,106 @@ static class VatSysBridge
         return made;
     }
 
+    // Optional: adding frequencies without vatSys's limit of 8. The limit is a check in Audio.AddVSCSFrequency and nothing
+    // else: vatSys's list, its transceivers and Audio for VATSIM's receivers take any number. So the rest of what
+    // AddVSCSFrequency does is done here: add to the list under its lock, hook the handlers that tell Audio for VATSIM
+    // and the network of its RX and TX, and raise VSCSFrequenciesChanged. If any of this changes, vatSys adds the
+    // stations' frequencies itself, with its limit.
+    static readonly FieldInfo AudioFrequencies = typeof(vatsys.Audio).GetField("vscsFrequencies", Inst)!;
+    static readonly FieldInfo AudioFrequenciesLock = typeof(vatsys.Audio).GetField("vscsLock", Stat)!;
+    static readonly FieldInfo AudioFrequenciesChanged = typeof(vatsys.Audio)
+        .GetField(nameof(vatsys.Audio.VSCSFrequenciesChanged), Stat)!;
+    static readonly MethodInfo AudioReceiveChanged = typeof(vatsys.Audio)
+        .GetMethod("Freq_ReceiveChanged", Inst, null, [typeof(object), typeof(EventArgs)], null)!;
+    static readonly MethodInfo AudioTransmitChanged = typeof(vatsys.Audio)
+        .GetMethod("Freq_TransmitChanged", Inst, null, [typeof(object), typeof(EventArgs)], null)!;
+    static readonly MethodInfo AfvLookUpFrequencies = typeof(vatsys.AFV)
+        .GetMethod("GetVSCSFrequencies", Stat, null, [typeof(string), typeof(bool), typeof(bool)], null)!;
+
+    /// <summary>Returns null when frequencies can be added without vatSys's limit, otherwise what is missing.</summary>
+    public static string? ValidateAddToVscs()
+    {
+        var missing = new List<string>();
+        if (AudioInstance?.FieldType != typeof(vatsys.Audio))
+        {
+            missing.Add("Audio.Instance");
+        }
+
+        if (AudioFrequencies?.FieldType != typeof(List<vatsys.VSCSFrequency>))
+        {
+            missing.Add("Audio.vscsFrequencies");
+        }
+
+        if (AudioFrequenciesLock?.FieldType != typeof(object))
+        {
+            missing.Add("Audio.vscsLock");
+        }
+
+        if (AudioFrequenciesChanged?.FieldType != typeof(EventHandler))
+        {
+            missing.Add("Audio.VSCSFrequenciesChanged");
+        }
+
+        if (AudioReceiveChanged == null)
+        {
+            missing.Add("Audio.Freq_ReceiveChanged");
+        }
+
+        if (AudioTransmitChanged == null)
+        {
+            missing.Add("Audio.Freq_TransmitChanged");
+        }
+
+        if (AfvLookUpFrequencies?.ReturnType != typeof(Task<List<vatsys.VSCSFrequency>>))
+        {
+            missing.Add("AFV.GetVSCSFrequencies");
+        }
+
+        if (FrequencyStationTransceivers?.PropertyType != typeof(List<GeoVR.Shared.StationTransceiverDto>)
+            || FrequencyStationTransceivers.GetGetMethod(true) == null)
+        {
+            missing.Add("VSCSFrequency.StationTransceivers");
+        }
+
+        return missing.Count == 0 ? null : string.Join(", ", missing);
+    }
+
     /// <summary>
-    /// Puts the frequency on the VSCS as vatSys's add frequency page does (Audio.AddVSCSFrequency), with vatSys's own
-    /// checks and errors (its most frequencies, a name already there). vatSys raises VSCSFrequenciesChanged. UI thread
-    /// only.
+    /// Looks up a station's frequencies, with their transceiver sites, as vatSys's add frequency page does before it adds
+    /// them. vatSys shows its own error if there is no such station.
     /// </summary>
+    public static Task<List<vatsys.VSCSFrequency>> LookUpFrequencies(string station, bool group) =>
+        (Task<List<vatsys.VSCSFrequency>>)AfvLookUpFrequencies.Invoke(null, [station, group, false]);
+
+    /// <summary>
+    /// Puts the frequency on the VSCS.
+    /// </summary>
+    /// <exception cref="AggregateException">Handlers of VSCSFrequenciesChanged failed. The frequency is added.</exception>
     public static void AddToVscs(vatsys.VSCSFrequency frequency)
     {
         var audio = AudioInstance.GetValue(null) ?? throw new InvalidOperationException("vatSys's audio is not started");
-        try
+        if (!HasSites([frequency]))
         {
-            AudioAddFrequency.Invoke(audio, [frequency, false]);
+            vatsys.Errors.Add(new Exception("No tranceivers exist"), "AFV");
+            return;
         }
-        catch (TargetInvocationException ex) when (ex.InnerException is not null)
+
+        var onReceiveChanged = (EventHandler)Delegate.CreateDelegate(typeof(EventHandler), audio, AudioReceiveChanged);
+        var onTransmitChanged = (EventHandler)Delegate.CreateDelegate(typeof(EventHandler), audio, AudioTransmitChanged);
+        lock (AudioFrequenciesLock.GetValue(null))
         {
-            throw ex.InnerException;
+            var frequencies = (List<vatsys.VSCSFrequency>)AudioFrequencies.GetValue(audio);
+            if (frequencies.Any(f => f.Name == frequency.Name))
+            {
+                return;
+            }
+
+            frequencies.Add(frequency);
         }
+
+        frequency.ReceiveChanged += onReceiveChanged;
+        frequency.TransmitChanged += onTransmitChanged;
+        RaiseAll([(AudioFrequenciesChanged.GetValue(null) as EventHandler, audio)]);
     }
 
     /// <summary>Whether the frequencies have any transceiver site.</summary>
@@ -919,10 +991,10 @@ static class VatSysBridge
 
     /// <summary>
     /// Sets TX on the frequencies as one change: every field first, and only then the events, so that what vatSys does
-    /// on each (Audio for VATSIM's transceivers, the network's frequencies) only ever sees the final state. Returns the
-    /// exceptions of handlers that failed: every event is raised, whatever fails. UI thread only.
+    /// on each (Audio for VATSIM's transceivers, the network's frequencies) only ever sees the final state. UI thread only.
     /// </summary>
-    public static IReadOnlyList<Exception> SetTransmit(
+    /// <exception cref="AggregateException">Handlers failed. Every event was raised.</exception>
+    public static void SetTransmit(
         IReadOnlyCollection<(vatsys.VSCSFrequency Frequency, bool IsTransmitOn)> changes)
     {
         var changed = changes.Where(c => c.Frequency.Transmit != c.IsTransmitOn).ToList();
@@ -931,34 +1003,41 @@ static class VatSysBridge
             FrequencyTransmitField.SetValue(frequency, isTransmitOn);
         }
 
-        return changed.SelectMany(c => RaiseTransmitChanged(c.Frequency)).ToList();
+        RaiseAll(changed.Select(c => TransmitChangedOf(c.Frequency)));
     }
 
     /// <summary>
     /// Raises the frequency's TransmitChanged though TX has not changed, so that vatSys tells Audio for VATSIM and the
-    /// network again (after its alias changed). Returns the exceptions of handlers that failed: every handler is called,
-    /// whatever fails. UI thread only.
+    /// network again (after its alias changed). UI thread only.
     /// </summary>
-    public static IReadOnlyList<Exception> RaiseTransmitChanged(vatsys.VSCSFrequency frequency)
+    /// <exception cref="AggregateException">Handlers failed. Every handler was called.</exception>
+    public static void RaiseTransmitChanged(vatsys.VSCSFrequency frequency) => RaiseAll([TransmitChangedOf(frequency)]);
+
+    static (EventHandler? Handlers, object Sender) TransmitChangedOf(vatsys.VSCSFrequency frequency) =>
+        (FrequencyTransmitChanged.GetValue(frequency) as EventHandler, frequency);
+
+    // Calls every handler of the events, whatever fails, and then throws what failed
+    static void RaiseAll(IEnumerable<(EventHandler? Handlers, object Sender)> events)
     {
-        if (FrequencyTransmitChanged.GetValue(frequency) is not EventHandler handlers)
-        {
-            return [];
-        }
-
         var errors = new List<Exception>();
-        foreach (var handler in handlers.GetInvocationList().Cast<EventHandler>())
+        foreach (var (handlers, sender) in events)
         {
-            try
+            foreach (var handler in handlers?.GetInvocationList().Cast<EventHandler>() ?? [])
             {
-                handler(frequency, EventArgs.Empty);
-            }
-            catch (Exception ex)
-            {
-                errors.Add(ex);
+                try
+                {
+                    handler(sender, EventArgs.Empty);
+                }
+                catch (Exception ex)
+                {
+                    errors.Add(ex);
+                }
             }
         }
 
-        return errors;
+        if (errors.Count > 0)
+        {
+            throw new AggregateException(errors);
+        }
     }
 }
