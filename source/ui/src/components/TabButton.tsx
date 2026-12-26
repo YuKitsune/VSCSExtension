@@ -3,9 +3,9 @@ import {VSCS_COLOURS} from "../lib/vscs-colours.ts";
 
 // A tab from the vacs client (components/ui/TabButton.tsx), flat. It reaches across the gap into the page it belongs to:
 // up from below it (side "bottom"), or left from its right (side "right"). The others lie under the page (the pages are
-// z-10), so they seem to come out from beneath its edge. The chosen tab, in the selected colour, lies over the page and
-// its border, with no edge on the page's side (the outline there is clipped off: it reaches 2px past the border to allow
-// for that). Unless a menu covers the page, when no tab is chosen. Tabs along the bottom narrow to fit.
+// z-10), so they seem to come out from beneath its edge. The chosen tab lies over the page and its border, flat in the
+// selected colour, with no bevel or outline. Unless a menu covers the page, when no tab is chosen. Tabs along the bottom
+// narrow to fit.
 function TabButton(props: {
     label: string;
     active: boolean;
@@ -29,18 +29,16 @@ function TabButton(props: {
         <div className={clsx("relative", right ? "shrink-0 flex-1 min-h-0 max-h-20 w-full" : "w-24 min-w-0 h-full")}>
             <button
                 className={clsx(
-                    "absolute font-semibold leading-5 border-4 outline outline-2 outline-gray-700 -outline-offset-2 px-1.5",
+                    "absolute font-semibold leading-5 border-4 px-1.5",
                     "flex flex-col justify-center items-center",
                     right
                         ? "-left-[calc(0.25rem+4px)] w-[calc(100%+0.25rem+4px)] h-full rounded-r-lg border-l-0"
                         : "-top-[calc(0.5rem+4px)] h-[calc(100%+0.5rem+4px)] w-full rounded-b-lg border-t-0",
                     isJoined
-                        ? clsx(
-                              "z-20 border-transparent text-white",
-                              right ? "[clip-path:inset(0_0_0_2px)]" : "[clip-path:inset(2px_0_0_0)]",
-                          )
+                        ? "z-20 border-transparent text-white"
                         : clsx(
-                              "z-0 border-r-gray-700 border-b-gray-700 active:border-r-gray-100 active:border-b-gray-100",
+                              "z-0 outline outline-2 outline-gray-700 -outline-offset-2",
+                              "border-r-gray-700 border-b-gray-700 active:border-r-gray-100 active:border-b-gray-100",
                               background === undefined && "bg-gray-300",
                               right
                                   ? "border-t-gray-100 active:border-t-gray-700"
