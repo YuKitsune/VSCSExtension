@@ -67,7 +67,7 @@ function Vscs() {
                     </MainPageContainer>
                     <FilterTabs />
                     {/* Right Button Row */}
-                    <div className="w-24 h-full shrink-0 pl-2 pb-6 flex flex-col justify-between overflow-hidden">
+                    <div className="w-[5.5rem] h-full shrink-0 pl-2 pb-6 flex flex-col justify-between overflow-hidden">
                         <Button
                             color={menu === "telephone" ? "selected" : "cyan"}
                             className="w-full h-16 shrink-0 flex justify-center items-center"
@@ -84,13 +84,13 @@ function Vscs() {
                     )}
                     {/* A menu covers the panels and their filters, as in the vacs client */}
                     {(menu === "settings" || menu === "telephone") && (
-                        <div className="absolute inset-y-0 left-0 right-[6.25rem] z-30 flex">
+                        <div className="absolute inset-y-0 left-0 right-[5.75rem] z-30 flex">
                             {menu === "settings" ? <SettingsPage /> : <TelephonePage />}
                         </div>
                     )}
                     {/* PLAY BACK is a window over the panels, which stay usable around it */}
                     {menu === "playback" && (
-                        <div className="absolute inset-y-0 left-0 right-[6.25rem] z-30 flex justify-center items-start pointer-events-none">
+                        <div className="absolute inset-y-0 left-0 right-[5.75rem] z-30 flex justify-center items-start pointer-events-none">
                             <div className="w-[46rem] max-w-full h-[36rem] max-h-full flex pointer-events-auto shadow-lg">
                                 <PlaybackPage />
                             </div>
