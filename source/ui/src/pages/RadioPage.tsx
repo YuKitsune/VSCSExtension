@@ -97,7 +97,7 @@ function RadioPage({panel}: {panel: RadioPanel}) {
 
 /**
  * A frequency's key, split across: the top half in the frequency's colour (receive only, or receive and
- * transmit, or receiving a transmission, as vatSys's VSCS colours them), the bottom half green while it transmits. Its
+ * transmit, or receiving a transmission, as vatSys's VSCS colours them), the bottom half green while Rx or Tx is on. Its
  * name and frequency are on top; where it is heard and whether it is cross-coupled below. Framed in the selected colour
  * while its control window is open.
  */
@@ -116,7 +116,7 @@ function RadioKey(props: {
     else if (station.transmit) top = VSCS_COLOURS.activeFrequency;
     else if (station.receive) top = VSCS_COLOURS.frequencyWarning;
 
-    const bottom = station.transmit ? VSCS_COLOURS.activeFrequency : undefined;
+    const bottom = station.receive || station.transmit ? VSCS_COLOURS.activeFrequency : undefined;
 
     return (
         <button
