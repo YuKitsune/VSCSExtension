@@ -155,10 +155,10 @@ function nameTextSize(length: number): string {
 }
 
 /**
- * A frequency's control window, beside the radio panel: DEL removes the frequency; Rx and Tx turn receiving and
- * transmitting on or off (holding Tx transmits on it alone); ADD offers to add frequencies; COUPLE turns cross-coupling
- * on or off (for every frequency, as vatSys does). M and S, and LSP (a loudspeaker for one frequency, which vatSys does
- * not have), are not simulated: LSP shows whether AUDIO TO LS sends every frequency to the loudspeaker.
+ * A frequency's control window, beside the radio panel, two keys across and four down: DEL removes the frequency; Rx and
+ * Tx turn receiving and transmitting on or off (holding Tx transmits on it alone); ADD offers to add frequencies; COUPLE
+ * turns cross-coupling on or off (for every frequency, as vatSys does). LSP (a loudspeaker for one frequency, which
+ * vatSys does not have) is not simulated: it shows whether AUDIO TO LS sends every frequency to the loudspeaker.
  */
 export function FrequencyControl({panel}: {panel: RadioPanel}) {
     const station = useVscsStore(state => state.stations.find(s => s.id === panel.selectedId));
@@ -177,7 +177,7 @@ export function FrequencyControl({panel}: {panel: RadioPanel}) {
         <div
             className="grid border-4 border-blue-700 bg-gray-400 rounded shadow-lg"
             style={{
-                gridTemplateRows: `repeat(${ROWS}, ${panel.keyHeight}px)`,
+                gridTemplateRows: `repeat(4, ${panel.keyHeight}px)`,
                 gridTemplateColumns: `repeat(2, ${panel.keyWidth}px)`,
                 gap: `${GAP_REM}rem`,
                 padding: `${PADDING_REM}rem`,
@@ -193,7 +193,18 @@ export function FrequencyControl({panel}: {panel: RadioPanel}) {
             >
                 DEL
             </Button>
-            <NotSimulatedKey label="M S" />
+            {/* vatSys has one loudspeaker, for every frequency at once (AUDIO TO LS) */}
+            <SegmentedKey label="LSP">
+                <Segment isOn={isOnSpeaker} isDisabled>
+                    1
+                </Segment>
+                <Segment isOn={false} isDisabled>
+                    2
+                </Segment>
+                <Segment isOn={!isOnSpeaker} isDisabled>
+                    OFF
+                </Segment>
+            </SegmentedKey>
 
             <div className="w-full h-full rounded bg-gray-300 border-[3px] border-gray-400 flex flex-col justify-center items-center font-semibold leading-5">
                 <p className="text-sm max-w-full truncate">{station.name}</p>
@@ -215,20 +226,6 @@ export function FrequencyControl({panel}: {panel: RadioPanel}) {
             <Button color="gray" className="w-full h-full rounded" onClick={() => setIsAdding(true)}>
                 ADD
             </Button>
-            <NotSimulatedKey label="M S" />
-
-            {/* vatSys has one loudspeaker, for every frequency at once (AUDIO TO LS) */}
-            <SegmentedKey label="LSP">
-                <Segment isOn={isOnSpeaker} isDisabled>
-                    1
-                </Segment>
-                <Segment isOn={false} isDisabled>
-                    2
-                </Segment>
-                <Segment isOn={!isOnSpeaker} isDisabled>
-                    OFF
-                </Segment>
-            </SegmentedKey>
             <SegmentedKey label="COUPLE">
                 <Segment isOn={station.isCrossCoupled} onClick={() => void coupleFrequencies()}>
                     ON
@@ -262,19 +259,6 @@ function TxKey(props: {station: RadioStation; isTransmitting: boolean; isObserve
         >
             Tx
         </Button>
-    );
-}
-
-// A key of functions the VSCS does not have (M and S), shown disabled
-function NotSimulatedKey({label}: {label: string}) {
-    return (
-        <div className="w-full h-full grid grid-cols-2 gap-0.5">
-            {label.split(" ").map(part => (
-                <Button key={part} color="gray" className="w-full h-full rounded text-gray-500" disabled>
-                    {part}
-                </Button>
-            ))}
-        </div>
     );
 }
 
