@@ -3,16 +3,15 @@ import {type ReactNode, type RefObject, useEffect, useRef, useState} from "react
 import AddFrequencyDialog from "../components/AddFrequencyDialog.tsx";
 import Button from "../components/Button.tsx";
 import FrequencyIcons from "../components/FrequencyIcons.tsx";
+import SplitFrequencyObject from "../components/SplitFrequencyObject.tsx";
 import {useBlockedFlash} from "../lib/blink.ts";
 import {shownBlocked} from "../lib/features/alerts.ts";
 import {
     coupleFrequencies,
     removeStation,
-    setReceive,
     uncoupleFrequencies,
     useVscsStore,
 } from "../lib/store.ts";
-import {useTxKey} from "../lib/tx-key.ts";
 import type {RadioStation} from "../lib/types.ts";
 import {VSCS_COLOURS} from "../lib/vscs-colours.ts";
 
@@ -164,8 +163,6 @@ export function FrequencyControl({panel}: {panel: RadioPanel}) {
     const station = useVscsStore(state => state.stations.find(s => s.id === panel.selectedId));
     const transmitting = useVscsStore(state => state.transmitting);
     const isOnSpeaker = useVscsStore(state => state.audioOptions.isAllAudioOnSpeaker);
-    // Observers may listen, but not transmit
-    const isObserver = useVscsStore(state => state.session.connected && !state.session.canTransmit);
     const [isAdding, setIsAdding] = useState(false);
 
     // The frequency may be gone (removed, here or in vatSys): then there is no window
@@ -206,22 +203,15 @@ export function FrequencyControl({panel}: {panel: RadioPanel}) {
                 </Segment>
             </SegmentedKey>
 
-            <div className="w-full h-full rounded bg-gray-300 border-[3px] border-gray-400 flex flex-col justify-center items-center font-semibold leading-5">
-                <p className="text-sm max-w-full truncate">{station.name}</p>
-                <p>{(station.frequency / 1_000_000).toFixed(3)}</p>
+            {/* The frequency, Rx and Tx: one key, split as the vacs client's frequency object */}
+            <div className="min-h-0" style={{gridColumn: "1 / span 2", gridRow: "2 / span 2"}}>
+                <SplitFrequencyObject
+                    station={station}
+                    isTransmitting={transmitting}
+                    isBlockedFlash={false}
+                    layout="fill"
+                />
             </div>
-            <Button
-                color={station.receive ? "selected" : "gray"}
-                className="w-full h-full rounded text-lg"
-                onClick={() => void setReceive(station, !station.receive)}
-            >
-                Rx
-            </Button>
-
-            <div className="w-full h-full rounded bg-gray-300 border-[3px] border-gray-400 flex flex-row justify-center items-center gap-1">
-                <FrequencyIcons station={station} isOnSpeaker={isOnSpeaker} className="w-7 h-7" />
-            </div>
-            <TxKey station={station} isTransmitting={transmitting} isObserver={isObserver} />
 
             <Button color="gray" className="w-full h-full rounded" onClick={() => setIsAdding(true)}>
                 ADD
@@ -237,28 +227,6 @@ export function FrequencyControl({panel}: {panel: RadioPanel}) {
 
             {isAdding && <AddFrequencyDialog onClose={() => setIsAdding(false)} />}
         </div>
-    );
-}
-
-// Turns TX on or off; held, transmits on the frequency alone (useTxKey). Blue while held, until the transmission starts,
-// as push to talk.
-function TxKey(props: {station: RadioStation; isTransmitting: boolean; isObserver: boolean}) {
-    const tx = useTxKey(props.station, !props.isObserver);
-    const isTxActive = props.isTransmitting && props.station.transmit;
-
-    let color: "blue" | "selected" | "gray" = "gray";
-    if (tx.isHeld && !isTxActive) color = "blue";
-    else if (props.station.transmit) color = "selected";
-
-    return (
-        <Button
-            color={color}
-            className={clsx("w-full h-full rounded text-lg touch-none select-none", props.isObserver && "text-gray-500")}
-            disabled={props.isObserver}
-            {...tx.handlers}
-        >
-            Tx
-        </Button>
     );
 }
 
