@@ -32,9 +32,6 @@ function FunctionKeys() {
             <Button color="cyan" className="text-slate-400" disabled>
                 PRIO
             </Button>
-            <Button color="cyan" className="text-slate-400" disabled>
-                HOLD
-            </Button>
             <MiniKey />
             <MuteInputKey />
             <SpeakerTonesKey />

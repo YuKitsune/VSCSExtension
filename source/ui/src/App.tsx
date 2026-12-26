@@ -48,7 +48,7 @@ function Vscs() {
     const radio = useRadioPanel();
 
     return (
-        <div className="h-full p-2 flex flex-col">
+        <div className="h-full p-1 flex flex-col">
             <div className="w-full h-8 shrink-0 bg-gray-300 flex flex-row border border-gray-700 rounded-md overflow-hidden">
                 <Clock />
                 <InfoGrid />
