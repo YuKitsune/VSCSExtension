@@ -32,6 +32,7 @@ function TabButton(props: {
                     "border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700",
                     "active:border-t-gray-700 active:border-l-gray-700 active:border-r-gray-100 active:border-b-gray-100",
                     background === undefined && "bg-gray-300",
+                    isChosen && "text-white",
                 )}
                 style={background === undefined ? undefined : {backgroundColor: background}}
                 onClick={props.onClick}

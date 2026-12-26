@@ -2,8 +2,8 @@
 // will be made configurable.
 
 export const VSCS_COLOURS = {
-    /** A selected button or tab (VSCSButtonSelected). */
-    selected: "#F1B2E1",
+    /** A selected button or tab (VSCSButtonSelected): the bright blue of the real console, not the profile's pink. */
+    selected: "#1F6FEB",
     /** A frequency that can be transmitted on (VSCSActiveFrequency). */
     activeFrequency: "#00EB00",
     /** A frequency receiving a transmission (VSCSReceivingFrequency). */
