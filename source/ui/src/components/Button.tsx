@@ -102,28 +102,15 @@ const ActiveButtonColors: Record<ButtonColor, string> = {
     selected: "active:border-r-[#8db5f5] active:border-b-[#8db5f5] active:border-t-[#0f3a80] active:border-l-[#0f3a80]",
 };
 
-const ForceDisabledButtonColors: Record<ButtonColor, string> = {
-    cyan: "!border-cyan-900 !border",
-    green: "!border-green-950 !border",
-    gray: "!border-gray-300 !border-2 !outline-gray-700",
-    blue: "!border-blue-950 !border",
-    cornflower: "!border-blue-950 !border",
-    emerald: "!border-emerald-950 !border",
-    red: "!border-red-950 !border",
-    salmon: "!border-red-950 !border",
-    peach: "!border-yellow-600 !border",
-    honey: "!border-yellow-700 !border",
-    sage: "!border-gray-700 !border",
-    yellow: "!border-[#958e1a] !border",
-    selected: "!border-[#0f3a80] !border",
-};
-
 const ButtonHighlightColors: Record<ButtonHighlightColor, string> = {
     green: "bg-[#4b8747]",
     gray: "bg-gray-300",
 };
 
+// A disabled key (or one that only shows something, softDisabled) keeps its size and bevel, as vatSys's VSCS shows its
+// keys: it does not press in. Its caller greys its text.
 function Button(props: ButtonProps) {
+    const isPressable = !props.disabled && !props.softDisabled;
     const isTextChild = typeof props.children === "string" || typeof props.children === "number";
     const content = isTextChild ? <p className="w-full text-center">{props.children}</p> : props.children;
 
@@ -133,15 +120,11 @@ function Button(props: ButtonProps) {
             className={clsx(
                 "leading-5 w-20 border-2 rounded-md font-semibold cursor-pointer disabled:cursor-not-allowed",
                 props.customColor !== undefined
-                    ? ["btn-custom", (props.disabled || props.softDisabled) && "btn-custom-disabled"]
-                    : [
-                          ButtonColors[props.color],
-                          ActiveButtonColors[props.color],
-                          (props.disabled || props.softDisabled) && ForceDisabledButtonColors[props.color],
-                      ],
+                    ? ["btn-custom", isPressable && "btn-custom-pressable"]
+                    : [ButtonColors[props.color], isPressable && ActiveButtonColors[props.color]],
                 props.className,
                 (props.highlight !== undefined || props.customHighlight !== undefined) && "p-1.5",
-                !props.disabled && !props.softDisabled && "active:*:translate-y-px active:*:translate-x-px",
+                isPressable && "active:*:translate-y-px active:*:translate-x-px",
             )}
             style={props.customColor !== undefined ? {...customColorStyle(props.customColor), ...props.style} : props.style}
             onClick={props.onClick}
