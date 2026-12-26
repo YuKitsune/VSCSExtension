@@ -50,6 +50,18 @@ public interface IRadioProvider
     /// </summary>
     Task SetTransmit(string stationId, bool transmit, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Turns cross-coupling on, for every frequency: those that transmit are joined, so what is said on one goes out on
+    /// all of them. It shows in <see cref="RadioStation.IsCrossCoupled"/>, through <see cref="RadioStationsChanged"/>.
+    /// </summary>
+    Task CoupleFrequencies(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Turns cross-coupling off, for every frequency. It shows in <see cref="RadioStation.IsCrossCoupled"/>, through
+    /// <see cref="RadioStationsChanged"/>.
+    /// </summary>
+    Task UncoupleFrequencies(CancellationToken cancellationToken);
+
     /// <summary>The stations to offer the controller when adding a frequency, such as those of their position.</summary>
     Task<IReadOnlyList<StationOption>> GetStationOptions(CancellationToken cancellationToken);
 

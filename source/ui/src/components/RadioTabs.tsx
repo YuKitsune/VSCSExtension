@@ -1,25 +1,25 @@
 import {useVscsStore} from "../lib/store.ts";
-import type {RadioPanel} from "../pages/RadioPage.tsx";
+import {RADIO_TABS, type RadioPanel, stationsOnTab} from "../pages/RadioPage.tsx";
 import TabButton from "./TabButton.tsx";
 
-// The radio panel's tabs: one, Radio, or one for each of its pages. The tab of a page that is not shown is blue while a
+// The radio panel's fixed tabs, one for each page of frequencies. The tab of a page that is not shown is blue while a
 // frequency on it is receiving.
 function RadioTabs({panel}: {panel: RadioPanel}) {
     const stations = useVscsStore(state => state.stations);
     const menuOpen = useVscsStore(state => state.menu !== undefined);
-    const {page, pageCount, pageSize, choosePage} = panel;
-    const isReceiving = (p: number) => stations.slice(p * pageSize, (p + 1) * pageSize).some(s => s.receiving);
+    const {page, choosePage} = panel;
+    const isReceiving = (tab: number) => stationsOnTab(stations, tab).some(s => s.receiving);
 
     return (
         <div className="h-full flex flex-row">
-            {Array.from({length: pageCount}, (_, p) => (
+            {Array.from({length: RADIO_TABS}, (_, tab) => (
                 <TabButton
-                    key={p}
-                    label={pageCount === 1 ? "Radio" : `Radio ${p + 1}`}
-                    active={p === page}
+                    key={tab}
+                    label={`FREQ ${tab + 1}`}
+                    active={tab === page}
                     hidden={menuOpen}
-                    isHighlighted={p !== page && isReceiving(p)}
-                    onClick={() => choosePage(p)}
+                    isHighlighted={tab !== page && isReceiving(tab)}
+                    onClick={() => choosePage(tab)}
                 />
             ))}
         </div>

@@ -11,22 +11,24 @@ import {
     pausePlayback,
     playLatest,
     resumePlayback,
+    sendAllAudioToSpeaker,
     setAfk,
     setMini,
     setMuteInput,
     setSpeakerTones,
+    stopSendingAllAudioToSpeaker,
     useVscsStore,
 } from "../lib/store.ts";
 import Button from "./Button.tsx";
 
-// The top row of keys from the vacs client (components/FunctionKeys.tsx), with vatSys's Mute Input and Speaker Tones
-// in place of its SUITE PICKUP and TRANS, and MINI in place of CONF. The audio, MINI, settings, AFK, PLAY BACK and SAY AGAIN keys work: the other functions do not exist for vatSys lines yet, so their keys are shown
+// The top row of keys from the vacs client (components/FunctionKeys.tsx), with vatSys's Mute Input, Speaker Tones and
+// All to Speaker (AUDIO TO LS) in place of its SUITE PICKUP and TRANS, and MINI in place of CONF. The audio, MINI, settings, AFK, PLAY BACK and SAY AGAIN keys work: the other functions do not exist for vatSys lines yet, so their keys are shown
 // disabled, as VACS shows the ones it does not have.
 function FunctionKeys() {
     const menu = useVscsStore(state => state.menu);
 
     return (
-        <div className="h-20 w-full flex flex-row gap-2 justify-between p-2 [&>button]:shrink-0">
+        <div className="h-20 w-full flex flex-row gap-2 justify-between py-2 [&>button]:shrink-0">
             <Button color="cyan" className="text-slate-400" disabled>
                 PRIO
             </Button>
@@ -36,6 +38,7 @@ function FunctionKeys() {
             <MiniKey />
             <MuteInputKey />
             <SpeakerTonesKey />
+            <AudioToSpeakerKey />
             <AfkKey />
             <PlayBackKey />
             <SayAgainKey />
@@ -43,7 +46,7 @@ function FunctionKeys() {
                 SPLIT
             </Button>
             <Button
-                color={menu === "settings" ? "blue" : "cyan"}
+                color={menu === "settings" ? "selected" : "cyan"}
                 className="h-full flex justify-center items-center"
                 onClick={() => (menu === "settings" ? closeMenu() : openMenu("settings"))}
             >
@@ -73,14 +76,14 @@ function MiniKey() {
     );
 }
 
-// Mutes the microphone, as vatSys's Mute Input key: blue while muted
+// Mutes the microphone, as vatSys's Mute Input key: selected while muted
 function MuteInputKey() {
     const on = useVscsStore(state => state.audioOptions.muteInput);
     const linked = useVscsStore(state => state.linked);
 
     return (
         <Button
-            color={on ? "blue" : "cyan"}
+            color={on ? "selected" : "cyan"}
             className={clsx(!linked && "text-slate-400")}
             disabled={!linked}
             onClick={() => void setMuteInput(!on)}
@@ -94,14 +97,14 @@ function MuteInputKey() {
     );
 }
 
-// Plays the VSCS's tones on the speaker too, as vatSys's Speaker Tones key: blue while on
+// Plays the VSCS's tones on the speaker too, as vatSys's Speaker Tones key: selected while on
 function SpeakerTonesKey() {
     const on = useVscsStore(state => state.audioOptions.speakerTones);
     const linked = useVscsStore(state => state.linked);
 
     return (
         <Button
-            color={on ? "blue" : "cyan"}
+            color={on ? "selected" : "cyan"}
             className={clsx(!linked && "text-slate-400")}
             disabled={!linked}
             onClick={() => void setSpeakerTones(!on)}
@@ -115,13 +118,34 @@ function SpeakerTonesKey() {
     );
 }
 
-// AFK (away from keyboard): blue while on. Turning it on and off marks the PLAY BACK list ("Away from Keyboard 0402Z").
+// Plays all the VSCS's audio on the speaker too, not only its tones, as vatSys's All to Speaker: selected while on
+function AudioToSpeakerKey() {
+    const isOn = useVscsStore(state => state.audioOptions.isAllAudioOnSpeaker);
+    const linked = useVscsStore(state => state.linked);
+
+    return (
+        <Button
+            color={isOn ? "selected" : "cyan"}
+            className={clsx(!linked && "text-slate-400")}
+            disabled={!linked}
+            onClick={() => void (isOn ? stopSendingAllAudioToSpeaker() : sendAllAudioToSpeaker())}
+        >
+            <p>
+                AUDIO
+                <br />
+                TO LS
+            </p>
+        </Button>
+    );
+}
+
+// AFK (away from keyboard): selected while on. Turning it on and off marks the PLAY BACK list ("Away from Keyboard 0402Z").
 function AfkKey() {
     const afk = useVscsStore(state => state.afk.on);
 
     return (
         <Button
-            color={afk ? "blue" : "cyan"}
+            color={afk ? "selected" : "cyan"}
             onClick={() => void setAfk(!afk)}
         >
             AFK
@@ -129,14 +153,14 @@ function AfkKey() {
     );
 }
 
-// Opens the list of recordings, as a menu over the main area. Blue while open.
+// Opens the list of recordings, as a menu over the main area. Selected while open.
 function PlayBackKey() {
     const menu = useVscsStore(state => state.menu);
     const usable = useVscsStore(state => state.playback !== undefined);
 
     return (
         <Button
-            color={menu === "playback" ? "blue" : "cyan"}
+            color={menu === "playback" ? "selected" : "cyan"}
             className={clsx("h-full", !usable && "text-slate-400")}
             disabled={!usable}
             onClick={() => (menu === "playback" ? closeMenu() : openMenu("playback"))}

@@ -1,10 +1,9 @@
 import {clsx} from "clsx";
+import {VSCS_COLOURS} from "../lib/vscs-colours.ts";
 
-// A tab from the vacs client (components/ui/TabButton.tsx). It reaches across the gap into the page it belongs to: up
-// from below it (side "bottom"), or left from its right (side "right"). The others lie under the page (the pages are
-// z-10), so they seem to come out from beneath its edge. The chosen tab lies over the page and its border, with no
-// edge on the page's side (the outline there is clipped off: it reaches 2px past the border to allow for that), so the
-// two read as one surface. Unless a menu covers the page, when no tab is chosen. Tabs along the bottom narrow to fit.
+// A tab: a flat key under its page (side "bottom") or down its right (side "right"), as on the real console. The chosen
+// tab is in the selected colour, unless a menu covers the page, when no tab is chosen. Tabs along the bottom narrow to
+// fit.
 function TabButton(props: {
     label: string;
     active: boolean;
@@ -12,37 +11,29 @@ function TabButton(props: {
     side?: "bottom" | "right";
     /** Blue, for something going on in its page while another is shown. */
     isHighlighted?: boolean;
+    /** Green, for something its page monitors being received, such as an ATIS. */
+    isMonitoring?: boolean;
     onClick?: () => void;
 }) {
-    const joined = props.active && !props.hidden;
+    const isChosen = props.active && !props.hidden;
     const right = props.side === "right";
 
+    let background: string | undefined;
+    if (isChosen) background = VSCS_COLOURS.selected;
+    else if (props.isMonitoring) background = VSCS_COLOURS.activeFrequency;
+    else if (props.isHighlighted) background = "#5B95F9";
+
     return (
-        <div className={clsx("relative", right ? "shrink-0 flex-1 min-h-0 max-h-20 w-full" : "w-24 h-full")}>
+        <div className={clsx("relative", right ? "shrink-0 flex-1 min-h-0 max-h-20 w-full py-0.5" : "w-24 min-w-0 h-full px-0.5")}>
             <button
                 className={clsx(
-                    "absolute font-semibold leading-5 border-4 outline outline-2 outline-gray-700 -outline-offset-2 px-1.5",
+                    "w-full h-full font-semibold leading-5 px-1.5 rounded-md border-[3px]",
                     "flex flex-col justify-center items-center",
-                    right
-                        ? "-left-[calc(0.25rem+4px)] w-[calc(100%+0.25rem+4px)] h-full rounded-r-lg border-l-0"
-                        : "-top-[calc(0.5rem+4px)] h-[calc(100%+0.5rem+4px)] w-full rounded-b-lg border-t-0",
-                    joined
-                        ? clsx(
-                              "z-20 border-transparent",
-                              right ? "[clip-path:inset(0_0_0_2px)]" : "[clip-path:inset(2px_0_0_0)]",
-                              right
-                                  ? "bg-gradient-to-l from-gray-300 to-[#B5BBC6]"
-                                  : "bg-gradient-to-t from-gray-300 to-[#B5BBC6]",
-                          )
-                        : clsx(
-                              "z-0 border-r-gray-700 border-b-gray-700 active:border-r-gray-100 active:border-b-gray-100",
-                              props.isHighlighted ? "bg-[#5B95F9]" : "bg-gray-300",
-                              right
-                                  ? "border-t-gray-100 active:border-t-gray-700"
-                                  : "border-l-gray-100 active:border-t-gray-700 active:border-l-gray-700",
-                          ),
+                    "border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700",
+                    "active:border-t-gray-700 active:border-l-gray-700 active:border-r-gray-100 active:border-b-gray-100",
+                    background === undefined && "bg-gray-300",
                 )}
-                disabled={joined}
+                style={background === undefined ? undefined : {backgroundColor: background}}
                 onClick={props.onClick}
             >
                 {props.label.split(" ").map((word, index) => (

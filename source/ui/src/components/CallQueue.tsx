@@ -30,7 +30,7 @@ function CallQueue() {
             {current !== undefined ? (
                 <QueueButton line={current} blink={blink} softDisabled />
             ) : (
-                <div className="w-full h-16 shrink-0 border rounded-md"></div>
+                <div className="w-full h-16 shrink-0"></div>
             )}
 
             {/* Answer Keys */}
@@ -38,7 +38,7 @@ function CallQueue() {
                 <QueueButton key={`${line.key.provider}/${line.key.id}`} line={line} blink={blink} onClick={() => answer(line.key)} />
             ))}
             {Array.from(Array(Math.max(ANSWER_KEY_SLOTS - incoming.length, 0)).keys()).map(index => (
-                <div key={index} className="w-full h-16 shrink-0 border rounded-md"></div>
+                <div key={index} className="w-full h-16 shrink-0"></div>
             ))}
         </div>
     );

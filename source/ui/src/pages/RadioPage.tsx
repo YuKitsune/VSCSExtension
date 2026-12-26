@@ -1,197 +1,323 @@
 import {clsx} from "clsx";
-import {type RefObject, useEffect, useRef, useState} from "react";
-import speaker from "../assets/speaker.svg";
+import {type ReactNode, type RefObject, useEffect, useRef, useState} from "react";
 import AddFrequencyDialog from "../components/AddFrequencyDialog.tsx";
 import Button from "../components/Button.tsx";
-import RemoveFrequencyDialog from "../components/RemoveFrequencyDialog.tsx";
+import FrequencyIcons from "../components/FrequencyIcons.tsx";
 import {useBlockedFlash} from "../lib/blink.ts";
 import {shownBlocked} from "../lib/features/alerts.ts";
-import {setReceive, useVscsStore} from "../lib/store.ts";
+import {
+    coupleFrequencies,
+    removeStation,
+    setReceive,
+    uncoupleFrequencies,
+    useVscsStore,
+} from "../lib/store.ts";
 import {useTxKey} from "../lib/tx-key.ts";
 import type {RadioStation} from "../lib/types.ts";
+import {VSCS_COLOURS} from "../lib/vscs-colours.ts";
+
+/** The radio panel's fixed tabs, and each tab's grid of keys. */
+export const RADIO_TABS = 4;
+const COLUMNS = 3;
+const ROWS = 5;
+const PER_TAB = COLUMNS * ROWS;
+
+/** The largest a key gets, the gap between keys, and the space around them, in rem: as the direct access keys. */
+const KEY_REM = 5.5;
+const GAP_REM = 0.375;
+const PADDING_REM = 0.375;
+
+/** The key's text: dark on the frequency colours, as on the real console. */
+const KEY_TEXT = "#303030";
 
 /**
- * The VSCS frequencies as VACS frequency objects, down each column from the top and then into the next. Narrower
- * beside the direct access keys (split), as in the vacs client. Only the chosen page's (useRadioPanel), and the Add tile
- * after the last one.
+ * The radio panel: the chosen tab's grid of square frequency keys, three columns of five, filled down each column and
+ * then on into the next, in the VSCS's order. A key with no frequency is blank; pressing it offers to add one. Pressing
+ * a frequency's key opens its control window (FrequencyControl), and pressing it again closes it.
  */
-function RadioPage({split = false, panel}: {split?: boolean; panel: RadioPanel}) {
+function RadioPage({panel}: {panel: RadioPanel}) {
     const stations = useVscsStore(state => state.stations);
-    const transmitting = useVscsStore(state => state.transmitting);
+    const isOnSpeaker = useVscsStore(state => state.audioOptions.isAllAudioOnSpeaker);
     // A frequency where a station is blocking the controller flashes red
     const blockedFrequencies = useVscsStore(state => shownBlocked(state).frequencies);
     const flash = useBlockedFlash();
     const [isAdding, setIsAdding] = useState(false);
-    const [removing, setRemoving] = useState<RadioStation | undefined>();
+
+    const shown = stationsOnTab(stations, panel.page);
 
     return (
-        // Down each column from the top, then on into the next column. The VSCS does not scroll.
         <div className="relative w-full h-full overflow-hidden">
-            <div className="h-full w-max p-1.5 flex flex-col flex-wrap content-start gap-2">
-                {stations.slice(panel.page * panel.pageSize, (panel.page + 1) * panel.pageSize).map(station => (
-                    <FrequencyObject
-                        key={station.id}
-                        station={station}
-                        transmitting={transmitting}
-                        blockedFlash={flash && blockedFrequencies.includes(station.frequency)}
-                        split={split}
-                        onSelect={() => setRemoving(station)}
-                    />
-                ))}
-                {panel.hasAddTile && panel.page === panel.pageCount - 1 && (
-                    <AddFrequencyTile split={split} onClick={() => setIsAdding(true)} />
-                )}
+            <div
+                className="w-min grid grid-flow-col"
+                style={{
+                    gridTemplateRows: `repeat(${ROWS}, ${panel.keySize}px)`,
+                    gridTemplateColumns: `repeat(${COLUMNS}, ${panel.keySize}px)`,
+                    gap: `${GAP_REM}rem`,
+                    padding: `${PADDING_REM}rem`,
+                }}
+            >
+                {Array.from({length: PER_TAB}, (_, cell) => {
+                    const station = shown[cell];
+                    if (station === undefined) {
+                        return (
+                            <Button
+                                key={`empty-${cell}`}
+                                color="gray"
+                                className="w-full h-full rounded"
+                                onClick={() => setIsAdding(true)}
+                            />
+                        );
+                    }
+
+                    return (
+                        <RadioKey
+                            key={station.id}
+                            station={station}
+                            isOnSpeaker={isOnSpeaker}
+                            isSelected={panel.selectedId === station.id}
+                            isBlockedFlash={flash && blockedFrequencies.includes(station.frequency)}
+                            onClick={() => panel.select(panel.selectedId === station.id ? undefined : station.id)}
+                        />
+                    );
+                })}
             </div>
-            {stations.length === 0 && (
-                <div className="absolute inset-0 pointer-events-none p-1 flex flex-col justify-center items-center text-slate-600 text-center">
-                    <p>No frequencies.</p>
-                </div>
-            )}
             {isAdding && <AddFrequencyDialog onClose={() => setIsAdding(false)} />}
-            {removing !== undefined && (
-                <RemoveFrequencyDialog station={removing} onClose={() => setRemoving(undefined)} />
-            )}
         </div>
     );
 }
 
-// The size of a frequency object, after the last one, to add another
-function AddFrequencyTile({split, onClick}: {split: boolean; onClick: () => void}) {
+/**
+ * A frequency's key, square and split across: the top half in the frequency's colour (receive only, or receive and
+ * transmit, or receiving a transmission, as vatSys's VSCS colours them), the bottom half green while it transmits. Its
+ * name and frequency are on top; where it is heard and whether it is cross-coupled below. Framed in the selected colour
+ * while its control window is open.
+ */
+function RadioKey(props: {
+    station: RadioStation;
+    isOnSpeaker: boolean;
+    isSelected: boolean;
+    isBlockedFlash: boolean;
+    onClick: () => void;
+}) {
+    const {station} = props;
+
+    let top: string | undefined;
+    if (props.isBlockedFlash) top = "#ef4444";
+    else if (station.receiving) top = VSCS_COLOURS.receivingFrequency;
+    else if (station.transmit) top = VSCS_COLOURS.activeFrequency;
+    else if (station.receive) top = VSCS_COLOURS.frequencyWarning;
+
+    const bottom = station.transmit ? VSCS_COLOURS.activeFrequency : undefined;
+
+    return (
+        <button
+            type="button"
+            className={clsx(
+                "w-full h-full rounded overflow-hidden flex flex-col font-semibold cursor-pointer bg-gray-300",
+                "active:*:translate-x-px active:*:translate-y-px",
+                props.isSelected
+                    ? "border-4"
+                    : "border-[3px] border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700",
+            )}
+            style={props.isSelected ? {borderColor: VSCS_COLOURS.selected} : undefined}
+            onClick={props.onClick}
+        >
+            <div
+                className="w-full flex-1 min-h-0 flex flex-col justify-center items-center leading-5"
+                style={{backgroundColor: top, color: top === undefined ? undefined : KEY_TEXT}}
+            >
+                <p className={clsx("max-w-full truncate", nameTextSize(station.name.length))}>{station.name}</p>
+                <p>{(station.frequency / 1_000_000).toFixed(2)}</p>
+            </div>
+            <div
+                className="w-full flex-1 min-h-0 flex flex-row justify-center items-center gap-1"
+                style={{backgroundColor: bottom, color: KEY_TEXT}}
+            >
+                <FrequencyIcons station={station} isOnSpeaker={props.isOnSpeaker} />
+            </div>
+        </button>
+    );
+}
+
+function nameTextSize(length: number): string {
+    if (length <= 6) return "";
+    if (length <= 8) return "text-sm";
+    return "text-xs";
+}
+
+/**
+ * A frequency's control window, beside the radio panel: DEL removes the frequency; Rx and Tx turn receiving and
+ * transmitting on or off (holding Tx transmits on it alone); ADD offers to add frequencies; COUPLE turns cross-coupling
+ * on or off (for every frequency, as vatSys does). M and S, and LSP (a loudspeaker for one frequency, which vatSys does
+ * not have), are not simulated: LSP shows whether AUDIO TO LS sends every frequency to the loudspeaker.
+ */
+export function FrequencyControl({panel}: {panel: RadioPanel}) {
+    const station = useVscsStore(state => state.stations.find(s => s.id === panel.selectedId));
+    const transmitting = useVscsStore(state => state.transmitting);
+    const isOnSpeaker = useVscsStore(state => state.audioOptions.isAllAudioOnSpeaker);
+    // Observers may listen, but not transmit
+    const isObserver = useVscsStore(state => state.session.connected && !state.session.canTransmit);
+    const [isAdding, setIsAdding] = useState(false);
+
+    // The frequency may be gone (removed, here or in vatSys): then there is no window
+    if (station === undefined) {
+        return isAdding ? <AddFrequencyDialog onClose={() => setIsAdding(false)} /> : null;
+    }
+
+    const size = panel.keySize;
+    return (
+        <div
+            className="grid border-4 border-blue-700 bg-gray-400 rounded shadow-lg"
+            style={{
+                gridTemplateRows: `repeat(${ROWS}, ${size}px)`,
+                gridTemplateColumns: `repeat(2, ${size}px)`,
+                gap: `${GAP_REM}rem`,
+                padding: `${PADDING_REM}rem`,
+            }}
+        >
+            <Button
+                color="gray"
+                className="w-full h-full rounded"
+                onClick={() => {
+                    panel.select(undefined);
+                    void removeStation(station);
+                }}
+            >
+                DEL
+            </Button>
+            <NotSimulatedKey label="M S" />
+
+            <div className="w-full h-full rounded bg-gray-300 border-[3px] border-gray-400 flex flex-col justify-center items-center font-semibold leading-5">
+                <p className="text-sm max-w-full truncate">{station.name}</p>
+                <p>{(station.frequency / 1_000_000).toFixed(3)}</p>
+            </div>
+            <Button
+                color={station.receive ? "selected" : "gray"}
+                className="w-full h-full rounded text-lg"
+                onClick={() => void setReceive(station, !station.receive)}
+            >
+                Rx
+            </Button>
+
+            <div className="w-full h-full rounded bg-gray-300 border-[3px] border-gray-400 flex flex-row justify-center items-center gap-1">
+                <FrequencyIcons station={station} isOnSpeaker={isOnSpeaker} className="w-7 h-7" />
+            </div>
+            <TxKey station={station} isTransmitting={transmitting} isObserver={isObserver} />
+
+            <Button color="gray" className="w-full h-full rounded" onClick={() => setIsAdding(true)}>
+                ADD
+            </Button>
+            <NotSimulatedKey label="M S" />
+
+            {/* vatSys has one loudspeaker, for every frequency at once (AUDIO TO LS) */}
+            <SegmentedKey label="LSP">
+                <Segment isOn={isOnSpeaker} isDisabled>
+                    1
+                </Segment>
+                <Segment isOn={false} isDisabled>
+                    2
+                </Segment>
+                <Segment isOn={!isOnSpeaker} isDisabled>
+                    OFF
+                </Segment>
+            </SegmentedKey>
+            <SegmentedKey label="COUPLE">
+                <Segment isOn={station.isCrossCoupled} onClick={() => void coupleFrequencies()}>
+                    ON
+                </Segment>
+                <Segment isOn={!station.isCrossCoupled} onClick={() => void uncoupleFrequencies()}>
+                    OFF
+                </Segment>
+            </SegmentedKey>
+
+            {isAdding && <AddFrequencyDialog onClose={() => setIsAdding(false)} />}
+        </div>
+    );
+}
+
+// Turns TX on or off; held, transmits on the frequency alone (useTxKey). Blue while held, until the transmission starts,
+// as push to talk.
+function TxKey(props: {station: RadioStation; isTransmitting: boolean; isObserver: boolean}) {
+    const tx = useTxKey(props.station, !props.isObserver);
+    const isTxActive = props.isTransmitting && props.station.transmit;
+
+    let color: "blue" | "selected" | "gray" = "gray";
+    if (tx.isHeld && !isTxActive) color = "blue";
+    else if (props.station.transmit) color = "selected";
+
     return (
         <Button
-            color="cyan"
-            className={clsx(
-                "h-[6.188rem] flex flex-col justify-center items-center text-lg",
-                split ? "w-40" : "w-[10.5rem]",
-            )}
-            onClick={onClick}
+            color={color}
+            className={clsx("w-full h-full rounded text-lg touch-none select-none", props.isObserver && "text-gray-500")}
+            disabled={props.isObserver}
+            {...tx.handlers}
         >
-            <p className="text-3xl leading-7">+</p>
-            <p>Add</p>
+            Tx
         </Button>
     );
 }
 
-// From the vacs client (components/radio/FrequencyObject.tsx), without the callsign of who is transmitting. Pressing the
-// name (onSelect) offers to remove the frequency. The name flashes red (blockedFlash) while a station blocks the
-// controller on it. A click on Tx turns TX on or off; holding it transmits on that frequency alone (useTxKey).
-function FrequencyObject(props: {
-    station: RadioStation;
-    transmitting: boolean;
-    blockedFlash: boolean;
-    split: boolean;
-    onSelect: () => void;
-}) {
-    const {station, transmitting} = props;
-    // Observers may listen, but not transmit
-    const observer = useVscsStore(state => state.session.connected && !state.session.canTransmit);
-    const rxActive = station.receiving;
-    const txActive = transmitting && station.transmit;
-    const tx = useTxKey(station, !observer);
-
+// A key of functions the VSCS does not have (M and S), shown disabled
+function NotSimulatedKey({label}: {label: string}) {
     return (
-        <div
-            className={clsx(
-                "grid grid-rows-2 h-[6.188rem] bg-gray-300 rounded-md border-gray-800 override-gray",
-                props.split ? "grid-cols-[58%_42%] w-40" : "grid-cols-[55%_45%] w-[10.5rem]",
-            )}
-        >
-            <div className="border border-gray-800 rounded-tl-md rounded-bl-md row-span-2">
-                <Button
-                    color="gray"
-                    onClick={props.onSelect}
-                    className={clsx(
-                        "h-full w-full !outline-0 rounded-tr-none rounded-br-none rounded-tl-md rounded-bl-md flex flex-col justify-center items-center font-semibold",
-                        // Only the colour changes, so the key keeps its size as it flashes
-                        props.blockedFlash && "!bg-red-500",
-                    )}
-                >
-                    <div className="flex-1 min-h-0 flex flex-col justify-center">
-                        <p className={clsx("leading-5", callsignTextSize(station.name.length))}>{station.name}</p>
-                        <p className="text-lg leading-5">{(station.frequency / 1_000_000).toFixed(3)}</p>
-                    </div>
-                    <div className="w-full h-px bg-gray-700" />
-                    <div className="w-full flex-1 min-h-0">
-                        <div className="h-full flex items-center pl-2.5 pr-1">
-                            <img
-                                src={speaker}
-                                alt="Speaker"
-                                className={clsx("w-6 h-6 shrink-0", !station.receive && "opacity-50")}
-                            />
-                        </div>
-                    </div>
+        <div className="w-full h-full grid grid-cols-2 gap-0.5">
+            {label.split(" ").map(part => (
+                <Button key={part} color="gray" className="w-full h-full rounded text-gray-500" disabled>
+                    {part}
                 </Button>
-            </div>
-            <div className="border border-l-0 border-gray-800 rounded-tr-md">
-                <Button
-                    color={station.receive ? (rxActive || txActive ? "cornflower" : "emerald") : "gray"}
-                    className="h-full w-full !outline-0 !rounded-none !rounded-tr-md flex justify-center items-center font-semibold text-lg"
-                    onClick={() => void setReceive(station, !station.receive)}
-                >
-                    Rx
-                </Button>
-            </div>
-            <div className="border border-l-0 border-t-0 border-gray-800 rounded-br-md">
-                <Button
-                    // Blue while held, until the transmission starts, as push to talk
-                    color={tx.isHeld && !txActive ? "blue" : station.transmit ? (txActive ? "cornflower" : "emerald") : "gray"}
-                    className={clsx(
-                        "h-full w-full !outline-0 !rounded-none !rounded-br-md flex justify-center items-center font-semibold text-lg touch-none select-none",
-                        observer && "text-gray-500",
-                    )}
-                    disabled={observer}
-                    {...tx.handlers}
-                >
-                    Tx
-                </Button>
-            </div>
+            ))}
         </div>
     );
 }
 
-function callsignTextSize(length: number): string {
-    if (length <= 7) return "text-lg";
-    if (length === 8) return "";
-    if (length === 9) return "text-sm";
-    return "text-xs";
+// A key with its name on top and a choice of settings below, the one in force green
+function SegmentedKey({label, children}: {label: string; children: ReactNode}) {
+    return (
+        <div className="w-full h-full rounded bg-gray-300 border-[3px] border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700 flex flex-col font-semibold">
+            <p className="flex-1 min-h-0 flex justify-center items-center">{label}</p>
+            <div className="flex-1 min-h-0 flex flex-row border-t border-gray-600">{children}</div>
+        </div>
+    );
 }
 
-// The panel's layout (split): frequency objects 10rem wide and 6.188rem high, 0.5rem apart, inside 0.375rem of
-// padding and the frame's borders (1px and 2px).
-const OBJECT_WIDTH_REM = 10;
-const OBJECT_HEIGHT_REM = 6.188;
-const GAP_REM = 0.5;
-const PADDING_REM = 0.375;
-const BORDERS_PX = 3;
-
-const MAX_COLUMNS = 3;
-
-// As many tabs as fit under three columns. Once their pages are full, the Add tile goes.
-const MAX_PAGES = 5;
+function Segment(props: {isOn: boolean; isDisabled?: boolean; onClick?: () => void; children: ReactNode}) {
+    return (
+        <button
+            type="button"
+            className={clsx(
+                "flex-1 min-w-0 text-sm border-r last:border-r-0 border-gray-600",
+                props.isDisabled ? "cursor-not-allowed" : "cursor-pointer active:translate-y-px",
+            )}
+            style={props.isOn ? {backgroundColor: VSCS_COLOURS.activeFrequency, color: KEY_TEXT} : undefined}
+            disabled={props.isDisabled}
+            onClick={props.onClick}
+        >
+            {props.children}
+        </button>
+    );
+}
 
 export type RadioPanel = {
     /** For an element as high as the panel. */
     ref: RefObject<HTMLDivElement | null>;
+    /** The panel's width, as CSS. */
     width: string;
-    /** The page shown, from 0. */
+    /** The size of a key, in px: as large as five rows fit in the panel's height, up to the direct access keys'. */
+    keySize: number;
+    /** The tab shown, from 0. */
     page: number;
-    pageCount: number;
-    /** How many items (the frequencies, and the Add tile) a page has room for. */
-    pageSize: number;
     choosePage: (page: number) => void;
-    hasAddTile: boolean;
+    /** The frequency whose control window is open, if any. */
+    selectedId: string | undefined;
+    select: (id: string | undefined) => void;
 };
 
-/**
- * The radio panel's layout: as many columns as its items (the frequencies, and the Add tile) need at the height of the
- * element in the ref, up to a page of them. The rest go on more pages, chosen by the panel's tabs, so the panel never
- * pushes the direct access keys and the calls out of the window.
- */
+/** The radio panel's layout, at the height of the element in the ref, and the tab and frequency chosen. */
 export function useRadioPanel(): RadioPanel {
-    const stations = useVscsStore(state => state.stations);
     const ref = useRef<HTMLDivElement>(null);
     const [height, setHeight] = useState(0);
-    const [chosenPage, choosePage] = useState(0);
+    const [page, choosePage] = useState(0);
+    const [selectedId, select] = useState<string | undefined>();
 
     useEffect(() => {
         const element = ref.current;
@@ -203,21 +329,17 @@ export function useRadioPanel(): RadioPanel {
     }, []);
 
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const space = height - BORDERS_PX - 2 * PADDING_REM * rem + GAP_REM * rem;
-    const perColumn = height > 0 ? Math.max(1, Math.floor(space / ((OBJECT_HEIGHT_REM + GAP_REM) * rem))) : 4;
-    const pageSize = MAX_COLUMNS * perColumn;
-    const hasAddTile = stations.length < MAX_PAGES * pageSize;
-    const items = hasAddTile ? stations.length + 1 : stations.length;
-    const pageCount = Math.ceil(items / pageSize);
-    // Every page is as wide as the first, so the panel keeps its width as the pages change
-    const count = Math.min(MAX_COLUMNS, Math.ceil(items / perColumn));
+    const largest = KEY_REM * rem;
+    const fitting = (height - 2 * PADDING_REM * rem - (ROWS - 1) * GAP_REM * rem) / ROWS;
+    const keySize = height > 0 ? Math.max(1, Math.min(largest, Math.floor(fitting))) : largest;
+    const width = `calc(${COLUMNS} * ${keySize}px + ${(COLUMNS - 1) * GAP_REM + 2 * PADDING_REM}rem)`;
 
-    const width =
-        `calc(${count} * ${OBJECT_WIDTH_REM}rem + ${count - 1} * ${GAP_REM}rem` +
-        ` + ${2 * PADDING_REM}rem + ${BORDERS_PX}px)`;
-    // The page chosen may be gone, as frequencies are removed or the window grows
-    const page = Math.min(chosenPage, pageCount - 1);
-    return {ref, width, page, pageCount, pageSize, choosePage, hasAddTile};
+    return {ref, width, keySize, page, choosePage, selectedId, select};
+}
+
+/** The frequencies on a tab of the radio panel. */
+export function stationsOnTab(stations: RadioStation[], tab: number): RadioStation[] {
+    return stations.slice(tab * PER_TAB, (tab + 1) * PER_TAB);
 }
 
 export default RadioPage;

@@ -61,6 +61,12 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Args: <c>{id, value}</c>.</summary>
         public const string SetTransmit = "radio_set_tx";
 
+        /// <summary>Turns cross-coupling on, for every frequency. No args.</summary>
+        public const string Couple = "radio_couple";
+
+        /// <summary>Turns cross-coupling off, for every frequency. No args.</summary>
+        public const string Uncouple = "radio_uncouple";
+
         /// <summary>Returns the stations to offer when adding a frequency (<see cref="StationOption"/>s). No args.</summary>
         public const string StationOptions = "radio_station_options";
 
@@ -146,6 +152,12 @@ public sealed class RemoteHub : IDisposable
 
         /// <summary>Plays the VSCS's tones on the speaker too, or not. Args: value. Returns the <see cref="AudioOptions"/>.</summary>
         public const string AudioSetSpeakerTones = "audio_set_speaker_tones";
+
+        /// <summary>Plays all the VSCS's audio on the speaker too. No args. Returns the <see cref="AudioOptions"/>.</summary>
+        public const string AudioSendAllToSpeaker = "audio_send_all_to_speaker";
+
+        /// <summary>Stops playing all the VSCS's audio on the speaker. No args. Returns the <see cref="AudioOptions"/>.</summary>
+        public const string AudioStopSendingAllToSpeaker = "audio_stop_sending_all_to_speaker";
 
         /// <summary>
         /// Starts sending this UI the microphone's level (<see cref="Events.InputLevel"/>) until it stops it or goes.
@@ -483,6 +495,14 @@ public sealed class RemoteHub : IDisposable
                 await _radio.SetTransmit(GetString(args, "id"), GetBool(args, "value"), cancellationToken);
                 return null;
 
+            case Commands.Couple:
+                await _radio.CoupleFrequencies(cancellationToken);
+                return null;
+
+            case Commands.Uncouple:
+                await _radio.UncoupleFrequencies(cancellationToken);
+                return null;
+
             case Commands.StationOptions:
                 return await _radio.GetStationOptions(cancellationToken);
 
@@ -567,6 +587,12 @@ public sealed class RemoteHub : IDisposable
             case Commands.AudioSetSpeakerTones:
                 return EmitAndReturn(Events.AudioOptions,
                     await _audio.SetSpeakerTones(GetBool(args, "value"), cancellationToken));
+
+            case Commands.AudioSendAllToSpeaker:
+                return EmitAndReturn(Events.AudioOptions, await _audio.SendAllAudioToSpeaker(cancellationToken));
+
+            case Commands.AudioStopSendingAllToSpeaker:
+                return EmitAndReturn(Events.AudioOptions, await _audio.StopSendingAllAudioToSpeaker(cancellationToken));
 
             case Commands.AudioMeterStart:
                 _meter.Start(clientId);

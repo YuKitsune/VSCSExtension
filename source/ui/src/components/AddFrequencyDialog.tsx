@@ -231,7 +231,7 @@ function FilterKeys(props: {onType: (character: string) => void; onDelete: () =>
 function ListButton(props: {label: string; active: boolean; onClick: () => void}) {
     return (
         <Button
-            color={props.active ? "blue" : "gray"}
+            color={props.active ? "selected" : "gray"}
             className="h-full w-auto shrink-0 px-3 text-sm whitespace-nowrap"
             onClick={props.onClick}
         >

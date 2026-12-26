@@ -123,6 +123,10 @@ export const setReceive = (station: RadioStation, value: boolean) =>
 
 export const setTransmit = (station: RadioStation, value: boolean) =>
     run(() => transport.invoke("radio_set_tx", {id: station.id, value}));
+// Cross-coupling is on or off for every frequency at once
+export const coupleFrequencies = () => run(() => transport.invoke("radio_couple"));
+export const uncoupleFrequencies = () => run(() => transport.invoke("radio_uncouple"));
+
 export const removeStation = (station: RadioStation) => run(() => transport.invoke("radio_remove", {id: station.id}));
 
 // Recording and replay. Each command does one thing: the keys choose which, from what is playing (playback.playing).
@@ -138,6 +142,10 @@ export const setMuteInput = (value: boolean) => run(() => transport.invoke("audi
 
 export const setSpeakerTones = (value: boolean) =>
     run(() => transport.invoke("audio_set_speaker_tones", {value}));
+
+// All the VSCS's audio on the speaker too (AUDIO TO LS), not only its tones
+export const sendAllAudioToSpeaker = () => run(() => transport.invoke("audio_send_all_to_speaker"));
+export const stopSendingAllAudioToSpeaker = () => run(() => transport.invoke("audio_stop_sending_all_to_speaker"));
 
 /** Shrinks the vatSys window to one key, or gives it back its size. */
 export const setMini = (value: boolean) =>

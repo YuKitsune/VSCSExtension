@@ -108,7 +108,7 @@ function ConnectDevice({urls}: {urls: string[]}) {
                         {urls.map((u, i) => (
                             <Button
                                 key={u}
-                                color={u === url ? "blue" : "cyan"}
+                                color={u === url ? "selected" : "cyan"}
                                 className="h-8 w-auto px-2 text-sm"
                                 onClick={() => setSelected(i)}
                             >

@@ -147,6 +147,38 @@ public class RemoteHubTests
     }
 
     [Fact]
+    public async Task Coupling_AndUncoupling_GoToTheRadio()
+    {
+        _radio.Stations.Add(new RadioStation("1", "BIK", 132_200_000, true, true, false, []));
+        using var hub = CreateHub();
+
+        await Send(hub, """{"type":"invoke","id":"1","cmd":"radio_couple"}""");
+        var coupled = _radio.Stations[0].IsCrossCoupled;
+        await Send(hub, """{"type":"invoke","id":"2","cmd":"radio_uncouple"}""");
+
+        coupled.ShouldBeTrue();
+        _radio.Stations[0].IsCrossCoupled.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task AllAudioOnTheSpeaker_IsSent_AndStopped_AndToldToEveryUi()
+    {
+        var audio = new FakeAudioSettings();
+        using var hub = CreateHub(audio: audio);
+        var events = new List<JsonElement>();
+        hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement.Clone());
+
+        var sent = await Send(hub, """{"type":"invoke","id":"1","cmd":"audio_send_all_to_speaker"}""");
+        var stopped = await Send(hub, """{"type":"invoke","id":"2","cmd":"audio_stop_sending_all_to_speaker"}""");
+
+        sent.GetProperty("data").GetProperty("isAllAudioOnSpeaker").GetBoolean().ShouldBeTrue();
+        stopped.GetProperty("data").GetProperty("isAllAudioOnSpeaker").GetBoolean().ShouldBeFalse();
+        events.Where(e => e.GetProperty("name").GetString() == "audio:options")
+            .Select(e => e.GetProperty("payload").GetProperty("isAllAudioOnSpeaker").GetBoolean())
+            .ShouldBe([true, false]);
+    }
+
+    [Fact]
     public async Task AFailedCommand_IsAnsweredWithAnError()
     {
         using var hub = CreateHub();

@@ -15,7 +15,9 @@ export type ButtonColor =
     | "peach"
     | "honey"
     | "sage"
-    | "yellow";
+    | "yellow"
+    /** A selected button: vatSys's VSCSButtonSelected (VSCS_COLOURS.selected). */
+    | "selected";
 export type ButtonHighlightColor = "green" | "gray";
 
 export type ButtonProps = {
@@ -79,6 +81,7 @@ const ButtonColors: Record<ButtonColor, string> = {
     honey: "bg-[#ffc246] border-t-orange-100 border-l-orange-100 border-r-yellow-700 border-b-yellow-700",
     sage: "bg-[#9bc997] border-t-[#b1d5ae] border-l-[#b1d5ae] border-r-[#2c3b2b] border-b-[#2c3b2b]",
     yellow: "bg-[#f8ec2c] border-t-yellow-100 border-l-yellow-100 border-r-[#aea51f] border-b-[#aea51f]",
+    selected: "bg-[#F1B2E1] border-t-[#fae0f3] border-l-[#fae0f3] border-r-[#8f5a82] border-b-[#8f5a82]",
 };
 
 const ActiveButtonColors: Record<ButtonColor, string> = {
@@ -96,6 +99,7 @@ const ActiveButtonColors: Record<ButtonColor, string> = {
     honey: "active:border-r-orange-100 active:border-b-orange-100 active:border-t-yellow-700 active:border-l-yellow-700",
     sage: "active:border-r-[#b1d5ae] active:border-b-[#b1d5ae] active:border-t-[#2c3b2b] active:border-l-[#2c3b2b]",
     yellow: "active:border-r-yellow-100 active:border-b-yellow-100 active:border-t-[#aea51f] active:border-l-[#aea51f]",
+    selected: "active:border-r-[#fae0f3] active:border-b-[#fae0f3] active:border-t-[#8f5a82] active:border-l-[#8f5a82]",
 };
 
 const ForceDisabledButtonColors: Record<ButtonColor, string> = {
@@ -111,6 +115,7 @@ const ForceDisabledButtonColors: Record<ButtonColor, string> = {
     honey: "!border-yellow-700 !border",
     sage: "!border-gray-700 !border",
     yellow: "!border-[#958e1a] !border",
+    selected: "!border-[#8f5a82] !border",
 };
 
 const ButtonHighlightColors: Record<ButtonHighlightColor, string> = {
