@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/YuKitsune/VSCSExtension/compare/v0.2.0...v0.3.0) (2026-12-26)
+
+
+### Features
+
+* allow more than 8 frequencies, on tabbed radio pages ([#14](https://github.com/YuKitsune/VSCSExtension/issues/14)) ([321923f](https://github.com/YuKitsune/VSCSExtension/commit/321923f1ea55e6e1514a9b7bc89d7040f97c8a84))
+
+
+### Bug Fixes
+
+* Acknowledge incoming radio text messages ([7401fb2](https://github.com/YuKitsune/VSCSExtension/commit/7401fb2e6d69e3933004f3f38b60638c60f7963f))
+
 ## [0.2.0](https://github.com/YuKitsune/VSCSExtension/compare/v0.1.0...v0.2.0) (2026-12-23)
 
 
