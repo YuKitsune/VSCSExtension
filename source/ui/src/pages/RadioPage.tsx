@@ -154,10 +154,11 @@ function nameTextSize(length: number): string {
 }
 
 /**
- * A frequency's control window, beside the radio panel, two keys across and four down: DEL removes the frequency; Rx and
- * Tx turn receiving and transmitting on or off (holding Tx transmits on it alone); ADD offers to add frequencies; COUPLE
- * turns cross-coupling on or off (for every frequency, as vatSys does). LSP (a loudspeaker for one frequency, which
- * vatSys does not have) is not simulated: it shows whether AUDIO TO LS sends every frequency to the loudspeaker.
+ * A frequency's control window, beside the radio panel, two keys across and four down, each half as high as a
+ * frequency's key: DEL removes the frequency; Rx and Tx turn receiving and transmitting on or off (holding Tx transmits
+ * on it alone); ADD offers to add frequencies; COUPLE turns cross-coupling on or off (for every frequency, as vatSys
+ * does). LSP (a loudspeaker for one frequency, which vatSys does not have) is not simulated: it shows whether AUDIO TO
+ * LS sends every frequency to the loudspeaker.
  */
 export function FrequencyControl({panel}: {panel: RadioPanel}) {
     const station = useVscsStore(state => state.stations.find(s => s.id === panel.selectedId));
@@ -174,7 +175,7 @@ export function FrequencyControl({panel}: {panel: RadioPanel}) {
         <div
             className="grid border-4 border-blue-700 bg-gray-400 rounded shadow-lg"
             style={{
-                gridTemplateRows: `repeat(4, ${panel.keyHeight}px)`,
+                gridTemplateRows: `repeat(4, ${Math.floor(panel.keyHeight / 2)}px)`,
                 gridTemplateColumns: `repeat(2, ${panel.keyWidth}px)`,
                 gap: `${GAP_REM}rem`,
                 padding: `${PADDING_REM}rem`,
