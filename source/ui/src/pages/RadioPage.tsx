@@ -32,6 +32,9 @@ const GAP_REM = 0.375;
 const GAP_ACROSS_REM = 1;
 const PADDING_REM = 0.375;
 
+/** The panel's frame (MainPageContainer): 1px at the top and left, 2px at the bottom and right. */
+const FRAME_PX = 3;
+
 /** The panel reaches as far right as this key of the top row ends (the 4th, SPEAKER TONES), counted from 1. */
 const ALIGN_WITH_TOP_KEY = 4;
 
@@ -362,12 +365,13 @@ export function useRadioPanel(): RadioPanel {
 
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     const largest = KEY_REM * rem;
-    const fitting = (height - 2 * PADDING_REM * rem - (ROWS - 1) * GAP_REM * rem) / ROWS;
+    const fitting = (height - FRAME_PX - 2 * PADDING_REM * rem - (ROWS - 1) * GAP_REM * rem) / ROWS;
     const keyHeight = height > 0 ? Math.max(1, Math.min(largest, Math.floor(fitting))) : largest;
     // Until the top row is measured, square keys
     const gaps = (COLUMNS - 1) * GAP_ACROSS_REM * rem;
-    const keyWidth = alignedWidth > 0 ? Math.max(1, Math.floor((alignedWidth - gaps) / COLUMNS)) : keyHeight;
-    const width = `${COLUMNS * keyWidth + gaps}px`;
+    const keyWidth =
+        alignedWidth > 0 ? Math.max(1, Math.floor((alignedWidth - FRAME_PX - gaps) / COLUMNS)) : keyHeight;
+    const width = `${COLUMNS * keyWidth + gaps + FRAME_PX}px`;
 
     return {ref, topRowRef, width, keyWidth, keyHeight, page, choosePage, selectedId, select};
 }
