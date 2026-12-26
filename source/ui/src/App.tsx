@@ -69,7 +69,7 @@ function Vscs() {
                     <div className="w-24 h-full shrink-0 pl-2 pb-6 flex flex-col justify-between overflow-hidden">
                         <Button
                             color={menu === "telephone" ? "selected" : "cyan"}
-                            className="h-16 shrink-0 flex justify-center items-center"
+                            className="w-full h-16 shrink-0 flex justify-center items-center"
                             onClick={() => (menu === "telephone" ? closeMenu() : openMenu("telephone"))}
                         >
                             <img src={telephone} alt="Telephone" className="h-[4.5rem] w-[4.5rem]" draggable={false} />

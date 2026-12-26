@@ -25,7 +25,7 @@ function CallQueue() {
         .slice(0, ANSWER_KEY_SLOTS);
 
     return (
-        <div className="flex flex-col-reverse gap-2.5 pt-3 pr-px overflow-hidden [&>button]:shrink-0">
+        <div className="flex flex-col-reverse gap-2.5 pt-3 overflow-hidden [&>button]:shrink-0">
             {/* Call Display */}
             {current !== undefined ? (
                 <QueueButton line={current} blink={blink} softDisabled />
@@ -63,7 +63,7 @@ function QueueButton({line, blink, softDisabled, onClick}: QueueButtonProps) {
             softDisabled={softDisabled}
             onClick={onClick}
             className={clsx(
-                "h-16 text-sm [&_p]:leading-[0.875rem]",
+                "w-full h-16 text-sm [&_p]:leading-[0.875rem]",
                 color === "gray" ? "p-1.5" : "p-[calc(0.375rem+1px)]",
             )}
         >
