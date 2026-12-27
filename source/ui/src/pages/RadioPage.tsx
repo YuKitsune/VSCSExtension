@@ -153,8 +153,15 @@ export function FrequencyControl({panel}: {panel: RadioPanel}) {
             >
                 DEL
             </Button>
-            <Button color="gray" className="w-full h-full text-xl" onClick={() => panel.select(undefined)}>
-                X
+            <Button
+                color="gray"
+                className="w-full h-full flex justify-center items-center"
+                onClick={() => panel.select(undefined)}
+            >
+                {/* The X in a box, as a window's close key */}
+                <span className="w-7 h-7 border-2 border-current flex justify-center items-center text-xl leading-none">
+                    X
+                </span>
             </Button>
         </div>
     );
