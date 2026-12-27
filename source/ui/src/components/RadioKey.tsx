@@ -45,7 +45,7 @@ function RadioKey(
                 "active:*:translate-x-px active:*:translate-y-px",
                 isSelected
                     ? "border-4"
-                    : "border-[3px] border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700",
+                    : "border-3 border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700",
                 className,
             )}
             style={isSelected ? {borderColor: VSCS_COLOURS.selected} : undefined}

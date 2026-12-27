@@ -23,7 +23,7 @@ function TelephonePage() {
         <div className="h-full w-full bg-blue-700 px-2 pb-2 flex flex-col rounded-md">
             <p className="w-full text-white bg-blue-700 font-semibold text-center">{TITLES[section]}</p>
             <div className="w-full grow min-h-0 rounded-b-sm bg-gray-500 flex flex-row">
-                <div className="grow min-w-0 h-full bg-[#B5BBC6] rounded-lg border-[3px] border-gray-600">
+                <div className="grow min-w-0 h-full bg-[#B5BBC6] rounded-lg border-3 border-gray-600">
                     {section === "dir" ? <TelephoneDirectory /> : <CallList />}
                 </div>
                 <div className="w-[4.75rem] h-full shrink-0 pt-12 pb-1 flex flex-col justify-between items-center">
