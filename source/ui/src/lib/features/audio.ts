@@ -15,7 +15,7 @@ export type AudioState = {
 };
 
 export const audioUnlinked: AudioState = {
-    audioOptions: {muteInput: false, speakerTones: false},
+    audioOptions: {muteInput: false, speakerTones: false, isAllAudioOnSpeaker: false},
     volumes: undefined,
     audioDevices: undefined,
     effectsSettings: undefined,

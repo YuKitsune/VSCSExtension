@@ -1,6 +1,6 @@
 namespace VSCSExtension.Core.Audio.Messages;
 
-/// <summary>The microphone was muted or unmuted, or the tones moved on or off the speaker.</summary>
+/// <summary>The microphone was muted or unmuted, or the tones or all the audio moved on or off the speaker.</summary>
 public sealed record AudioOptionsChanged(AudioOptions Options);
 
 /// <summary>

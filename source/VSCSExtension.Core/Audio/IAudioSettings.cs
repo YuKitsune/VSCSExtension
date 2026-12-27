@@ -24,10 +24,13 @@ public enum VolumeKind
 /// </summary>
 public sealed record AudioVolumes(double Radio, double Microphone, double Coordination, double Tones, double Alerts);
 
-/// <summary>Whether the microphone is muted, and where the VSCS's tones play.</summary>
+/// <summary>Whether the microphone is muted, and where the VSCS's tones and the rest of its audio play.</summary>
 /// <param name="MuteInput">The microphone is muted, on the frequencies and the lines.</param>
 /// <param name="SpeakerTones">The VSCS's tones (ringing, call sounds) also play on the speaker.</param>
-public sealed record AudioOptions(bool MuteInput, bool SpeakerTones);
+/// <param name="IsAllAudioOnSpeaker">
+/// All the VSCS's audio (the frequencies, the lines and the tones) also plays on the speaker.
+/// </param>
+public sealed record AudioOptions(bool MuteInput, bool SpeakerTones, bool IsAllAudioOnSpeaker = false);
 
 /// <summary>An audio device the controller can choose.</summary>
 /// <param name="Id">The device's ID, to choose it by.</param>
@@ -83,7 +86,10 @@ public interface IAudioSettings
     /// <summary>Turns realistic HF on or off. Returns the devices as they now are. Throws while locked.</summary>
     Task<AudioDevices> SetRealisticHf(bool value, CancellationToken cancellationToken);
 
-    /// <summary>Mute Input and Speaker Tones, as they are now. Can be called on any thread, and returns at once.</summary>
+    /// <summary>
+    /// Mute Input, Speaker Tones and all audio on the speaker, as they are now. Can be called on any thread, and returns
+    /// at once.
+    /// </summary>
     AudioOptions GetOptions();
 
     /// <summary>Mutes the microphone, or unmutes it. Returns the options as they now are.</summary>
@@ -91,6 +97,18 @@ public interface IAudioSettings
 
     /// <summary>Plays the VSCS's tones on the speaker too, or not. Returns the options as they now are.</summary>
     Task<AudioOptions> SetSpeakerTones(bool value, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Plays all the VSCS's audio (the frequencies, the lines and the tones) on the speaker too. Returns the options as
+    /// they now are.
+    /// </summary>
+    Task<AudioOptions> SendAllAudioToSpeaker(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Stops playing the VSCS's audio on the speaker, but for the tones while <see cref="AudioOptions.SpeakerTones"/>
+    /// is on. Returns the options as they now are.
+    /// </summary>
+    Task<AudioOptions> StopSendingAllAudioToSpeaker(CancellationToken cancellationToken);
 
     /// <summary>
     /// The microphone's peak level, from 0 to 1 (1 is clipping), many times a second while it is open. Raised on any

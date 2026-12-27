@@ -12,7 +12,7 @@ const KEY_TEXT = "#303030";
  * A frequency's key, split across: the top half in the frequency's colour (receive only, or receive and
  * transmit, or white while receiving on it, as vatSys's VSCS colours them), the bottom half green while Rx or Tx is on;
  * all of it white while transmitting on it, and all of it red while the blocked flash is on. Its
- * name and frequency are on top; where it is heard below. Framed in the selected colour
+ * name and frequency are on top; whether it is cross-coupled below. Framed in the selected colour
  * while selected. Any other button props (its handlers) go to the button.
  */
 function RadioKey(

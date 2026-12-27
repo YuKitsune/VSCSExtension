@@ -61,6 +61,12 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Args: <c>{id, value}</c>.</summary>
         public const string SetTransmit = "radio_set_tx";
 
+        /// <summary>Turns cross-coupling on, for every frequency. No args.</summary>
+        public const string Couple = "radio_couple";
+
+        /// <summary>Turns cross-coupling off, for every frequency. No args.</summary>
+        public const string Uncouple = "radio_uncouple";
+
         /// <summary>Returns the stations to offer when adding a frequency (<see cref="StationOption"/>s). No args.</summary>
         public const string StationOptions = "radio_station_options";
 
@@ -147,6 +153,12 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Plays the VSCS's tones on the speaker too, or not. Args: value. Returns the <see cref="AudioOptions"/>.</summary>
         public const string AudioSetSpeakerTones = "audio_set_speaker_tones";
 
+        /// <summary>Plays all the VSCS's audio on the speaker too. No args. Returns the <see cref="AudioOptions"/>.</summary>
+        public const string AudioSendAllToSpeaker = "audio_send_all_to_speaker";
+
+        /// <summary>Stops playing all the VSCS's audio on the speaker. No args. Returns the <see cref="AudioOptions"/>.</summary>
+        public const string AudioStopSendingAllToSpeaker = "audio_stop_sending_all_to_speaker";
+
         /// <summary>
         /// Starts sending this UI the microphone's level (<see cref="Events.InputLevel"/>) until it stops it or goes.
         /// No args.
@@ -228,6 +240,9 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Payload: true while transmitting.</summary>
         public const string Transmitting = "radio:transmitting";
 
+        /// <summary>Payload: true while cross-coupling is on.</summary>
+        public const string CrossCoupling = "radio:cross-coupling";
+
         /// <summary>Payload: true while the vatSys window is full screen.</summary>
         public const string WindowFullscreen = "window:fullscreen";
 
@@ -298,7 +313,8 @@ public sealed class RemoteHub : IDisposable
         AlertsSnapshot Alerts,
         EffectsSettings Effects,
         IReadOnlyList<AtisMonitor> AtisMonitors,
-        UiPreferences UiPreferences);
+        UiPreferences UiPreferences,
+        bool IsCrossCouplingOn);
 
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -377,6 +393,7 @@ public sealed class RemoteHub : IDisposable
             bus.Subscribe<RadioStationsChanged>(m => Emit(Events.Stations, m.Stations)),
             bus.Subscribe<OwnTransmissionStarted>(_ => Emit(Events.Transmitting, true)),
             bus.Subscribe<OwnTransmissionEnded>(_ => Emit(Events.Transmitting, false)),
+            bus.Subscribe<CrossCouplingChanged>(m => Emit(Events.CrossCoupling, m.IsOn)),
             bus.Subscribe<WindowFullscreenChanged>(m => Emit(Events.WindowFullscreen, m.Fullscreen)),
             bus.Subscribe<WindowAlwaysOnTopChanged>(m => Emit(Events.WindowAlwaysOnTop, m.AlwaysOnTop)),
             bus.Subscribe<WindowMiniChanged>(m => Emit(Events.WindowMini, m.Mini)),
@@ -497,6 +514,14 @@ public sealed class RemoteHub : IDisposable
                 await _radio.SetTransmit(GetString(args, "id"), GetBool(args, "value"), cancellationToken);
                 return null;
 
+            case Commands.Couple:
+                await _radio.CoupleFrequencies(cancellationToken);
+                return null;
+
+            case Commands.Uncouple:
+                await _radio.UncoupleFrequencies(cancellationToken);
+                return null;
+
             case Commands.StationOptions:
                 return await _radio.GetStationOptions(cancellationToken);
 
@@ -582,6 +607,12 @@ public sealed class RemoteHub : IDisposable
                 return EmitAndReturn(Events.AudioOptions,
                     await _audio.SetSpeakerTones(GetBool(args, "value"), cancellationToken));
 
+            case Commands.AudioSendAllToSpeaker:
+                return EmitAndReturn(Events.AudioOptions, await _audio.SendAllAudioToSpeaker(cancellationToken));
+
+            case Commands.AudioStopSendingAllToSpeaker:
+                return EmitAndReturn(Events.AudioOptions, await _audio.StopSendingAllAudioToSpeaker(cancellationToken));
+
             case Commands.AudioMeterStart:
                 _meter.Start(clientId);
                 return null;
@@ -659,7 +690,8 @@ public sealed class RemoteHub : IDisposable
             _alerts.GetSnapshot(),
             _effects.GetSettings(),
             _atis.GetMonitors(),
-            _uiPreferences.GetPreferences());
+            _uiPreferences.GetPreferences(),
+            _radio.IsCrossCouplingOn);
     }
 
     IDesktopWindow GetWindow() =>
