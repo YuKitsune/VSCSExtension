@@ -35,7 +35,7 @@ const surfaceRadius = "max(0px, var(--bevel-r) - var(--bevel-width))";
  * Not for a select or an input, which have no ::before.
  */
 const BEVEL_WIDTH = "3px";
-const FRAME_WIDTH = "6px";
+const FRAME_WIDTH = "9px";
 const BEVEL_RADIUS = "0.375rem";
 
 // The base: a strip of each colour along each side, as deep as a corner (its radius and the bevel's width), and in the
