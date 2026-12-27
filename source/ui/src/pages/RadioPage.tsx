@@ -22,10 +22,10 @@ const MAX_COLUMNS = 3;
 const MAX_PAGES = 5;
 
 /**
- * The size of a key (square, and the same whatever the window's size, as the direct access keys), the gaps between keys
- * (down and across), and the space above and below them, in rem. The keys have no space at their sides.
+ * The size of a key (square, and the same whatever the window's size; larger than the direct access keys), the gaps
+ * between keys (down and across), and the space above and below them, in rem. The keys have no space at their sides.
  */
-const KEY_REM = 5.5;
+const KEY_REM = 7;
 const GAP_REM = 0.375;
 const GAP_ACROSS_REM = 1;
 const PADDING_REM = 0.375;
