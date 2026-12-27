@@ -179,14 +179,14 @@ public class RemoteHubTests
 
         var applied = await Send(
             hub,
-            """{"type":"invoke","id":"1","cmd":"coordination_set_settings","args":{"settings":{"canHaveSimultaneousCalls":true}}}""");
+            """{"type":"invoke","id":"1","cmd":"coordination_set_settings","args":{"settings":{"canHaveSimultaneousCalls":false}}}""");
         _bus.Settle();
 
-        applied.GetProperty("data").GetProperty("canHaveSimultaneousCalls").GetBoolean().ShouldBeTrue();
-        hub.GetState().CoordinationSettings.CanHaveSimultaneousCalls.ShouldBeTrue();
+        applied.GetProperty("data").GetProperty("canHaveSimultaneousCalls").GetBoolean().ShouldBeFalse();
+        hub.GetState().CoordinationSettings.CanHaveSimultaneousCalls.ShouldBeFalse();
         events.Where(e => e.GetProperty("name").GetString() == "coordination:settings")
             .Select(e => e.GetProperty("payload").GetProperty("canHaveSimultaneousCalls").GetBoolean())
-            .ShouldBe([true]);
+            .ShouldBe([false]);
     }
 
     [Fact]

@@ -9,13 +9,13 @@ public class CoordinationServiceTests
     [Fact]
     public void TheSettings_AreTheSavedOnes_OrTheDefaults()
     {
-        var store = new FakeSettingsProvider<CoordinationSettings>(new CoordinationSettings { CanHaveSimultaneousCalls = true });
+        var store = new FakeSettingsProvider<CoordinationSettings>(new CoordinationSettings { CanHaveSimultaneousCalls = false });
 
         using var saved = new CoordinationService([], new ImmediateMessageBus(), store);
         using var unsaved = new CoordinationService([], new ImmediateMessageBus());
 
-        saved.GetSettings().CanHaveSimultaneousCalls.ShouldBeTrue();
-        unsaved.GetSettings().CanHaveSimultaneousCalls.ShouldBeFalse();
+        saved.GetSettings().CanHaveSimultaneousCalls.ShouldBeFalse();
+        unsaved.GetSettings().CanHaveSimultaneousCalls.ShouldBeTrue();
     }
 
     [Fact]
@@ -27,12 +27,12 @@ public class CoordinationServiceTests
         using var subscription = bus.Subscribe<CoordinationSettingsChanged>(m => published.Add(m.Settings.CanHaveSimultaneousCalls));
         using var service = new CoordinationService([], bus, store);
 
-        var applied = service.UpdateSettings(new CoordinationSettings { CanHaveSimultaneousCalls = true });
+        var applied = service.UpdateSettings(new CoordinationSettings { CanHaveSimultaneousCalls = false });
 
-        applied.CanHaveSimultaneousCalls.ShouldBeTrue();
-        store.Settings.CanHaveSimultaneousCalls.ShouldBeTrue();
-        service.GetSettings().CanHaveSimultaneousCalls.ShouldBeTrue();
-        published.ShouldBe([true]);
+        applied.CanHaveSimultaneousCalls.ShouldBeFalse();
+        store.Settings.CanHaveSimultaneousCalls.ShouldBeFalse();
+        service.GetSettings().CanHaveSimultaneousCalls.ShouldBeFalse();
+        published.ShouldBe([false]);
     }
 
     [Fact]
