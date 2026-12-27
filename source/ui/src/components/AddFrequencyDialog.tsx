@@ -100,8 +100,10 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
     // In the page body, so no panel's stacking can put anything over it
     return createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={props.onClose}>
+            {/* Sized by the page (the UI's zoom scales vw and vh too), and scrolled when zoomed in too far for it all to
+                fit, so the keys under the list can always be reached */}
             <div
-                className="w-[48rem] max-w-[95vw] h-[85vh] overflow-hidden flex flex-col gap-2 p-4 bg-gray-300 border-2 border-gray-700 rounded-md"
+                className="w-[48rem] max-w-[95%] h-[85%] overflow-y-auto flex flex-col gap-2 p-4 bg-gray-300 border-2 border-gray-700 rounded-md"
                 onClick={e => e.stopPropagation()}
             >
                 <p className="text-lg font-bold">Add frequency</p>
@@ -143,11 +145,11 @@ function AddFrequencyDialog(props: {onClose: () => void}) {
                         )}
 
                         {listed.length === 0 ? (
-                            <p className="grow text-sm">{emptyText(shown, filter)}</p>
+                            <p className="grow min-h-[8rem] text-sm">{emptyText(shown, filter)}</p>
                         ) : (
                             <List
                                 key={`${shown}/${filter}`}
-                                className="w-full grow min-h-0"
+                                className="w-full grow min-h-[8rem]"
                                 items={listed}
                                 selected={index => chosen.includes(listed[index].callsign)}
                                 onSelect={index => !busy && toggle(listed[index].callsign)}
