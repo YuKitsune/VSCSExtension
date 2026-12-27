@@ -7,30 +7,35 @@ const flattenColorPalette = flattenColorPaletteModule.default ?? flattenColorPal
 const corners = r =>
     ["tl", "tr", "br", "bl"].map(corner => `calc(var(--bevel-${corner}) * ${r})`).join(" ");
 
-// The surface's radius: the key's, less the bevel's width, so the bevel is as wide round the corners as along the sides
+// The bevel's inside radius: the key's, less the bevel's width, so it is as wide round the corners as along the sides
 const surfaceRadius = "max(0px, var(--bevel-r) - var(--bevel-width))";
 
 /**
- * A key's bevel: light along its top and left, dark along its bottom and right, rather than borders, which Chromium
- * draws a whole number of screen pixels wide (a 3px border stays 3 pixels from 80% to 130% zoom). Behind the children,
- * ::before is the base, light along the top and left and dark along the bottom and right, meeting at 45° in the other
- * two corners whatever the key's shape, with a 1px black edge, in the key's shape;
- * ::after is the key's surface (its own background colour) on top of it, inset by the bevel's width, with its corners
- * rounded to match. Both scale with the zoom.
+ * A key's bevel, drawn rather than made of borders, which Chromium draws a whole number of screen pixels wide (a 3px
+ * border stays 3 pixels from 80% to 130% zoom). Every layer scales with the zoom. From the bottom up:
+ * - The key's own background: its surface.
+ * - ::before, the base: light along the top and left and dark along the bottom and right, meeting at 45° in the other
+ *   two corners whatever the key's shape. It is masked to a ring as wide as the bevel, whose inside corners are the
+ *   key's less the bevel's width, so the bevel is as wide round the corners as along the sides.
+ * - The key's children.
+ * - ::after, the frame, over the children: a ring FRAME_WIDTH wide inside the key's edge, in the frame colour
+ *   (transparent unless set), and over it the 1px black edge. Both take the key's rounded corners.
  *
- * Every key's bevel is the same width (BEVEL_WIDTH) and its corners the same radius (BEVEL_RADIUS), so give it no rounded
- * class:
+ * Every key's bevel is the same width (BEVEL_WIDTH), its frame the same width (FRAME_WIDTH), and its corners the same
+ * radius (BEVEL_RADIUS), so give it no rounded class:
  * - bevel-square-tl, -tr, -br, -bl: a square corner.
- * - bevel-light-{colour}, bevel-dark-{colour}: its colours (any of the theme's, or bevel-light-[#rrggbb]).
+ * - bevel-light-{colour}, bevel-dark-{colour}: the bevel's colours (any of the theme's, or bevel-light-[#rrggbb]).
+ * - frame-{colour}: the frame's colour, as a selected key has.
  * - bevel-flat-l, bevel-flat-t: no bevel, black edge or rounded corners on the left or the top, as a tab has where it
  *   meets its panel. The bevels either side run on to that edge.
  * - bevel-no-edge: no black edge.
- * - bevel-surface: for a child with a background, which would cover the surface's rounded corners: it gets them too.
- *   Pad the key as wide as the bevel.
+ * - bevel-surface: for a child with a background, which would cover the bevel's inside corners: it gets them too. Pad
+ *   the key as wide as the bevel.
  *
  * Not for a select or an input, which have no ::before.
  */
 const BEVEL_WIDTH = "3px";
+const FRAME_WIDTH = "6px";
 const BEVEL_RADIUS = "0.375rem";
 
 // The base: a strip of each colour along each side, as deep as a corner (its radius and the bevel's width), and in the
@@ -63,36 +68,41 @@ const bevel = plugin(({addUtilities, matchUtilities, theme}) => {
             "--bevel-bl": "1",
             "--bevel-tr-light": "var(--bevel-light)",
             "--bevel-bl-light": "var(--bevel-light)",
+            "--frame-colour": "transparent",
             "border-radius": corners("var(--bevel-r)"),
-            // Its own stacking context, so the base and the surface stay behind its children but over its background
+            // Its own stacking context, so the base stays over its background and the frame over its children
             isolation: "isolate",
         },
-        // Positioned for the base and the surface, unless it is already (no specificity, so absolute and fixed win)
+        // Positioned for the base and the frame, unless it is already (no specificity, so absolute and fixed win)
         ":where(.bevel)": {position: "relative"},
         ".bevel::before, .bevel::after": {
             content: '""',
             position: "absolute",
-            "z-index": "-1",
+            inset: "0",
+            "border-radius": "inherit",
             "pointer-events": "none",
         },
         ".bevel::before": {
-            inset: "0",
-            "border-radius": "inherit",
+            "z-index": "-1",
             "--bevel-corner": "calc(var(--bevel-r) + var(--bevel-width))",
             background: BEVEL_BASE,
-            // The black edge, along each side but a flat one
+            // Cut to a ring: the content box (inside the padding, its corners rounded less by the padding) is taken away
+            padding:
+                "calc(var(--bevel-t) * var(--bevel-width)) var(--bevel-width) var(--bevel-width) calc(var(--bevel-l) * var(--bevel-width))",
+            "-webkit-mask": "linear-gradient(#000, #000) content-box, linear-gradient(#000, #000)",
+            "-webkit-mask-composite": "xor",
+            "mask-composite": "exclude",
+        },
+        ".bevel::after": {
+            "z-index": "1",
+            // The black edge, along each side but a flat one, over the frame
             "box-shadow": [
                 "inset 0 calc(var(--bevel-t) * 1px) 0 var(--bevel-edge)",
                 "inset -1px 0 0 var(--bevel-edge)",
                 "inset 0 -1px 0 var(--bevel-edge)",
                 "inset calc(var(--bevel-l) * 1px) 0 0 var(--bevel-edge)",
+                `inset 0 0 0 ${FRAME_WIDTH} var(--frame-colour)`,
             ].join(", "),
-        },
-        ".bevel::after": {
-            inset:
-                "calc(var(--bevel-t) * var(--bevel-width)) var(--bevel-width) var(--bevel-width) calc(var(--bevel-l) * var(--bevel-width))",
-            "border-radius": corners(surfaceRadius),
-            "background-color": "inherit",
         },
         ".bevel-surface": {
             "border-radius": corners(surfaceRadius),
@@ -121,6 +131,10 @@ const bevel = plugin(({addUtilities, matchUtilities, theme}) => {
             "bevel-light": value => ({"--bevel-light": value}),
             "bevel-dark": value => ({"--bevel-dark": value}),
         },
+        {values: flattenColorPalette(theme("colors")), type: "color"},
+    );
+    matchUtilities(
+        {frame: value => ({"--frame-colour": value})},
         {values: flattenColorPalette(theme("colors")), type: "color"},
     );
 });

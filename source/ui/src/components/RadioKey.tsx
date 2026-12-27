@@ -43,15 +43,12 @@ function RadioKey(
             className={clsx(
                 "w-full h-full flex font-semibold cursor-pointer bg-gray-300 bevel p-[3px]",
                 "active:*:translate-x-px active:*:translate-y-px",
-                // Padded as wide as its bevel, and the halves rounded to the surface's corners
-                !isSelected && "bevel-light-gray-100 bevel-dark-gray-700",
+                // Padded as wide as its bevel, and the halves rounded to the bevel's inside corners
+                "bevel-light-gray-100 bevel-dark-gray-700",
                 className,
             )}
-            style={
-                isSelected
-                    ? ({"--bevel-light": VSCS_COLOURS.selected, "--bevel-dark": VSCS_COLOURS.selected} as CSSProperties)
-                    : undefined
-            }
+            // Framed in the selected colour while selected
+            style={isSelected ? ({"--frame-colour": VSCS_COLOURS.selected} as CSSProperties) : undefined}
             {...button}
         >
             <div className="w-full h-full bevel-surface flex flex-col">
