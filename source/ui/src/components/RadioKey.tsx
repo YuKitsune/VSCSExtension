@@ -10,7 +10,8 @@ export const KEY_TEXT = "#303030";
 
 /**
  * A frequency's key, split across: the top half in the frequency's colour (receive only, or receive and
- * transmit, or white while receiving or transmitting on it, as vatSys's VSCS colours them), the bottom half green while Rx or Tx is on. Its
+ * transmit, or white while receiving on it, as vatSys's VSCS colours them), the bottom half green while Rx or Tx is on;
+ * all of it white while transmitting on it. Its
  * name and frequency are on top; whether it is cross-coupled below. Framed in the selected colour
  * while selected. Any other button props (its handlers) go to the button.
  */
@@ -31,7 +32,9 @@ function RadioKey(
     else if (station.transmit) top = VSCS_COLOURS.activeFrequency;
     else if (station.receive) top = VSCS_COLOURS.frequencyWarning;
 
-    const bottom = station.receive || station.transmit ? VSCS_COLOURS.activeFrequency : undefined;
+    let bottom: string | undefined;
+    if (isTransmitting) bottom = VSCS_COLOURS.receivingFrequency;
+    else if (station.receive || station.transmit) bottom = VSCS_COLOURS.activeFrequency;
 
     return (
         <button
