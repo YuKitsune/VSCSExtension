@@ -155,7 +155,7 @@ function ScrollBar(props: {rows: number; items: number; start: number; onScroll:
         >
             {scrollable && (
                 <div
-                    className="absolute inset-x-1 min-h-8 bg-gray-400 border-2 border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700 rounded cursor-grab active:cursor-grabbing"
+                    className="absolute inset-x-1 min-h-8 bg-gray-400 bevel bevel-light-gray-100 bevel-dark-gray-700 rounded cursor-grab active:cursor-grabbing"
                     style={{top: `${top * 100}%`, height: `${size * 100}%`}}
                     onPointerDown={e => {
                         e.currentTarget.setPointerCapture(e.pointerId);

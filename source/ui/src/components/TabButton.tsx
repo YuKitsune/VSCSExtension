@@ -28,20 +28,17 @@ function TabButton(props: {
         <div className={clsx("relative", right ? "shrink-0 flex-1 min-h-0 max-h-20 w-full" : "w-24 min-w-0 h-full")}>
             <button
                 className={clsx(
-                    "absolute font-semibold leading-5 border-3 px-1.5 outline outline-1 outline-black -outline-offset-1",
+                    "absolute font-semibold leading-5 bevel bevel-3 px-1.5 outline outline-1 outline-black -outline-offset-1",
                     "flex flex-col justify-center items-center",
                     // Across the gap between the tabs and the page (App's gap-1 and pt-2), up to the page's edge
                     right
-                        ? "-left-1 w-[calc(100%+0.25rem)] h-full rounded-r-md border-l-0"
-                        : "-top-2 h-[calc(100%+0.5rem)] w-full rounded-b-md border-t-0",
+                        ? "-left-1 w-[calc(100%+0.25rem)] h-full rounded-r-md bevel-flat-l"
+                        : "-top-2 h-[calc(100%+0.5rem)] w-full rounded-b-md bevel-flat-t",
                     isChosen
-                        ? "border-transparent text-white"
+                        ? "text-white"
                         : clsx(
-                              "border-r-gray-700 border-b-gray-700 active:border-r-gray-100 active:border-b-gray-100",
+                              "bevel-light-gray-100 bevel-dark-gray-700 active:bevel-light-gray-700 active:bevel-dark-gray-100",
                               background === undefined && "bg-gray-300",
-                              right
-                                  ? "border-t-gray-100 active:border-t-gray-700"
-                                  : "border-l-gray-100 active:border-l-gray-700",
                           ),
                 )}
                 style={background === undefined ? undefined : {backgroundColor: background}}

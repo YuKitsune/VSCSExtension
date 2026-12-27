@@ -115,7 +115,7 @@ function DeviceSelector(props: {
         <label className="flex flex-col gap-1">
             <span className="w-full text-center font-semibold">{name}</span>
             <select
-                className="h-12 w-full px-2 bg-gray-300 border-2 border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700 rounded text-base disabled:text-gray-500"
+                className="h-12 w-full px-2 bg-gray-300 bevel bevel-light-gray-100 bevel-dark-gray-700 rounded text-base disabled:text-gray-500"
                 value={known ? (selected ?? "") : ""}
                 disabled={disabled || devices === undefined || (devices.length === 0 && none === undefined)}
                 onChange={e => onChange(e.target.value)}

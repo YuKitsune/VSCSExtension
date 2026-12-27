@@ -18,7 +18,6 @@ import {
     useVscsStore,
 } from "./lib/store.ts";
 import {useWakeLock} from "./lib/wake-lock.ts";
-import {useSnappedBorders} from "./lib/borders.ts";
 import {useBrowserZoom} from "./lib/zoom.ts";
 import MiniPage from "./pages/MiniPage.tsx";
 import KeyPage from "./pages/KeyPage.tsx";
@@ -33,7 +32,6 @@ function App() {
 
     useEffect(() => connectToExtension(), []);
     useBrowserZoom();
-    useSnappedBorders();
     useWakeLock();
 
     return mini ? <MiniPage /> : <Vscs />;

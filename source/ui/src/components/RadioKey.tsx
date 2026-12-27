@@ -1,5 +1,5 @@
 import {clsx} from "clsx";
-import type {ButtonHTMLAttributes} from "react";
+import type {ButtonHTMLAttributes, CSSProperties} from "react";
 import {useIsTransmittingOn} from "../lib/tx-key.ts";
 import type {RadioStation} from "../lib/types.ts";
 import {VSCS_COLOURS} from "../lib/vscs-colours.ts";
@@ -41,14 +41,17 @@ function RadioKey(
         <button
             type="button"
             className={clsx(
-                "w-full h-full rounded overflow-hidden flex flex-col font-semibold cursor-pointer bg-gray-300 outline outline-1 outline-black -outline-offset-1",
+                "w-full h-full rounded overflow-hidden flex flex-col font-semibold cursor-pointer bg-gray-300 bevel outline outline-1 outline-black -outline-offset-1",
                 "active:*:translate-x-px active:*:translate-y-px",
-                isSelected
-                    ? "border-4"
-                    : "border-3 border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700",
+                // Padded as wide as its bevel, which is drawn under the halves
+                isSelected ? "bevel-4 p-1" : "bevel-3 p-[3px] bevel-light-gray-100 bevel-dark-gray-700",
                 className,
             )}
-            style={isSelected ? {borderColor: VSCS_COLOURS.selected} : undefined}
+            style={
+                isSelected
+                    ? ({"--bevel-light": VSCS_COLOURS.selected, "--bevel-dark": VSCS_COLOURS.selected} as CSSProperties)
+                    : undefined
+            }
             {...button}
         >
             <div

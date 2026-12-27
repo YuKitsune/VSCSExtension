@@ -68,7 +68,7 @@ export function Dropdown<T extends string>(props: {
             >
                 <span className="w-24 shrink-0">{props.label}</span>
                 <select
-                    className="h-12 grow min-w-0 px-2 bg-gray-300 border-2 border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700 rounded text-base font-normal disabled:text-gray-500"
+                    className="h-12 grow min-w-0 px-2 bg-gray-300 bevel bevel-light-gray-100 bevel-dark-gray-700 rounded text-base font-normal disabled:text-gray-500"
                     value={props.value}
                     disabled={props.disabled}
                     onChange={e => props.onChange(e.target.value as T)}
