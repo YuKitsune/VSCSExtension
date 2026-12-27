@@ -1,7 +1,9 @@
 import {clsx} from "clsx";
+import {Fragment, type ReactNode, useRef, useState} from "react";
 import mission from "../assets/mission.svg";
 import wrenchAndDriver from "../assets/wrench-and-driver.svg";
 import {callsigns, frequencies, positions} from "../lib/recordings.ts";
+import {useSize} from "../lib/size.ts";
 import type {Recording} from "../lib/types.ts";
 import {
     closeMenu,
@@ -27,35 +29,116 @@ import Button from "./Button.tsx";
 // refresh key first instead), and CPL (cross-coupling) in place of SPLIT. The audio, MINI, refresh, CPL, settings, AFK,
 // PLAY BACK and SAY AGAIN keys work: the other functions do not exist for vatSys lines yet, so their keys are shown
 // disabled, as VACS shows the ones it does not have.
+//
+// The settings key is always at the right. The others keep their size and spacing, from the left, and when there is
+// too little room for them all they go on pages: the last key of a page that has more after it is MORE FN, and the
+// first of one that has more before it is LESS FN.
 function FunctionKeys() {
     const menu = useVscsStore(state => state.menu);
+    const ref = useRef<HTMLDivElement>(null);
+    const {width} = useSize(ref);
+    const [chosenPage, choosePage] = useState(0);
+
+    const keys: {id: string; key: ReactNode}[] = [
+        // On other devices, a key to reload the page in place of MINI, which only the vatSys window has
+        ...(isDesktopWindow ? [] : [{id: "refresh", key: <RefreshKey />}]),
+        {
+            id: "prio",
+            key: (
+                <Button color="cyan" className="text-slate-400" disabled>
+                    PRIO
+                </Button>
+            ),
+        },
+        ...(isDesktopWindow ? [{id: "mini", key: <MiniKey />}] : []),
+        {id: "cpl", key: <CrossCouplingKey />},
+        {id: "mute-input", key: <MuteInputKey />},
+        {id: "speaker-all", key: <SpeakerAllKey />},
+        {id: "speaker-tones", key: <SpeakerTonesKey />},
+        {id: "afk", key: <AfkKey />},
+        {id: "play-back", key: <PlayBackKey />},
+        {id: "say-again", key: <SayAgainKey />},
+        {
+            id: "mission",
+            key: (
+                <Button color="cyan" className="h-full flex justify-center items-center" disabled>
+                    <img src={mission} alt="Mission" className="h-14 w-14 opacity-50" draggable={false} />
+                </Button>
+            ),
+        },
+    ];
+
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    // How many keys fit across: all, until it is measured, and never fewer than LESS FN, a key and MORE FN
+    const fitting =
+        width > 0 ? Math.max(3, Math.floor((width + GAP_REM * rem) / ((KEY_REM + GAP_REM) * rem))) : keys.length;
+    const pages = paginate(keys.length, fitting);
+    const page = Math.min(chosenPage, pages.length - 1);
+    const {start, end} = pages[page];
 
     return (
-        <div className="h-20 w-full flex flex-row gap-2 justify-between py-2 [&>button]:shrink-0">
-            {/* On other devices, a key to reload the page in place of MINI, which only the vatSys window has */}
-            {!isDesktopWindow && <RefreshKey />}
-            <Button color="cyan" className="text-slate-400" disabled>
-                PRIO
-            </Button>
-            {isDesktopWindow && <MiniKey />}
-            <MuteInputKey />
-            <SpeakerTonesKey />
-            <SpeakerAllKey />
-            <AfkKey />
-            <PlayBackKey />
-            <SayAgainKey />
-            <CrossCouplingKey />
+        <div className="h-20 w-full flex flex-row gap-2 py-2">
+            <div ref={ref} className="h-full flex-1 min-w-0 flex flex-row gap-2 overflow-hidden [&>button]:shrink-0">
+                {page > 0 && <PageKey direction="back" onClick={() => choosePage(page - 1)} />}
+                {keys.slice(start, end).map(k => (
+                    <Fragment key={k.id}>{k.key}</Fragment>
+                ))}
+                {page < pages.length - 1 && <PageKey direction="next" onClick={() => choosePage(page + 1)} />}
+            </div>
             <Button
                 color={menu === "settings" ? "selected" : "cyan"}
-                className="h-full flex justify-center items-center"
+                className="h-full shrink-0 flex justify-center items-center"
                 onClick={() => (menu === "settings" ? closeMenu() : openMenu("settings"))}
             >
                 <img src={wrenchAndDriver} alt="Settings" className="h-12 w-12" draggable={false} />
             </Button>
-            <Button color="cyan" className="h-full flex justify-center items-center" disabled>
-                <img src={mission} alt="Mission" className="h-14 w-14 opacity-50" draggable={false} />
-            </Button>
         </div>
+    );
+}
+
+/** A key's width (Button's w-20) and the gap between keys (gap-2), in rem. */
+const KEY_REM = 5;
+const GAP_REM = 0.5;
+
+// The keys on each page, as [start, end) of the count, when fitting keys fit across: every page but the first gives one
+// place to LESS FN, and every one but the last one to MORE FN
+function paginate(count: number, fitting: number): {start: number; end: number}[] {
+    if (count <= fitting) return [{start: 0, end: count}];
+
+    const pages = [{start: 0, end: fitting - 1}];
+    let start = fitting - 1;
+    while (start < count) {
+        // The last page needs no MORE FN
+        const room = count - start <= fitting - 1 ? fitting - 1 : fitting - 2;
+        pages.push({start, end: Math.min(count, start + room)});
+        start += room;
+    }
+    return pages;
+}
+
+// MORE FN, to the next page of keys, or LESS FN, to the one before, with a caret on its surface at the edge it goes to
+function PageKey(props: {direction: "back" | "next"; onClick: () => void}) {
+    const isNext = props.direction === "next";
+
+    return (
+        <Button color="cyan" className="h-full shrink-0" onClick={props.onClick}>
+            <svg
+                viewBox="0 0 8 12"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className={clsx("absolute top-1/2 -translate-y-1/2 w-2 h-3", isNext ? "right-1.5" : "left-1.5")}
+            >
+                <path d={isNext ? "M2 2l4 4-4 4" : "M6 2L2 6l4 4"} />
+            </svg>
+            <p>
+                {isNext ? "MORE" : "LESS"}
+                <br />
+                FN
+            </p>
+        </Button>
     );
 }
 
