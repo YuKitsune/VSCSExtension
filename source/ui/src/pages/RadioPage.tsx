@@ -1,8 +1,7 @@
-import {clsx} from "clsx";
 import {type ReactNode, type RefObject, useEffect, useRef, useState} from "react";
 import AddFrequencyDialog from "../components/AddFrequencyDialog.tsx";
 import Button from "../components/Button.tsx";
-import FrequencyIcons from "../components/FrequencyIcons.tsx";
+import RadioKey, {KEY_TEXT} from "../components/RadioKey.tsx";
 import SplitFrequencyObject from "../components/SplitFrequencyObject.tsx";
 import {useBlockedFlash} from "../lib/blink.ts";
 import {shownBlocked} from "../lib/features/alerts.ts";
@@ -32,8 +31,6 @@ const PADDING_REM = 0.375;
 /** A tab's width, in rem (TabButton's w-24): the panel is at least as wide as its tabs. */
 const TAB_REM = 6;
 
-/** The key's text: dark on the frequency colours, as on the real console. */
-const KEY_TEXT = "#303030";
 
 /**
  * The radio panel: the chosen page's frequency keys, filled down each column and then on into the next, in the VSCS's
@@ -90,64 +87,6 @@ function RadioPage({panel}: {panel: RadioPanel}) {
             {isAdding && <AddFrequencyDialog onClose={() => setIsAdding(false)} />}
         </div>
     );
-}
-
-/**
- * A frequency's key, split across: the top half in the frequency's colour (receive only, or receive and
- * transmit, or receiving a transmission, as vatSys's VSCS colours them), the bottom half green while Rx or Tx is on. Its
- * name and frequency are on top; whether it is cross-coupled below. Framed in the selected colour
- * while its control window is open.
- */
-function RadioKey(props: {
-    station: RadioStation;
-    isSelected: boolean;
-    isBlockedFlash: boolean;
-    onClick: () => void;
-}) {
-    const {station} = props;
-
-    let top: string | undefined;
-    if (props.isBlockedFlash) top = "#ef4444";
-    else if (station.receiving) top = VSCS_COLOURS.receivingFrequency;
-    else if (station.transmit) top = VSCS_COLOURS.activeFrequency;
-    else if (station.receive) top = VSCS_COLOURS.frequencyWarning;
-
-    const bottom = station.receive || station.transmit ? VSCS_COLOURS.activeFrequency : undefined;
-
-    return (
-        <button
-            type="button"
-            className={clsx(
-                "w-full h-full rounded overflow-hidden flex flex-col font-semibold cursor-pointer bg-gray-300 outline outline-1 outline-black -outline-offset-1",
-                "active:*:translate-x-px active:*:translate-y-px",
-                props.isSelected
-                    ? "border-4"
-                    : "border-[3px] border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700",
-            )}
-            style={props.isSelected ? {borderColor: VSCS_COLOURS.selected} : undefined}
-            onClick={props.onClick}
-        >
-            <div
-                className="w-full flex-1 min-h-0 flex flex-col justify-center items-center leading-5"
-                style={{backgroundColor: top, color: top === undefined ? undefined : KEY_TEXT}}
-            >
-                <p className={clsx("max-w-full truncate", nameTextSize(station.name.length))}>{station.name}</p>
-                <p>{(station.frequency / 1_000_000).toFixed(2)}</p>
-            </div>
-            <div
-                className="w-full flex-1 min-h-0 flex flex-row justify-center items-center gap-1"
-                style={{backgroundColor: bottom, color: KEY_TEXT}}
-            >
-                <FrequencyIcons station={station} />
-            </div>
-        </button>
-    );
-}
-
-function nameTextSize(length: number): string {
-    if (length <= 6) return "";
-    if (length <= 8) return "text-sm";
-    return "text-xs";
 }
 
 /**

@@ -1,0 +1,70 @@
+import {clsx} from "clsx";
+import type {ButtonHTMLAttributes} from "react";
+import type {RadioStation} from "../lib/types.ts";
+import {VSCS_COLOURS} from "../lib/vscs-colours.ts";
+import FrequencyIcons from "./FrequencyIcons.tsx";
+
+/** The key's text: dark on the frequency colours, as on the real console. */
+export const KEY_TEXT = "#303030";
+
+/**
+ * A frequency's key, split across: the top half in the frequency's colour (receive only, or receive and
+ * transmit, or receiving a transmission, as vatSys's VSCS colours them), the bottom half green while Rx or Tx is on. Its
+ * name and frequency are on top; whether it is cross-coupled below. Framed in the selected colour
+ * while selected. Any other button props (its handlers) go to the button.
+ */
+function RadioKey(
+    props: {
+        station: RadioStation;
+        isSelected?: boolean;
+        isBlockedFlash: boolean;
+    } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "style">,
+) {
+    const {station, isSelected = false, isBlockedFlash, className, ...button} = props;
+
+    let top: string | undefined;
+    if (isBlockedFlash) top = "#ef4444";
+    else if (station.receiving) top = VSCS_COLOURS.receivingFrequency;
+    else if (station.transmit) top = VSCS_COLOURS.activeFrequency;
+    else if (station.receive) top = VSCS_COLOURS.frequencyWarning;
+
+    const bottom = station.receive || station.transmit ? VSCS_COLOURS.activeFrequency : undefined;
+
+    return (
+        <button
+            type="button"
+            className={clsx(
+                "w-full h-full rounded overflow-hidden flex flex-col font-semibold cursor-pointer bg-gray-300 outline outline-1 outline-black -outline-offset-1",
+                "active:*:translate-x-px active:*:translate-y-px",
+                isSelected
+                    ? "border-4"
+                    : "border-[3px] border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700",
+                className,
+            )}
+            style={isSelected ? {borderColor: VSCS_COLOURS.selected} : undefined}
+            {...button}
+        >
+            <div
+                className="w-full flex-1 min-h-0 flex flex-col justify-center items-center leading-5"
+                style={{backgroundColor: top, color: top === undefined ? undefined : KEY_TEXT}}
+            >
+                <p className={clsx("max-w-full truncate", nameTextSize(station.name.length))}>{station.name}</p>
+                <p>{(station.frequency / 1_000_000).toFixed(2)}</p>
+            </div>
+            <div
+                className="w-full flex-1 min-h-0 flex flex-row justify-center items-center gap-1"
+                style={{backgroundColor: bottom, color: KEY_TEXT}}
+            >
+                <FrequencyIcons station={station} />
+            </div>
+        </button>
+    );
+}
+
+function nameTextSize(length: number): string {
+    if (length <= 6) return "";
+    if (length <= 8) return "text-sm";
+    return "text-xs";
+}
+
+export default RadioKey;
