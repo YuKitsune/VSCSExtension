@@ -60,10 +60,6 @@
     .override-gray .border-b-gray-700 {
         border-bottom-color: theme("colors.gray.600");
     }
-
-    .override-gray .outline-gray-700 {
-        outline-color: theme("colors.gray.600");
-    }
 }
 
 .info-grid-cell {

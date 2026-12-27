@@ -87,7 +87,7 @@ function MiniFrequency() {
     const txActive = transmitting && station.transmit;
 
     return (
-        <div className="w-full h-full grid grid-rows-[1fr_2.25rem] grid-cols-2 bg-gray-300 rounded-md border border-gray-800 override-gray overflow-hidden">
+        <div className="w-full h-full grid grid-rows-[1fr_2.25rem] grid-cols-2 bg-gray-300 rounded-md border border-gray-800 override-gray overflow-hidden outline outline-1 outline-black -outline-offset-1">
             <div
                 className={clsx(
                     "col-span-2 flex flex-col justify-center items-center font-semibold border-b border-gray-800",

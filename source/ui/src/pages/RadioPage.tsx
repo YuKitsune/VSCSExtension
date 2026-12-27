@@ -118,7 +118,7 @@ function RadioKey(props: {
         <button
             type="button"
             className={clsx(
-                "w-full h-full rounded overflow-hidden flex flex-col font-semibold cursor-pointer bg-gray-300",
+                "w-full h-full rounded overflow-hidden flex flex-col font-semibold cursor-pointer bg-gray-300 outline outline-1 outline-black -outline-offset-1",
                 "active:*:translate-x-px active:*:translate-y-px",
                 props.isSelected
                     ? "border-4"
@@ -219,7 +219,7 @@ export function FrequencyControl({panel}: {panel: RadioPanel}) {
 // A key with its name on top and a choice of settings below, the one in force green
 function SegmentedKey({label, children}: {label: string; children: ReactNode}) {
     return (
-        <div className="w-full h-full rounded bg-gray-300 border-[3px] border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700 flex flex-col font-semibold">
+        <div className="w-full h-full rounded bg-gray-300 border-[3px] border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700 flex flex-col font-semibold outline outline-1 outline-black -outline-offset-1">
             <p className="flex-1 min-h-0 flex justify-center items-center">{label}</p>
             <div className="flex-1 min-h-0 flex flex-row border-t border-gray-600">{children}</div>
         </div>

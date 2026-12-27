@@ -179,7 +179,7 @@ function ArrowKey(props: {direction: "up" | "down"; enabled: boolean; onClick: (
 
     return (
         <button
-            className="relative bg-gray-300 shrink-0 disabled:cursor-not-allowed"
+            className="relative bg-gray-300 shrink-0 disabled:cursor-not-allowed outline outline-1 outline-black -outline-offset-1"
             style={{height: `${ROW_REM}rem`}}
             disabled={!props.enabled}
             onClick={props.onClick}

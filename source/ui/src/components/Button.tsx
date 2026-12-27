@@ -71,7 +71,7 @@ function parseHex(hex: string): [number, number, number] {
 const ButtonColors: Record<ButtonColor, string> = {
     cyan: "bg-[#92e1fe] border-t-cyan-100 border-l-cyan-100 border-r-cyan-950 border-b-cyan-950",
     green: "bg-[#4b8747] border-t-green-200 border-l-green-200 border-r-green-950 border-b-green-950",
-    gray: "bg-gray-300 border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700 border-[3px] outline outline-1 outline-gray-700 [outline-offset:-1px]",
+    gray: "bg-gray-300 border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700 border-[3px]",
     blue: "bg-blue-700 border-t-blue-300 border-l-blue-300 border-r-blue-900 border-b-blue-900 text-white",
     cornflower: "bg-[#5B95F9] border-t-blue-300 border-l-blue-300 border-r-blue-900 border-b-blue-900",
     emerald: "bg-[#05cf9c] border-t-green-200 border-l-green-200 border-r-green-950 border-b-green-950",
@@ -118,7 +118,8 @@ function Button(props: ButtonProps) {
         <button
             type="button"
             className={clsx(
-                "leading-5 w-20 border-2 rounded-md font-semibold cursor-pointer disabled:cursor-not-allowed",
+                // Every key has a 1px black outline, inside its edge so it keeps its size
+                "leading-5 w-20 border-2 rounded-md font-semibold cursor-pointer disabled:cursor-not-allowed outline outline-1 outline-black -outline-offset-1",
                 props.customColor !== undefined
                     ? ["btn-custom", isPressable && "btn-custom-pressable"]
                     : [ButtonColors[props.color], isPressable && ActiveButtonColors[props.color]],

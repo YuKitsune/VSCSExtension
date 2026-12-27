@@ -28,7 +28,7 @@ function TabButton(props: {
         <div className={clsx("relative", right ? "shrink-0 flex-1 min-h-0 max-h-20 w-full" : "w-24 min-w-0 h-full")}>
             <button
                 className={clsx(
-                    "absolute font-semibold leading-5 border-[3px] px-1.5",
+                    "absolute font-semibold leading-5 border-[3px] px-1.5 outline outline-1 outline-black -outline-offset-1",
                     "flex flex-col justify-center items-center",
                     // Across the gap between the tabs and the page (App's gap-1 and pt-2), up to the page's edge
                     right

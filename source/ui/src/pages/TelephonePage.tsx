@@ -59,8 +59,7 @@ function SectionButton(props: {
         <button
             className={clsx(
                 "relative w-full h-16 rounded-r-lg border-2 border-l-0 font-semibold text-lg leading-5",
-                "border-t-gray-100 border-r-gray-700 border-b-gray-700",
-                "shadow-[0_-1px_0_0_#364153,1px_0_0_0_#364153,0_1px_0_0_#364153]",
+                "border-t-gray-100 border-r-gray-700 border-b-gray-700 outline outline-1 outline-black -outline-offset-1",
                 chosen
                     ? "bg-[#B5BBC6] border-gray-600 pointer-events-none"
                     : "bg-[#959CA8] active:border-r-gray-100 active:border-b-gray-100 active:border-t-gray-700",

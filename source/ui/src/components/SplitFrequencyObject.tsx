@@ -45,7 +45,7 @@ function SplitFrequencyObject(props: {
     if (station.receive) rxColor = isRxActive || isTxActive ? "cornflower" : "selected";
 
     return (
-        <div className={clsx("grid grid-rows-2 bg-gray-300 rounded-md border-gray-800 override-gray", LAYOUTS[props.layout])}>
+        <div className={clsx("grid grid-rows-2 bg-gray-300 rounded-md border-gray-800 override-gray outline outline-1 outline-black -outline-offset-1", LAYOUTS[props.layout])}>
             <div className="border border-gray-800 rounded-tl-md rounded-bl-md row-span-2">
                 <Button
                     color="gray"
