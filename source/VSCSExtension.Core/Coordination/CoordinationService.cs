@@ -16,21 +16,21 @@ public sealed class CoordinationService : IDisposable
     readonly IMessageBus _bus;
     bool _lineCall; // on the bus loop: LineCallStarted was published, and LineCallEnded not yet
     readonly IDisposable _subscription;
-    readonly ISettingsProvider<CoordinationSettings>? _store;
+    readonly ISettingsProvider<CoordinationSettings> _store;
     readonly object _sync = new();
     CoordinationSettings _settings;
 
     /// <param name="providers">The providers of the lines.</param>
     /// <param name="bus">Where the providers' lines changing come from, and the lines and line calls are published.</param>
-    /// <param name="store">Where the settings are kept. Without it, they are the defaults, and not kept.</param>
+    /// <param name="store">Where the settings are kept.</param>
     public CoordinationService(
         IEnumerable<ICoordinationProvider> providers,
         IMessageBus bus,
-        ISettingsProvider<CoordinationSettings>? store = null)
+        ISettingsProvider<CoordinationSettings> store)
     {
         _bus = bus;
         _store = store;
-        _settings = store?.Load().Clone() ?? new CoordinationSettings();
+        _settings = store.Load().Clone();
         _providers = new Dictionary<string, ICoordinationProvider>(StringComparer.Ordinal);
         foreach (var provider in providers)
         {
@@ -93,7 +93,7 @@ public sealed class CoordinationService : IDisposable
             _bus.Publish(new CoordinationSettingsChanged(applied.Clone()));
         }
 
-        _store?.Save(applied.Clone());
+        _store.Save(applied.Clone());
         return applied.Clone();
     }
 

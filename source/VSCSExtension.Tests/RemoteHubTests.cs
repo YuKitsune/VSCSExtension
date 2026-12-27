@@ -67,7 +67,7 @@ public class RemoteHubTests
             fakeRemoteAccess.Bus = _bus;
         }
 
-        var coordination = new CoordinationService([_vatSys], _bus);
+        var coordination = new CoordinationService([_vatSys], _bus, new FakeSettingsProvider<CoordinationSettings>());
         var calls = new CallHistory(_time, _bus);
         var afk = new AfkService(_requestBreak, _bus, _time, NullLogger<AfkService>.Instance);
         var playback = _playback = new PlaybackService(new FakeSettingsProvider<PlaybackSettings>(), _bus, _time,
