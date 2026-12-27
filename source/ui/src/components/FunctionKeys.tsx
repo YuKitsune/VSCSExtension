@@ -30,7 +30,7 @@ import Button from "./Button.tsx";
 // PLAY BACK and SAY AGAIN keys work: the other functions do not exist for vatSys lines yet, so their keys are shown
 // disabled, as VACS shows the ones it does not have.
 //
-// The settings key is always at the right. The others keep their size and spacing, from the left, and when there is
+// The settings and mission keys are always at the right. The others keep their size and spacing, from the left, and when there is
 // too little room for them all they go on pages: the last key of a page that has more after it is MORE FN, and the
 // first of one that has more before it is LESS FN.
 function FunctionKeys() {
@@ -58,14 +58,6 @@ function FunctionKeys() {
         {id: "afk", key: <AfkKey />},
         {id: "play-back", key: <PlayBackKey />},
         {id: "say-again", key: <SayAgainKey />},
-        {
-            id: "mission",
-            key: (
-                <Button color="cyan" className="h-full flex justify-center items-center" disabled>
-                    <img src={mission} alt="Mission" className="h-14 w-14 opacity-50" draggable={false} />
-                </Button>
-            ),
-        },
     ];
 
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -91,6 +83,9 @@ function FunctionKeys() {
                 onClick={() => (menu === "settings" ? closeMenu() : openMenu("settings"))}
             >
                 <img src={wrenchAndDriver} alt="Settings" className="h-12 w-12" draggable={false} />
+            </Button>
+            <Button color="cyan" className="h-full shrink-0 flex justify-center items-center" disabled>
+                <img src={mission} alt="Mission" className="h-14 w-14 opacity-50" draggable={false} />
             </Button>
         </div>
     );
