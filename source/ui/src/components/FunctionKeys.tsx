@@ -22,17 +22,19 @@ import {
 import Button from "./Button.tsx";
 
 // The top row of keys from the vacs client (components/FunctionKeys.tsx), with vatSys's Mute Input, Speaker Tones and
-// All to Speaker (AUDIO TO LS) in place of its SUITE PICKUP and TRANS, and MINI in place of CONF. The audio, MINI, settings, AFK, PLAY BACK and SAY AGAIN keys work: the other functions do not exist for vatSys lines yet, so their keys are shown
+// All to Speaker (AUDIO TO LS) in place of its SUITE PICKUP and TRANS, and MINI in place of CONF (on other devices, a refresh key first instead). The audio, MINI, refresh, settings, AFK, PLAY BACK and SAY AGAIN keys work: the other functions do not exist for vatSys lines yet, so their keys are shown
 // disabled, as VACS shows the ones it does not have.
 function FunctionKeys() {
     const menu = useVscsStore(state => state.menu);
 
     return (
         <div className="h-20 w-full flex flex-row gap-2 justify-between py-2 [&>button]:shrink-0">
+            {/* On other devices, a key to reload the page in place of MINI, which only the vatSys window has */}
+            {!isDesktopWindow && <RefreshKey />}
             <Button color="cyan" className="text-slate-400" disabled>
                 PRIO
             </Button>
-            <MiniKey />
+            {isDesktopWindow && <MiniKey />}
             <MuteInputKey />
             <SpeakerTonesKey />
             <AudioToSpeakerKey />
@@ -56,16 +58,39 @@ function FunctionKeys() {
     );
 }
 
-// Shrinks the vatSys window to one key (MiniPage), with a key to maximise it again. Only the vatSys window has it: a browser cannot be shrunk.
+// Reloads the page, as the real console's refresh key, for a browser on another device (a tablet has no reload key)
+function RefreshKey() {
+    return (
+        <Button color="cyan" className="h-full flex justify-center items-center" onClick={() => window.location.reload()}>
+            <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.25"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-10 w-10 text-blue-700"
+            >
+                <title>Refresh</title>
+                <path d="M20 11a8 8 0 0 0-14.5-4.5L4 8" />
+                <path d="M4 3v5h5" />
+                <path d="M4 13a8 8 0 0 0 14.5 4.5L20 16" />
+                <path d="M20 21v-5h-5" />
+            </svg>
+        </Button>
+    );
+}
+
+// Shrinks the vatSys window to one key (MiniPage), with a key to maximise it again. Only the vatSys window shows it: a
+// browser cannot be shrunk.
 function MiniKey() {
     const linked = useVscsStore(state => state.linked);
-    const usable = isDesktopWindow && linked;
 
     return (
         <Button
             color="cyan"
-            className={clsx(!usable && "text-slate-400")}
-            disabled={!usable}
+            className={clsx(!linked && "text-slate-400")}
+            disabled={!linked}
             onClick={() => void setMini(true)}
         >
             MINI
