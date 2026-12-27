@@ -2,12 +2,14 @@ import {type RefObject, useEffect, useRef, useState} from "react";
 import AddFrequencyDialog from "../components/AddFrequencyDialog.tsx";
 import Button from "../components/Button.tsx";
 import RadioKey from "../components/RadioKey.tsx";
+import RemoveFrequencyDialog from "../components/RemoveFrequencyDialog.tsx";
 import SplitFrequencyObject from "../components/SplitFrequencyObject.tsx";
 import {useBlockedFlash} from "../lib/blink.ts";
 import {useTxKey} from "../lib/tx-key.ts";
 import {shownBlocked} from "../lib/features/alerts.ts";
+import {radioKeyType} from "../lib/features/ui.ts";
 import {removeStation, useVscsStore} from "../lib/store.ts";
-import type {RadioStation} from "../lib/types.ts";
+import type {RadioKeyType, RadioStation} from "../lib/types.ts";
 
 /** The most columns of keys on a page: past them, the frequencies go on to more pages. */
 const MAX_COLUMNS = 3;
@@ -16,10 +18,14 @@ const MAX_COLUMNS = 3;
 const MAX_PAGES = 5;
 
 /**
- * The size of a key (square, and the same whatever the window's size; larger than the direct access keys), the gaps
- * between keys, and the space around them, in rem: the gaps and space as the direct access keys have.
+ * The size of a key, the same whatever the window's size, in rem: square and larger than the direct access keys
+ * (compact), or the vacs client's frequency object beside the direct access keys (full: SplitFrequencyObject's narrow).
+ * Then the gaps between keys, and the space around them, in rem: as the direct access keys have.
  */
-const KEY_REM = 7;
+const KEY_SIZES_REM: Record<RadioKeyType, {width: number; height: number}> = {
+    compact: {width: 7, height: 7},
+    full: {width: 10, height: 6.188},
+};
 const GAP_REM = 0.375;
 const PADDING_REM = 0.375;
 
@@ -29,8 +35,10 @@ const TAB_REM = 6;
 
 /**
  * The radio panel: the chosen page's frequency keys, filled down each column and then on into the next, in the VSCS's
- * order, with the Add tile after the last one (useRadioPanel). Pressing a frequency's key opens its control window
- * (FrequencyControl), and pressing it again closes it; holding it transmits on that frequency alone.
+ * order, with the Add tile after the last one (useRadioPanel). The keys are the controller's choice (radioKeyType):
+ * - compact: pressing a frequency's key opens its control window (FrequencyControl), and pressing it again closes it;
+ *   holding it transmits on that frequency alone.
+ * - full: each frequency has its Rx and Tx keys beside its name, and pressing the name offers to remove it.
  */
 function RadioPage({panel}: {panel: RadioPanel}) {
     const stations = useVscsStore(state => state.stations);
@@ -39,6 +47,8 @@ function RadioPage({panel}: {panel: RadioPanel}) {
     const flash = useBlockedFlash();
     const isObserver = useVscsStore(state => state.session.connected && !state.session.canTransmit);
     const [isAdding, setIsAdding] = useState(false);
+    const [removing, setRemoving] = useState<RadioStation | undefined>();
+    const transmitting = useVscsStore(state => state.transmitting);
 
     const shown = stationsOnPage(stations, panel, panel.page);
     const hasAddTile = panel.hasAddTile && panel.page === panel.pageCount - 1;
@@ -48,23 +58,34 @@ function RadioPage({panel}: {panel: RadioPanel}) {
             <div
                 className="w-min grid grid-flow-col"
                 style={{
-                    gridTemplateRows: `repeat(${panel.rows}, ${panel.keySize}px)`,
-                    gridAutoColumns: `${panel.keySize}px`,
+                    gridTemplateRows: `repeat(${panel.rows}, ${panel.keyHeight}px)`,
+                    gridAutoColumns: `${panel.keyWidth}px`,
                     rowGap: `${GAP_REM}rem`,
                     columnGap: `${GAP_REM}rem`,
                     padding: `${PADDING_REM}rem`,
                 }}
             >
-                {shown.map(station => (
-                    <PanelRadioKey
-                        key={station.id}
-                        station={station}
-                        isSelected={panel.selectedId === station.id}
-                        isBlockedFlash={flash && blockedFrequencies.includes(station.frequency)}
-                        isObserver={isObserver}
-                        onClick={() => panel.select(panel.selectedId === station.id ? undefined : station.id)}
-                    />
-                ))}
+                {shown.map(station =>
+                    panel.keyType === "full" ? (
+                        <SplitFrequencyObject
+                            key={station.id}
+                            station={station}
+                            isTransmitting={transmitting}
+                            isBlockedFlash={flash && blockedFrequencies.includes(station.frequency)}
+                            layout="narrow"
+                            onSelect={() => setRemoving(station)}
+                        />
+                    ) : (
+                        <PanelRadioKey
+                            key={station.id}
+                            station={station}
+                            isSelected={panel.selectedId === station.id}
+                            isBlockedFlash={flash && blockedFrequencies.includes(station.frequency)}
+                            isObserver={isObserver}
+                            onClick={() => panel.select(panel.selectedId === station.id ? undefined : station.id)}
+                        />
+                    ),
+                )}
                 {hasAddTile && (
                     <Button
                         color="gray"
@@ -82,6 +103,9 @@ function RadioPage({panel}: {panel: RadioPanel}) {
                 </div>
             )}
             {isAdding && <AddFrequencyDialog onClose={() => setIsAdding(false)} />}
+            {removing !== undefined && (
+                <RemoveFrequencyDialog station={removing} onClose={() => setRemoving(undefined)} />
+            )}
         </div>
     );
 }
@@ -129,8 +153,8 @@ export function FrequencyControl({panel}: {panel: RadioPanel}) {
         <div
             className="grid border-4 border-blue-700 bg-gray-400 rounded shadow-lg"
             style={{
-                gridTemplateRows: `${panel.keySize}px ${Math.floor(panel.keySize / 2)}px`,
-                gridTemplateColumns: `repeat(2, ${panel.keySize}px)`,
+                gridTemplateRows: `${panel.keyWidth}px ${Math.floor(panel.keyWidth / 2)}px`,
+                gridTemplateColumns: `repeat(2, ${panel.keyWidth}px)`,
                 padding: `${PADDING_REM}rem`,
             }}
         >
@@ -172,8 +196,11 @@ export type RadioPanel = {
     ref: RefObject<HTMLDivElement | null>;
     /** The panel's width, as CSS: as wide as its keys, or its tabs if they are wider. */
     width: string;
-    /** A key's size, in px: square. */
-    keySize: number;
+    /** The kind of key the panel has. */
+    keyType: RadioKeyType;
+    /** A key's size, in px: square while compact. */
+    keyWidth: number;
+    keyHeight: number;
     /** The rows of keys: as many as fit in the panel's height. */
     rows: number;
     /** How many items (the frequencies, and the Add tile) a page has room for. */
@@ -183,7 +210,7 @@ export type RadioPanel = {
     pageCount: number;
     choosePage: (page: number) => void;
     hasAddTile: boolean;
-    /** The frequency whose control window is open, if any. */
+    /** The frequency whose control window is open, if any: only compact keys have one. */
     selectedId: string | undefined;
     select: (id: string | undefined) => void;
 };
@@ -199,7 +226,8 @@ export function useRadioPanel(): RadioPanel {
     const ref = useRef<HTMLDivElement>(null);
     const [height, setHeight] = useState(0);
     const [chosenPage, choosePage] = useState(0);
-    const [selectedId, select] = useState<string | undefined>();
+    const [chosenId, select] = useState<string | undefined>();
+    const keyType = useVscsStore(radioKeyType);
 
     useEffect(() => {
         const element = ref.current;
@@ -211,9 +239,10 @@ export function useRadioPanel(): RadioPanel {
     }, []);
 
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const keySize = KEY_REM * rem;
+    const keyWidth = KEY_SIZES_REM[keyType].width * rem;
+    const keyHeight = KEY_SIZES_REM[keyType].height * rem;
     const space = height - 2 * PADDING_REM * rem + GAP_REM * rem;
-    const rows = height > 0 ? Math.max(1, Math.floor(space / (keySize + GAP_REM * rem))) : 4;
+    const rows = height > 0 ? Math.max(1, Math.floor(space / (keyHeight + GAP_REM * rem))) : 4;
     const pageSize = MAX_COLUMNS * rows;
     const hasAddTile = stations.length < MAX_PAGES * pageSize;
     const items = hasAddTile ? stations.length + 1 : stations.length;
@@ -221,13 +250,29 @@ export function useRadioPanel(): RadioPanel {
     // Every page is as wide as the first, so the panel keeps its width as the pages change
     const columns = Math.max(1, Math.min(MAX_COLUMNS, Math.ceil(items / rows)));
 
-    const keysWidth = columns * keySize + ((columns - 1) * GAP_REM + 2 * PADDING_REM) * rem;
+    const keysWidth = columns * keyWidth + ((columns - 1) * GAP_REM + 2 * PADDING_REM) * rem;
     const tabsWidth = pageCount * TAB_REM * rem;
     const width = `${Math.max(keysWidth, tabsWidth)}px`;
     // The page chosen may be gone, as frequencies are removed or the window grows
     const page = Math.min(chosenPage, pageCount - 1);
+    // A frequency window stays shut while the keys are full
+    const selectedId = keyType === "compact" ? chosenId : undefined;
 
-    return {ref, width, keySize, rows, pageSize, page, pageCount, choosePage, hasAddTile, selectedId, select};
+    return {
+        ref,
+        width,
+        keyType,
+        keyWidth,
+        keyHeight,
+        rows,
+        pageSize,
+        page,
+        pageCount,
+        choosePage,
+        hasAddTile,
+        selectedId,
+        select,
+    };
 }
 
 /** The frequencies on a page of the radio panel. */

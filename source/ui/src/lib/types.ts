@@ -74,6 +74,7 @@ export type StateSnapshot = {
     afk: AfkState;
     alerts: AlertsSnapshot;
     effects: EffectsSettings;
+    uiPreferences: UiPreferences;
     atisMonitors: AtisMonitor[];
 };
 
@@ -111,6 +112,7 @@ export type Command =
     | "audio_meter_start"
     | "audio_meter_stop"
     | "audio_set_effects"
+    | "ui_set_preferences"
     | "calls_clear"
     | "playback_play"
     | "playback_play_latest"
@@ -139,6 +141,7 @@ export type EventPayloads = {
     "audio:options": AudioOptions;
     "audio:devices": AudioDevices;
     "audio:effects": EffectsSettings;
+    "ui:preferences": UiPreferences;
     remote_access: RemoteAccessInfo;
     "playback:state": PlaybackState;
     "playback:recordings": Recording[];
@@ -345,6 +348,15 @@ export const REPEAT_OFF = 2;
 export type AlertsSnapshot = {
     blocked: BlockedState;
     settings: AlertSettings;
+};
+
+// The UI's own preferences (VSCSExtension.Core/Remote/UiPreferences.cs): the extension keeps them as they are sent
+
+/** The radio panel's keys: square keys that open a frequency window (compact), or frequency objects with Rx and Tx (full). */
+export type RadioKeyType = "compact" | "full";
+
+export type UiPreferences = {
+    radioKeys?: RadioKeyType;
 };
 
 // The media effects (VSCSExtension.Core/Audio/EffectsSettings.cs)

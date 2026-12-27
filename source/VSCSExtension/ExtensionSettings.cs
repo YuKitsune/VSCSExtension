@@ -6,6 +6,7 @@ using vatsys;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
 using VSCSExtension.Core.Playback;
+using VSCSExtension.Core.Remote;
 
 namespace VSCSExtension;
 
@@ -57,6 +58,9 @@ public sealed class ExtensionSettings
     /// <summary>Pause Media and Duck Discord.</summary>
     public EffectsSettings Effects { get; set; } = new();
 
+    /// <summary>The UI's own preferences, kept as it sends them.</summary>
+    public UiPreferences Ui { get; set; } = new();
+
     /// <summary>
     /// Frequencies offered when adding a frequency, beside the stations of the position and the profile. They are no
     /// stations on the network: each is heard and transmitted on from the transceivers of the controller's own
@@ -98,6 +102,7 @@ public sealed class ExtensionSettings
         settings.Keybinds ??= new KeybindSettings();
         settings.Alerts ??= new AlertSettings();
         settings.Effects ??= new EffectsSettings();
+        settings.Ui ??= new UiPreferences();
         settings.AdditionalFrequencies ??= [];
 
         if (settings.AllowRemoteAccess && string.IsNullOrWhiteSpace(settings.AccessKey))

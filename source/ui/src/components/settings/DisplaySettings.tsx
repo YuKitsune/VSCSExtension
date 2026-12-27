@@ -1,16 +1,21 @@
+import {clsx} from "clsx";
 import {useEffect} from "react";
-import {isDesktopWindow, useVscsStore} from "../../lib/store.ts";
+import {radioKeyType} from "../../lib/features/ui.ts";
+import {changeUiPreferences, isDesktopWindow, useVscsStore} from "../../lib/store.ts";
 import {transport} from "../../lib/transport.ts";
 import {canToggleFullscreen, resetZoom, toggleFullscreen, zoomIn, zoomOut} from "../../lib/zoom.ts";
 import Button from "../Button.tsx";
 import SectionHeading from "./SectionHeading.tsx";
 
-// The Display tab: the zoom, and beside it the window. In the vatSys window the zoom and full screen are the window's,
-// kept by the extension, and it can be kept on top; in a browser they are this browser's own.
+// The Display tab: the zoom, the radio keys, and the window. In the vatSys window the zoom and full screen are the
+// window's, kept by the extension, and it can be kept on top; in a browser they are this browser's own. The radio keys are
+// the same on every device.
 function DisplaySettings() {
     const zoom = useVscsStore(state => state.zoom);
     const fullscreen = useVscsStore(state => state.fullscreen);
     const alwaysOnTop = useVscsStore(state => state.alwaysOnTop);
+    const keyType = useVscsStore(radioKeyType);
+    const hasPreferences = useVscsStore(state => state.uiPreferences !== undefined);
 
     // The vatSys window keeps its zoom in the extension, so ask for it on opening
     useEffect(() => {
@@ -39,6 +44,27 @@ function DisplaySettings() {
                             <br />
                             Zoom
                         </p>
+                    </Button>
+                </div>
+            </div>
+            <div className="h-full flex flex-col border-l-2 border-zinc-200">
+                <SectionHeading>Radio Keys</SectionHeading>
+                <div className="px-3 py-3 flex flex-row items-center gap-3 [&>button]:h-16 [&>button]:w-20">
+                    <Button
+                        color={keyType === "compact" ? "selected" : "cyan"}
+                        className={clsx("text-sm", !hasPreferences && "text-slate-400")}
+                        disabled={!hasPreferences}
+                        onClick={() => void changeUiPreferences({radioKeys: "compact"})}
+                    >
+                        Compact
+                    </Button>
+                    <Button
+                        color={keyType === "full" ? "selected" : "cyan"}
+                        className={clsx("text-sm", !hasPreferences && "text-slate-400")}
+                        disabled={!hasPreferences}
+                        onClick={() => void changeUiPreferences({radioKeys: "full"})}
+                    >
+                        Full
                     </Button>
                 </div>
             </div>

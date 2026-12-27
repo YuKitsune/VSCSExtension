@@ -10,5 +10,6 @@ public static class RemoteModule
     /// </summary>
     public static IServiceCollection AddRemoteHub(this IServiceCollection services) =>
         services
+            .AddSingleton<UiPreferenceStore>()
             .AddSingleton<RemoteHub>();
 }

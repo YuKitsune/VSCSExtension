@@ -15,6 +15,7 @@ import {playbackEvents, playbackUnlinked, type PlaybackFeatureState} from "./fea
 import {radioEvents, radioUnlinked, type RadioState} from "./features/radio.ts";
 import {remoteAccessEvents, remoteAccessUnlinked, type RemoteAccessState} from "./features/remote-access.ts";
 import {sessionEvents, sessionUnlinked, type SessionState} from "./features/session.ts";
+import {uiPreferencesEvents, uiPreferencesUnlinked, type UiPreferencesState} from "./features/ui.ts";
 import {isDesktopWindow, windowEvents, windowInitial, type WindowState} from "./features/window.ts";
 import type {Filter} from "./filters.ts";
 import {transport} from "./transport.ts";
@@ -29,6 +30,7 @@ import type {
     PlaybackSettings,
     RadioStation,
     StateSnapshot,
+    UiPreferences,
 } from "./types.ts";
 
 export {DEFAULT_LINE_COLOURS} from "./features/coordination.ts";
@@ -47,6 +49,7 @@ type VscsState = SessionState &
     AfkFeatureState &
     AtisState &
     RemoteAccessState &
+    UiPreferencesState &
     WindowState & {
         /** The WebSocket to the extension is open and the state has loaded. */
         linked: boolean;
@@ -72,6 +75,7 @@ const UNLINKED: Omit<VscsState, ViewState> = {
     ...afkUnlinked,
     ...atisUnlinked,
     ...remoteAccessUnlinked,
+    ...uiPreferencesUnlinked,
     linked: false,
     menu: undefined,
     error: undefined,
@@ -88,6 +92,7 @@ const EVENTS: EventHandlers<VscsState> = {
     ...afkEvents,
     ...atisEvents,
     ...remoteAccessEvents,
+    ...uiPreferencesEvents,
     ...windowEvents,
 };
 
@@ -157,6 +162,7 @@ type FeatureSettings = {
     playbackSettings: PlaybackSettings;
     alertSettings: AlertSettings;
     effectsSettings: EffectsSettings;
+    uiPreferences: UiPreferences;
 };
 
 /** Changes a feature's settings: shown at once, then as the extension applied them (in range). */
@@ -186,6 +192,8 @@ export const changeAlertSettings = (change: Partial<AlertSettings>) =>
     changeSettings("alertSettings", "alerts_set_settings", change);
 export const changeEffectsSettings = (change: Partial<EffectsSettings>) =>
     changeSettings("effectsSettings", "audio_set_effects", change);
+export const changeUiPreferences = (change: Partial<UiPreferences>) =>
+    changeSettings("uiPreferences", "ui_set_preferences", change);
 
 // Choosing a tab or a filter closes the menu over the keys, as in the vacs client
 export const chooseTab = (id: string) => useVscsStore.setState({activeTab: id, menu: undefined});
