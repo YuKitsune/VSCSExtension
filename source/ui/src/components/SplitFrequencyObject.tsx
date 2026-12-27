@@ -18,8 +18,7 @@ const LAYOUTS: Record<SplitFrequencyLayout, string> = {
 };
 
 // The three-way split frequency key from the vacs client (components/radio/FrequencyObject.tsx), without the callsign of
-// who is transmitting: the name and frequency on the left, with where it is heard and whether it is cross-coupled
-// below; Rx and Tx on the right, in the selected colour while on (cornflower while receiving or transmitting). Pressing
+// who is transmitting: the name and frequency on the left, with whether it is cross-coupled below; Rx and Tx on the right, in the selected colour while on (cornflower while receiving or transmitting). Pressing
 // the name (onSelect) is the caller's; without onSelect it does not press. The name flashes red (isBlockedFlash) while a
 // station blocks the controller on it. A click on Tx turns TX on or off; holding it transmits on that frequency alone
 // (useTxKey).
@@ -31,7 +30,6 @@ function SplitFrequencyObject(props: {
     onSelect?: () => void;
 }) {
     const {station, isTransmitting} = props;
-    const isOnSpeaker = useVscsStore(state => state.audioOptions.isAllAudioOnSpeaker);
     // Observers may listen, but not transmit
     const isObserver = useVscsStore(state => state.session.connected && !state.session.canTransmit);
     const isRxActive = station.receiving;
@@ -66,7 +64,7 @@ function SplitFrequencyObject(props: {
                     </div>
                     <div className="w-full h-px bg-gray-700" />
                     <div className="w-full flex-1 min-h-0 flex flex-row justify-center items-center gap-1">
-                        <FrequencyIcons station={station} isOnSpeaker={isOnSpeaker} />
+                        <FrequencyIcons station={station} />
                     </div>
                 </Button>
             </div>

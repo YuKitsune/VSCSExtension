@@ -42,7 +42,6 @@ const KEY_TEXT = "#303030";
  */
 function RadioPage({panel}: {panel: RadioPanel}) {
     const stations = useVscsStore(state => state.stations);
-    const isOnSpeaker = useVscsStore(state => state.audioOptions.isAllAudioOnSpeaker);
     // A frequency where a station is blocking the controller flashes red
     const blockedFrequencies = useVscsStore(state => shownBlocked(state).frequencies);
     const flash = useBlockedFlash();
@@ -67,7 +66,6 @@ function RadioPage({panel}: {panel: RadioPanel}) {
                     <RadioKey
                         key={station.id}
                         station={station}
-                        isOnSpeaker={isOnSpeaker}
                         isSelected={panel.selectedId === station.id}
                         isBlockedFlash={flash && blockedFrequencies.includes(station.frequency)}
                         onClick={() => panel.select(panel.selectedId === station.id ? undefined : station.id)}
@@ -97,12 +95,11 @@ function RadioPage({panel}: {panel: RadioPanel}) {
 /**
  * A frequency's key, split across: the top half in the frequency's colour (receive only, or receive and
  * transmit, or receiving a transmission, as vatSys's VSCS colours them), the bottom half green while Rx or Tx is on. Its
- * name and frequency are on top; where it is heard and whether it is cross-coupled below. Framed in the selected colour
+ * name and frequency are on top; whether it is cross-coupled below. Framed in the selected colour
  * while its control window is open.
  */
 function RadioKey(props: {
     station: RadioStation;
-    isOnSpeaker: boolean;
     isSelected: boolean;
     isBlockedFlash: boolean;
     onClick: () => void;
@@ -141,7 +138,7 @@ function RadioKey(props: {
                 className="w-full flex-1 min-h-0 flex flex-row justify-center items-center gap-1"
                 style={{backgroundColor: bottom, color: KEY_TEXT}}
             >
-                <FrequencyIcons station={station} isOnSpeaker={props.isOnSpeaker} />
+                <FrequencyIcons station={station} />
             </div>
         </button>
     );
@@ -157,13 +154,11 @@ function nameTextSize(length: number): string {
  * A frequency's control window, beside the radio panel, two keys across and four down, each half as high as a
  * frequency's key: DEL removes the frequency; Rx and Tx turn receiving and transmitting on or off (holding Tx transmits
  * on it alone); ADD offers to add frequencies; COUPLE turns cross-coupling on or off (for every frequency, as vatSys
- * does). LSP (a loudspeaker for one frequency, which vatSys does not have) is not simulated: it shows whether AUDIO TO
- * LS sends every frequency to the loudspeaker.
+ * does); X closes the window.
  */
 export function FrequencyControl({panel}: {panel: RadioPanel}) {
     const station = useVscsStore(state => state.stations.find(s => s.id === panel.selectedId));
     const transmitting = useVscsStore(state => state.transmitting);
-    const isOnSpeaker = useVscsStore(state => state.audioOptions.isAllAudioOnSpeaker);
     const [isAdding, setIsAdding] = useState(false);
 
     // The frequency may be gone (removed, here or in vatSys): then there is no window
@@ -190,15 +185,11 @@ export function FrequencyControl({panel}: {panel: RadioPanel}) {
             >
                 DEL
             </Button>
-            {/* vatSys has one loudspeaker, for every frequency at once (AUDIO TO LS) */}
-            <SegmentedKey label="LSP">
-                <Segment isOn={isOnSpeaker} isDisabled>
-                    1
+            <SegmentedKey label="COUPLE">
+                <Segment isOn={station.isCrossCoupled} onClick={() => void coupleFrequencies()}>
+                    ON
                 </Segment>
-                <Segment isOn={false} isDisabled>
-                    2
-                </Segment>
-                <Segment isOn={!isOnSpeaker} isDisabled>
+                <Segment isOn={!station.isCrossCoupled} onClick={() => void uncoupleFrequencies()}>
                     OFF
                 </Segment>
             </SegmentedKey>
@@ -216,14 +207,9 @@ export function FrequencyControl({panel}: {panel: RadioPanel}) {
             <Button color="gray" className="w-full h-full rounded" onClick={() => setIsAdding(true)}>
                 ADD
             </Button>
-            <SegmentedKey label="COUPLE">
-                <Segment isOn={station.isCrossCoupled} onClick={() => void coupleFrequencies()}>
-                    ON
-                </Segment>
-                <Segment isOn={!station.isCrossCoupled} onClick={() => void uncoupleFrequencies()}>
-                    OFF
-                </Segment>
-            </SegmentedKey>
+            <Button color="gray" className="w-full h-full rounded text-xl" onClick={() => panel.select(undefined)}>
+                X
+            </Button>
 
             {isAdding && <AddFrequencyDialog onClose={() => setIsAdding(false)} />}
         </div>
@@ -240,16 +226,12 @@ function SegmentedKey({label, children}: {label: string; children: ReactNode}) {
     );
 }
 
-function Segment(props: {isOn: boolean; isDisabled?: boolean; onClick?: () => void; children: ReactNode}) {
+function Segment(props: {isOn: boolean; onClick: () => void; children: ReactNode}) {
     return (
         <button
             type="button"
-            className={clsx(
-                "flex-1 min-w-0 text-sm border-r last:border-r-0 border-gray-600",
-                props.isDisabled ? "cursor-not-allowed" : "cursor-pointer active:translate-y-px",
-            )}
+            className="flex-1 min-w-0 text-sm border-r last:border-r-0 border-gray-600 cursor-pointer active:translate-y-px"
             style={props.isOn ? {backgroundColor: VSCS_COLOURS.activeFrequency, color: KEY_TEXT} : undefined}
-            disabled={props.isDisabled}
             onClick={props.onClick}
         >
             {props.children}
