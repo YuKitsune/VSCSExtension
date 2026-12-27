@@ -53,16 +53,8 @@
     }
 
     /* The frequency objects draw their gray keys' dark edge lighter */
-    .override-gray .border-r-gray-700 {
-        border-right-color: theme("colors.gray.600");
-    }
-
-    .override-gray .border-b-gray-700 {
-        border-bottom-color: theme("colors.gray.600");
-    }
-
-    .override-gray .outline-gray-700 {
-        outline-color: theme("colors.gray.600");
+    .override-gray .bevel-dark-gray-700 {
+        --bevel-dark: theme("colors.gray.600");
     }
 }
 
@@ -90,23 +82,14 @@
 }
 
 /* A button in any colour (Button's customColor), with the same bevel as the others: light at the top and left, dark at
-   the bottom and right, swapped while pressed. */
+   the bottom and right, swapped while pressed (unless it is disabled). */
 .btn-custom {
     background-color: var(--btn-bg);
-    border-top-color: var(--btn-light);
-    border-left-color: var(--btn-light);
-    border-right-color: var(--btn-dark);
-    border-bottom-color: var(--btn-dark);
+    --bevel-light: var(--btn-light);
+    --bevel-dark: var(--btn-dark);
 }
 
-.btn-custom:active:not(:disabled) {
-    border-top-color: var(--btn-dark);
-    border-left-color: var(--btn-dark);
-    border-right-color: var(--btn-light);
-    border-bottom-color: var(--btn-light);
-}
-
-.btn-custom-disabled {
-    border-width: 1px !important;
-    border-color: var(--btn-dark) !important;
+.btn-custom-pressable:active {
+    --bevel-light: var(--btn-dark);
+    --bevel-dark: var(--btn-light);
 }

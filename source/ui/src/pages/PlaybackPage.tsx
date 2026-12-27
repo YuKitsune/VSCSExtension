@@ -122,7 +122,7 @@ function PlaybackPage() {
                         {pausable ? <PauseIcon /> : <PlayIcon />}
                     </Button>
                     <Button
-                        color={playback?.continuous ? "blue" : "gray"}
+                        color={playback?.continuous ? "selected" : "gray"}
                         className={clsx("w-[4.5rem]", !playable && "text-slate-400")}
                         disabled={!playable}
                         onClick={() => chosenId !== undefined && void playOrPause(chosenId, true)}

@@ -92,7 +92,7 @@ function FrequencyObject(props: {
     return (
         <div
             className={clsx(
-                "grid grid-rows-2 h-[6.188rem] bg-gray-300 rounded-md border-gray-800 override-gray",
+                "grid grid-rows-2 h-[6.188rem] bg-gray-300 rounded-md border-gray-800 override-gray outline outline-1 outline-black -outline-offset-1",
                 props.split ? "grid-cols-[58%_42%] w-40" : "grid-cols-[55%_45%] w-[10.5rem]",
             )}
         >
@@ -101,7 +101,7 @@ function FrequencyObject(props: {
                     color="gray"
                     onClick={props.onSelect}
                     className={clsx(
-                        "h-full w-full !outline-0 rounded-tr-none rounded-br-none rounded-tl-md rounded-bl-md flex flex-col justify-center items-center font-semibold",
+                        "h-full w-full bevel-no-edge bevel-square-tr bevel-square-br flex flex-col justify-center items-center font-semibold",
                         // Only the colour changes, so the key keeps its size as it flashes
                         props.blockedFlash && "!bg-red-500",
                     )}
@@ -125,7 +125,7 @@ function FrequencyObject(props: {
             <div className="border border-l-0 border-gray-800 rounded-tr-md">
                 <Button
                     color={station.receive ? (rxActive || txActive ? "cornflower" : "emerald") : "gray"}
-                    className="h-full w-full !outline-0 !rounded-none !rounded-tr-md flex justify-center items-center font-semibold text-lg"
+                    className="h-full w-full bevel-no-edge bevel-square-tl bevel-square-br bevel-square-bl flex justify-center items-center font-semibold text-lg"
                     onClick={() => void setReceive(station, !station.receive)}
                 >
                     Rx
@@ -136,7 +136,7 @@ function FrequencyObject(props: {
                     // Blue while held, until the transmission starts, as push to talk
                     color={tx.isHeld && !txActive ? "blue" : station.transmit ? (txActive ? "cornflower" : "emerald") : "gray"}
                     className={clsx(
-                        "h-full w-full !outline-0 !rounded-none !rounded-br-md flex justify-center items-center font-semibold text-lg touch-none select-none",
+                        "h-full w-full bevel-no-edge bevel-square-tl bevel-square-tr bevel-square-bl flex justify-center items-center font-semibold text-lg touch-none select-none",
                         observer && "text-gray-500",
                     )}
                     disabled={observer}
@@ -157,12 +157,12 @@ function callsignTextSize(length: number): string {
 }
 
 // The panel's layout (split): frequency objects 10rem wide and 6.188rem high, 0.5rem apart, inside 0.375rem of
-// padding and the frame's borders (1px and 2px).
+// padding. The panel has no frame.
 const OBJECT_WIDTH_REM = 10;
 const OBJECT_HEIGHT_REM = 6.188;
 const GAP_REM = 0.5;
 const PADDING_REM = 0.375;
-const BORDERS_PX = 3;
+const BORDERS_PX = 0;
 
 const MAX_COLUMNS = 3;
 
