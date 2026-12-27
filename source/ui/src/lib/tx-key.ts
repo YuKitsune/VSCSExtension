@@ -11,7 +11,7 @@ const beginTransmitting = (stationId: string) => transport.invoke("radio_transmi
 const endTransmitting = () => transport.invoke("radio_transmit_end");
 
 /**
- * A frequency's Tx key. A click turns its TX on or off. Held for HOLD_MS, it transmits on that frequency alone
+ * A frequency's Tx key. A click turns its TX on or off, or does onClick when given. Held for HOLD_MS, it transmits on that frequency alone
  * (radio_transmit_begin with its id) until let go (radio_transmit_end). A press shorter than that is a click, and
  * nothing goes out.
  *
@@ -19,13 +19,23 @@ const endTransmitting = () => transport.invoke("radio_transmit_end");
  * the page is hidden or loses focus, or the key can no longer transmit. If this device drops off the network while
  * holding it, the extension ends the transmission.
  */
-export function useTxKey(station: RadioStation, isEnabled: boolean) {
+export function useTxKey(station: RadioStation, isEnabled: boolean, onClick?: () => void) {
     // Held down past HOLD_MS: transmitting on its frequency alone
     const [isHeld, setIsHeld] = useState(false);
     const transmittingId = useRef<string | undefined>(undefined);
     const timer = useRef<number | undefined>(undefined);
     const current = useRef(station);
     current.current = station;
+    const clickAction = useRef(onClick);
+    clickAction.current = onClick;
+
+    const click = () => {
+        if (clickAction.current !== undefined) {
+            clickAction.current();
+            return;
+        }
+        void setTransmit(current.current, !current.current.transmit);
+    };
 
     const cancelTimer = () => {
         if (timer.current === undefined) return false;
@@ -68,15 +78,16 @@ export function useTxKey(station: RadioStation, isEnabled: boolean) {
     // Let go before HOLD_MS: a click
     const onPointerUp = () => {
         if (cancelTimer()) {
-            void setTransmit(current.current, !current.current.transmit);
+            click();
             return;
         }
         letGo();
     };
 
-    // The click a pointer makes is onPointerUp's. Enter and Space click it too, with no pointer (detail 0).
-    const onClick = (event: MouseEvent<HTMLButtonElement>) => {
-        if (event.detail === 0) void setTransmit(current.current, !current.current.transmit);
+    // The click a pointer makes is onPointerUp's, unless it cannot transmit (then nothing is timed). Enter and Space
+    // click it too, with no pointer (detail 0).
+    const onClickEvent = (event: MouseEvent<HTMLButtonElement>) => {
+        if (event.detail === 0 || !isEnabled) click();
     };
 
     useEffect(() => {
@@ -103,7 +114,7 @@ export function useTxKey(station: RadioStation, isEnabled: boolean) {
             onPointerUp,
             onPointerCancel: letGo,
             onLostPointerCapture: letGo,
-            onClick,
+            onClick: onClickEvent,
         },
     };
 }

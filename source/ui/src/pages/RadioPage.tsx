@@ -4,6 +4,7 @@ import Button from "../components/Button.tsx";
 import RadioKey, {KEY_TEXT} from "../components/RadioKey.tsx";
 import SplitFrequencyObject from "../components/SplitFrequencyObject.tsx";
 import {useBlockedFlash} from "../lib/blink.ts";
+import {useTxKey} from "../lib/tx-key.ts";
 import {shownBlocked} from "../lib/features/alerts.ts";
 import {
     coupleFrequencies,
@@ -35,13 +36,14 @@ const TAB_REM = 6;
 /**
  * The radio panel: the chosen page's frequency keys, filled down each column and then on into the next, in the VSCS's
  * order, with the Add tile after the last one (useRadioPanel). Pressing a frequency's key opens its control window
- * (FrequencyControl), and pressing it again closes it.
+ * (FrequencyControl), and pressing it again closes it; holding it transmits on that frequency alone.
  */
 function RadioPage({panel}: {panel: RadioPanel}) {
     const stations = useVscsStore(state => state.stations);
     // A frequency where a station is blocking the controller flashes red
     const blockedFrequencies = useVscsStore(state => shownBlocked(state).frequencies);
     const flash = useBlockedFlash();
+    const isObserver = useVscsStore(state => state.session.connected && !state.session.canTransmit);
     const [isAdding, setIsAdding] = useState(false);
 
     const shown = stationsOnPage(stations, panel, panel.page);
@@ -60,11 +62,12 @@ function RadioPage({panel}: {panel: RadioPanel}) {
                 }}
             >
                 {shown.map(station => (
-                    <RadioKey
+                    <PanelRadioKey
                         key={station.id}
                         station={station}
                         isSelected={panel.selectedId === station.id}
                         isBlockedFlash={flash && blockedFrequencies.includes(station.frequency)}
+                        isObserver={isObserver}
                         onClick={() => panel.select(panel.selectedId === station.id ? undefined : station.id)}
                     />
                 ))}
@@ -86,6 +89,30 @@ function RadioPage({panel}: {panel: RadioPanel}) {
             )}
             {isAdding && <AddFrequencyDialog onClose={() => setIsAdding(false)} />}
         </div>
+    );
+}
+
+/**
+ * A frequency's key on the panel: a click opens or closes its control window, and holding it (as a Tx key, useTxKey)
+ * transmits on the frequency alone until let go.
+ */
+function PanelRadioKey(props: {
+    station: RadioStation;
+    isSelected: boolean;
+    isBlockedFlash: boolean;
+    isObserver: boolean;
+    onClick: () => void;
+}) {
+    const tx = useTxKey(props.station, !props.isObserver, props.onClick);
+
+    return (
+        <RadioKey
+            station={props.station}
+            isSelected={props.isSelected || tx.isHeld}
+            isBlockedFlash={props.isBlockedFlash}
+            className="touch-none select-none"
+            {...tx.handlers}
+        />
     );
 }
 
