@@ -2,6 +2,7 @@ import {clsx} from "clsx";
 import {setReceive, useVscsStore} from "../lib/store.ts";
 import {useTxKey} from "../lib/tx-key.ts";
 import type {RadioStation} from "../lib/types.ts";
+import {VSCS_COLOURS} from "../lib/vscs-colours.ts";
 import Button from "./Button.tsx";
 import FrequencyIcons from "./FrequencyIcons.tsx";
 
@@ -36,13 +37,18 @@ function SplitFrequencyObject(props: {
     const isTxActive = isTransmitting && station.transmit;
     const tx = useTxKey(station, !isObserver);
 
-    let txColor: "blue" | "cornflower" | "selected" | "gray" = "gray";
+    // On in the frequency green, as the radio keys have it; cornflower while receiving or transmitting
+    let txColor: "blue" | "cornflower" | "gray" = "gray";
+    let isTxGreen = false;
     // Blue while held, until the transmission starts, as push to talk
     if (tx.isHeld && !isTxActive) txColor = "blue";
-    else if (station.transmit) txColor = isTxActive ? "cornflower" : "selected";
+    else if (isTxActive) txColor = "cornflower";
+    else if (station.transmit) isTxGreen = true;
 
-    let rxColor: "cornflower" | "selected" | "gray" = "gray";
-    if (station.receive) rxColor = isRxActive || isTxActive ? "cornflower" : "selected";
+    let rxColor: "cornflower" | "gray" = "gray";
+    let isRxGreen = false;
+    if (station.receive && (isRxActive || isTxActive)) rxColor = "cornflower";
+    else if (station.receive) isRxGreen = true;
 
     return (
         <div className={clsx("grid grid-rows-2 bg-gray-300 rounded-md border-gray-800 override-gray outline outline-1 outline-black -outline-offset-1", LAYOUTS[props.layout])}>
@@ -71,6 +77,7 @@ function SplitFrequencyObject(props: {
             <div className="border border-l-0 border-gray-800 rounded-tr-md">
                 <Button
                     color={rxColor}
+                    customColor={isRxGreen ? VSCS_COLOURS.activeFrequency : undefined}
                     className="h-full w-full bevel-no-edge bevel-square-tl bevel-square-br bevel-square-bl flex justify-center items-center font-semibold text-lg"
                     onClick={() => void setReceive(station, !station.receive)}
                 >
@@ -80,6 +87,7 @@ function SplitFrequencyObject(props: {
             <div className="border border-l-0 border-t-0 border-gray-800 rounded-br-md">
                 <Button
                     color={txColor}
+                    customColor={isTxGreen ? VSCS_COLOURS.activeFrequency : undefined}
                     className={clsx(
                         "h-full w-full bevel-no-edge bevel-square-tl bevel-square-tr bevel-square-bl flex justify-center items-center font-semibold text-lg touch-none select-none",
                         isObserver && "text-gray-500",
