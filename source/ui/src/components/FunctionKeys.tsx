@@ -1,7 +1,6 @@
 import {clsx} from "clsx";
 import mission from "../assets/mission.svg";
 import wrenchAndDriver from "../assets/wrench-and-driver.svg";
-import {shownBlocked} from "../lib/features/alerts.ts";
 import {callsigns, frequencies, positions} from "../lib/recordings.ts";
 import type {Recording} from "../lib/types.ts";
 import {
@@ -197,15 +196,14 @@ function PlayBackKey() {
 }
 
 // Plays the newest transmission received; pressed again, pauses, then resumes. While replaying it shows
-// who and where in the receiving colour, and BLOCKED in red when a station blocked the controller. The UI has no
-// right click, so PLAY BACK's Stop key stops a replay.
+// who and where in the receiving colour. A block shows on the frequency's key, not here. The UI has no right
+// click, so PLAY BACK's Stop key stops a replay.
 function SayAgainKey() {
     const state = useVscsStore(state => state.playback);
-    const blocked = useVscsStore(state => shownBlocked(state).transmission);
     const usable = state?.available === true;
     const playback = state?.playing ?? null;
 
-    let color: "cyan" | "cornflower" | "red" = "cyan";
+    let color: "cyan" | "cornflower" = "cyan";
     let label = (
         <p>
             SAY
@@ -214,10 +212,7 @@ function SayAgainKey() {
         </p>
     );
 
-    if (blocked !== null) {
-        color = "red";
-        label = <p>BLOCKED</p>;
-    } else if (playback !== null) {
+    if (playback !== null) {
         color = "cornflower";
         label = (
             <p className="text-sm leading-4 break-all">
