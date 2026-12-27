@@ -11,6 +11,9 @@ public sealed record LineCallEnded;
 /// </summary>
 public sealed record LinesChanged(IReadOnlyList<CoordinationLine> Lines);
 
+/// <summary>The <see cref="CoordinationSettings"/> changed.</summary>
+public sealed record CoordinationSettingsChanged(CoordinationSettings Settings);
+
 /// <summary>The controller called a line, so the call it makes counts as outgoing.</summary>
 public sealed record LineDialled(LineKey Line);
 

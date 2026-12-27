@@ -55,6 +55,12 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Ends every call. No args.</summary>
         public const string HangUpAll = "coordination_hangup_all";
 
+        /// <summary>
+        /// Applies and saves how line calls are taken. Args: <c>{settings}</c>, a <see cref="CoordinationSettings"/>.
+        /// Returns them as applied.
+        /// </summary>
+        public const string CoordinationSetSettings = "coordination_set_settings";
+
         /// <summary>Args: <c>{id, value}</c>.</summary>
         public const string SetReceive = "radio_set_rx";
 
@@ -267,6 +273,9 @@ public sealed class RemoteHub : IDisposable
         /// <summary>The <see cref="EffectsSettings"/>, after any UI changes them.</summary>
         public const string Effects = "audio:effects";
 
+        /// <summary>The <see cref="CoordinationSettings"/>, after any UI changes them.</summary>
+        public const string CoordinationSettings = "coordination:settings";
+
         /// <summary>Payload: <see cref="Core.Playback.PlaybackState"/>. Sent only when it changes.</summary>
         public const string PlaybackState = "playback:state";
 
@@ -304,7 +313,8 @@ public sealed class RemoteHub : IDisposable
         AlertsSnapshot Alerts,
         EffectsSettings Effects,
         IReadOnlyList<AtisMonitor> AtisMonitors,
-        bool IsCrossCouplingOn);
+        bool IsCrossCouplingOn,
+        CoordinationSettings CoordinationSettings);
 
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -389,6 +399,7 @@ public sealed class RemoteHub : IDisposable
             bus.Subscribe<AudioDevicesChanged>(m => Emit(Events.Devices, m.Devices)),
             bus.Subscribe<InputLevelMeasured>(m => SendTo(m.Clients, Events.InputLevel, m.Level)),
             bus.Subscribe<EffectsSettingsChanged>(m => Emit(Events.Effects, m.Settings)),
+            bus.Subscribe<CoordinationSettingsChanged>(m => Emit(Events.CoordinationSettings, m.Settings)),
             // Published about five times a second: sent only when it differs from the last one sent
             bus.Subscribe<ReplayStateChanged>(m => EmitIfChanged(Events.PlaybackState, m.State)),
             bus.Subscribe<RecordingsChanged>(m => Emit(Events.PlaybackRecordings, m.Recordings)),
@@ -491,6 +502,9 @@ public sealed class RemoteHub : IDisposable
             case Commands.HangUpAll:
                 await _coordination.HangUpAll(cancellationToken);
                 return null;
+
+            case Commands.CoordinationSetSettings:
+                return _coordination.UpdateSettings(GetSettings<CoordinationSettings>(args));
 
             case Commands.SetReceive:
                 await _radio.SetReceive(GetString(args, "id"), GetBool(args, "value"), cancellationToken);
@@ -673,7 +687,8 @@ public sealed class RemoteHub : IDisposable
             _alerts.GetSnapshot(),
             _effects.GetSettings(),
             _atis.GetMonitors(),
-            _radio.IsCrossCouplingOn);
+            _radio.IsCrossCouplingOn,
+            _coordination.GetSettings());
     }
 
     IDesktopWindow GetWindow() =>

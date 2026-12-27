@@ -16,7 +16,8 @@ namespace VSCSExtension.VatSys;
 /// vatSys has no call queue, rejection, or busy state, so this makes up the VSCS's rules
 /// (<see cref="ICoordinationProvider"/>) from vatSys's line states:
 /// <list type="bullet">
-/// <item>A hotline that opens by itself while another hotline or coldline is open is rejected: it is reported as
+/// <item>Unless the settings allow simultaneous calls (<see cref="CoordinationSettings.CanHaveSimultaneousCalls"/>), a
+/// hotline that opens by itself while another hotline or coldline is open is rejected: it is reported as
 /// closed from the change it opens in, and hung up once vatSys is done taking it in, which closes the caller's line at
 /// once. vatSys's ring tone is silenced for it, so the controller hears nothing.</item>
 /// <item>The inbound calls are queued in the order they rang in.</item>
@@ -24,7 +25,11 @@ namespace VSCSExtension.VatSys;
 /// rejected by the other end, so its line is busy for <see cref="BusyShownFor"/>, or until it is used again.</item>
 /// </list>
 /// </remarks>
-sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILogger<VatSysCoordinationProvider> logger)
+sealed class VatSysCoordinationProvider(
+    IMessageBus bus,
+    TimeProvider time,
+    ISettingsProvider<CoordinationSettings> settings,
+    ILogger<VatSysCoordinationProvider> logger)
     : ICoordinationProvider, IStartable, IDisposable
 {
     public const string ProviderId = "vatsys";
@@ -58,6 +63,10 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
     // What puts back the ring tones silenced for the calls just rejected
     readonly List<Action> _silencedTones = [];
     ITimer? _busyEnds;
+    // Set on the bus's thread, read on vatSys's UI thread: a plain field, as a call that reads it just before a change
+    // was taken by the settings as they were
+    bool _canHaveSimultaneousCalls;
+    IDisposable? _settingsSubscription;
 
     public string Id => ProviderId;
 
@@ -72,6 +81,9 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
         }
 
         _started = true;
+        _canHaveSimultaneousCalls = settings.Load().CanHaveSimultaneousCalls;
+        _settingsSubscription = bus.Subscribe<CoordinationSettingsChanged>(m =>
+            _canHaveSimultaneousCalls = m.Settings.CanHaveSimultaneousCalls);
         Audio.VSCSLinesChanged += OnVatSysLinesChanged;
         _busyEnds = time.CreateTimer(_ => VatSysThread.Run(Refresh), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         
@@ -118,10 +130,12 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
 
             EnsureVoicePath(line);
 
-            // Only one landline call at a time: answering ends the call that is open, or being made
+            // Only one landline call at a time, unless the settings allow more: answering ends the call that is open, or
+            // being made
             foreach (var other in _linesById)
             {
-                if (other.Value != line
+                if (!_canHaveSimultaneousCalls
+                    && other.Value != line
                     && other.Value.Type is VSCSLineTypes.Hotline or VSCSLineTypes.Coldline
                     && other.Value.State is VSCSLineStates.Open or VSCSLineStates.Outbound)
                 {
@@ -357,7 +371,7 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
         }
 
         var reject = new List<string>();
-        if (!first)
+        if (!first && !_canHaveSimultaneousCalls)
         {
             var connected = lines.Any(l =>
                 l.Type is LineType.Hotline or LineType.Coldline
@@ -515,6 +529,8 @@ sealed class VatSysCoordinationProvider(IMessageBus bus, TimeProvider time, ILog
 
         _started = false;
 
+        _settingsSubscription?.Dispose();
+        _settingsSubscription = null;
         RestoreTones();
         Audio.VSCSLinesChanged -= OnVatSysLinesChanged;
         foreach (var line in _linesById.Values)

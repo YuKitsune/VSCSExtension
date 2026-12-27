@@ -78,6 +78,7 @@ export type StateSnapshot = {
     afk: AfkState;
     alerts: AlertsSnapshot;
     effects: EffectsSettings;
+    coordinationSettings: CoordinationSettings;
     atisMonitors: AtisMonitor[];
 };
 
@@ -87,6 +88,7 @@ export type Command =
     | "coordination_answer"
     | "coordination_hangup"
     | "coordination_hangup_all"
+    | "coordination_set_settings"
     | "radio_set_rx"
     | "radio_set_tx"
     | "radio_couple"
@@ -136,6 +138,7 @@ export type EventPayloads = {
     session: SessionInfo;
     "radar:selected_pilot": SelectedPilot | null;
     "coordination:lines": CoordinationLine[];
+    "coordination:settings": CoordinationSettings;
     "radio:stations": RadioStation[];
     "radio:transmitting": boolean;
     "radio:cross-coupling": boolean;
@@ -355,6 +358,13 @@ export const REPEAT_OFF = 2;
 export type AlertsSnapshot = {
     blocked: BlockedState;
     settings: AlertSettings;
+};
+
+// How line calls are taken (VSCSExtension.Core/Coordination/CoordinationSettings.cs)
+
+export type CoordinationSettings = {
+    /** More than one line call at once: a hotline during a call opens beside it, and answering keeps the others. */
+    canHaveSimultaneousCalls: boolean;
 };
 
 // The media effects (VSCSExtension.Core/Audio/EffectsSettings.cs)

@@ -70,7 +70,8 @@ public class Extension : IExtension
             .AddSingleton<SettingsProvider>()
             .AddSingleton<ISettingsProvider<PlaybackSettings>>(sp => sp.GetRequiredService<SettingsProvider>())
             .AddSingleton<ISettingsProvider<AlertSettings>>(sp => sp.GetRequiredService<SettingsProvider>())
-            .AddSingleton<ISettingsProvider<EffectsSettings>>(sp => sp.GetRequiredService<SettingsProvider>());
+            .AddSingleton<ISettingsProvider<EffectsSettings>>(sp => sp.GetRequiredService<SettingsProvider>())
+            .AddSingleton<ISettingsProvider<CoordinationSettings>>(sp => sp.GetRequiredService<SettingsProvider>());
 
         // The modules, created (so they hear everything) and started in this order, before the adapters start
         services
