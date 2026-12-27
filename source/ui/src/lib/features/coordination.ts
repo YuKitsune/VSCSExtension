@@ -1,5 +1,5 @@
 import {directAccessTabs, type DirectAccessTab} from "../direct-access.ts";
-import type {CallRecord, CoordinationLine, LineColours} from "../types.ts";
+import type {CallRecord, CoordinationLine, CoordinationSettings, LineColours} from "../types.ts";
 import type {EventHandlers} from "./feature.ts";
 
 export type CoordinationState = {
@@ -12,6 +12,8 @@ export type CoordinationState = {
     calls: CallRecord[];
     /** The line keys' colours, from the vatSys profile. */
     lineColours: LineColours;
+    /** How line calls are taken, once the state has loaded. */
+    coordinationSettings: CoordinationSettings | undefined;
 };
 
 /** The colours of vatSys's own profile, until the extension sends the profile's (or if it has none). */
@@ -28,6 +30,7 @@ export const coordinationUnlinked: CoordinationState = {
     activeTab: undefined,
     calls: [],
     lineColours: DEFAULT_LINE_COLOURS,
+    coordinationSettings: undefined,
 };
 
 export const coordinationEvents: EventHandlers<CoordinationState> = {
@@ -36,4 +39,5 @@ export const coordinationEvents: EventHandlers<CoordinationState> = {
         return {lines, tabs: directAccessTabs(lines)};
     },
     "calls:history": payload => ({calls: payload as CallRecord[]}),
+    "coordination:settings": payload => ({coordinationSettings: payload as CoordinationSettings}),
 };

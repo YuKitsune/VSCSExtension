@@ -24,6 +24,7 @@ import type {
     AtisMonitor,
     Command,
     CoordinationLine,
+    CoordinationSettings,
     EffectsSettings,
     LineColours,
     LineKey,
@@ -171,6 +172,7 @@ type FeatureSettings = {
     alertSettings: AlertSettings;
     effectsSettings: EffectsSettings;
     uiPreferences: UiPreferences;
+    coordinationSettings: CoordinationSettings;
 };
 
 /** Changes a feature's settings: shown at once, then as the extension applied them (in range). */
@@ -202,6 +204,8 @@ export const changeEffectsSettings = (change: Partial<EffectsSettings>) =>
     changeSettings("effectsSettings", "audio_set_effects", change);
 export const changeUiPreferences = (change: Partial<UiPreferences>) =>
     changeSettings("uiPreferences", "ui_set_preferences", change);
+export const changeCoordinationSettings = (change: Partial<CoordinationSettings>) =>
+    changeSettings("coordinationSettings", "coordination_set_settings", change);
 
 // Choosing a tab or a filter closes the menu over the keys, as in the vacs client
 export const chooseTab = (id: string) => useVscsStore.setState({activeTab: id, menu: undefined});

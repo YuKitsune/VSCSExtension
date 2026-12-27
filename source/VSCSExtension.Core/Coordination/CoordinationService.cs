@@ -7,7 +7,8 @@ namespace VSCSExtension.Core.Coordination;
 /// Puts the lines of all the <see cref="ICoordinationProvider"/>s together, and sends each command to the provider
 /// that owns the line. The UI only talks to this service, so providers can be added or replaced without changing it.
 /// Follows the providers' <see cref="ProviderLinesChanged"/>, and publishes <see cref="LinesChanged"/>,
-/// <see cref="LineDialled"/>, <see cref="LineCallStarted"/> and <see cref="LineCallEnded"/>.
+/// <see cref="LineDialled"/>, <see cref="LineCallStarted"/> and <see cref="LineCallEnded"/>. Keeps the
+/// <see cref="CoordinationSettings"/>, and publishes <see cref="CoordinationSettingsChanged"/> when they change.
 /// </summary>
 public sealed class CoordinationService : IDisposable
 {
@@ -15,14 +16,21 @@ public sealed class CoordinationService : IDisposable
     readonly IMessageBus _bus;
     bool _lineCall; // on the bus loop: LineCallStarted was published, and LineCallEnded not yet
     readonly IDisposable _subscription;
+    readonly ISettingsProvider<CoordinationSettings> _store;
+    readonly object _sync = new();
+    CoordinationSettings _settings;
 
     /// <param name="providers">The providers of the lines.</param>
     /// <param name="bus">Where the providers' lines changing come from, and the lines and line calls are published.</param>
+    /// <param name="store">Where the settings are kept.</param>
     public CoordinationService(
         IEnumerable<ICoordinationProvider> providers,
-        IMessageBus bus)
+        IMessageBus bus,
+        ISettingsProvider<CoordinationSettings> store)
     {
         _bus = bus;
+        _store = store;
+        _settings = store.Load().Clone();
         _providers = new Dictionary<string, ICoordinationProvider>(StringComparer.Ordinal);
         foreach (var provider in providers)
         {
@@ -63,6 +71,30 @@ public sealed class CoordinationService : IDisposable
         }
 
         return lines;
+    }
+
+    /// <summary>The settings now.</summary>
+    public CoordinationSettings GetSettings()
+    {
+        lock (_sync)
+        {
+            return _settings.Clone();
+        }
+    }
+
+    /// <summary>Applies and saves the settings, and publishes them. Returns them as applied.</summary>
+    public CoordinationSettings UpdateSettings(CoordinationSettings settings)
+    {
+        var applied = settings.Clone();
+        lock (_sync)
+        {
+            _settings = applied;
+            // Under the lock, so the settings are published in the order they changed
+            _bus.Publish(new CoordinationSettingsChanged(applied.Clone()));
+        }
+
+        _store.Save(applied.Clone());
+        return applied.Clone();
     }
 
     /// <summary>Calls the other end of an idle line. The call counts as outgoing (<see cref="LineDialled"/>).</summary>

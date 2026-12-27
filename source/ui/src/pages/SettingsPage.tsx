@@ -3,6 +3,7 @@ import CloseButton from "../components/CloseButton.tsx";
 import TabButton from "../components/TabButton.tsx";
 import AlertSettings from "../components/settings/AlertSettings.tsx";
 import AudioSettings from "../components/settings/AudioSettings.tsx";
+import CallSettings from "../components/settings/CallSettings.tsx";
 import DisplaySettings from "../components/settings/DisplaySettings.tsx";
 import EffectsSettings from "../components/settings/EffectsSettings.tsx";
 import PlayBackSettings from "../components/settings/PlayBackSettings.tsx";
@@ -13,7 +14,7 @@ import {isDesktopWindow} from "../lib/store.ts";
 // from the network is for the computer running vatSys to decide.
 const onThisComputer = isDesktopWindow || ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
 
-type SettingsTab = "audio" | "display" | "remote" | "playBack" | "alerts" | "effects";
+type SettingsTab = "audio" | "display" | "remote" | "playBack" | "alerts" | "effects" | "calls";
 
 const TABS: {id: SettingsTab; label: string}[] = [
     {id: "audio", label: "Audio"},
@@ -22,6 +23,7 @@ const TABS: {id: SettingsTab; label: string}[] = [
     {id: "playBack", label: "Play Back"},
     {id: "alerts", label: "Alerts"},
     {id: "effects", label: "Effects"},
+    {id: "calls", label: "Calls"},
 ];
 
 // The settings menu, over the main area, styled as the vacs client's (pages/SettingsPage.tsx): a blue frame with the
@@ -45,6 +47,8 @@ function SettingsPage() {
                         <AlertSettings />
                     ) : tab === "effects" ? (
                         <EffectsSettings />
+                    ) : tab === "calls" ? (
+                        <CallSettings />
                     ) : (
                         <RemoteControlSettings />
                     )}

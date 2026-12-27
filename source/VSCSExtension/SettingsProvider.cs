@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using VatSysExtensions.Core;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
+using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Playback;
 using VSCSExtension.Core.Remote;
 using VSCSExtension.Core;
@@ -15,7 +16,8 @@ sealed class SettingsProvider(ExtensionSettings settings, ILogger<SettingsProvid
     ISettingsProvider<PlaybackSettings>,
     ISettingsProvider<AlertSettings>,
     ISettingsProvider<EffectsSettings>,
-    ISettingsProvider<UiPreferences>
+    ISettingsProvider<UiPreferences>,
+    ISettingsProvider<CoordinationSettings>
 {
     PlaybackSettings ISettingsProvider<PlaybackSettings>.Load() => settings.Playback;
 
@@ -36,6 +38,11 @@ sealed class SettingsProvider(ExtensionSettings settings, ILogger<SettingsProvid
 
     void ISettingsProvider<UiPreferences>.Save(UiPreferences changed) =>
         Save(s => s.Ui = changed, "The display preferences could not be saved.");
+
+    CoordinationSettings ISettingsProvider<CoordinationSettings>.Load() => settings.Coordination;
+
+    void ISettingsProvider<CoordinationSettings>.Save(CoordinationSettings changed) =>
+        Save(s => s.Coordination = changed, "The call settings could not be saved.");
 
     // The change is kept while vatSys runs, even if the file cannot be written
     void Save(Action<ExtensionSettings> change, string failure)

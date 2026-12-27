@@ -67,7 +67,7 @@ public class RemoteHubTests
             fakeRemoteAccess.Bus = _bus;
         }
 
-        var coordination = new CoordinationService([_vatSys], _bus);
+        var coordination = new CoordinationService([_vatSys], _bus, new FakeSettingsProvider<CoordinationSettings>());
         var calls = new CallHistory(_time, _bus);
         var afk = new AfkService(_requestBreak, _bus, _time, NullLogger<AfkService>.Instance);
         var playback = _playback = new PlaybackService(new FakeSettingsProvider<PlaybackSettings>(), _bus, _time,
@@ -193,6 +193,25 @@ public class RemoteHubTests
         events.Where(e => e.GetProperty("name").GetString() == "radio:cross-coupling")
             .Select(e => e.GetProperty("payload").GetBoolean())
             .ShouldBe([true, false]);
+    }
+
+    [Fact]
+    public async Task TheCallSettings_AreApplied_AndToldToEveryUi_AndInTheState()
+    {
+        using var hub = CreateHub();
+        var events = new List<JsonElement>();
+        hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement.Clone());
+
+        var applied = await Send(
+            hub,
+            """{"type":"invoke","id":"1","cmd":"coordination_set_settings","args":{"settings":{"canHaveSimultaneousCalls":false}}}""");
+        _bus.Settle();
+
+        applied.GetProperty("data").GetProperty("canHaveSimultaneousCalls").GetBoolean().ShouldBeFalse();
+        hub.GetState().CoordinationSettings.CanHaveSimultaneousCalls.ShouldBeFalse();
+        events.Where(e => e.GetProperty("name").GetString() == "coordination:settings")
+            .Select(e => e.GetProperty("payload").GetProperty("canHaveSimultaneousCalls").GetBoolean())
+            .ShouldBe([false]);
     }
 
     [Fact]
