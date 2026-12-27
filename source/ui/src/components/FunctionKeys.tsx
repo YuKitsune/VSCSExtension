@@ -29,7 +29,7 @@ function FunctionKeys({rowRef}: {rowRef?: RefObject<HTMLDivElement | null>}) {
     const menu = useVscsStore(state => state.menu);
 
     return (
-        <div ref={rowRef} className="h-20 w-full flex flex-row gap-2 justify-between py-2 [&>button]:shrink-0">
+        <div ref={rowRef} className="relative h-20 w-full flex flex-row gap-2 justify-between py-2 [&>button]:shrink-0">
             <Button color="cyan" className="text-slate-400" disabled>
                 PRIO
             </Button>
