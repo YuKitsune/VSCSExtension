@@ -28,12 +28,12 @@ function TabButton(props: {
         <div className={clsx("relative", right ? "shrink-0 flex-1 min-h-0 max-h-20 w-full" : "w-24 min-w-0 h-full")}>
             <button
                 className={clsx(
-                    "absolute font-semibold leading-5 bevel bevel-3 px-1.5 outline outline-1 outline-black -outline-offset-1",
+                    "absolute font-semibold leading-5 bevel bevel-3 bevel-r-md px-1.5",
                     "flex flex-col justify-center items-center",
                     // Across the gap between the tabs and the page (App's gap-1 and pt-2), up to the page's edge
                     right
-                        ? "-left-1 w-[calc(100%+0.25rem)] h-full rounded-r-md bevel-flat-l"
-                        : "-top-2 h-[calc(100%+0.5rem)] w-full rounded-b-md bevel-flat-t",
+                        ? "-left-1 w-[calc(100%+0.25rem)] h-full bevel-flat-l"
+                        : "-top-2 h-[calc(100%+0.5rem)] w-full bevel-flat-t",
                     isChosen
                         ? "text-white"
                         : clsx(

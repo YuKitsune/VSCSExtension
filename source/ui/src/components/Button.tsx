@@ -118,8 +118,8 @@ function Button(props: ButtonProps) {
         <button
             type="button"
             className={clsx(
-                // Every key has a 1px black outline, inside its edge so it keeps its size
-                "leading-5 w-20 bevel rounded-md font-semibold cursor-pointer disabled:cursor-not-allowed outline outline-1 outline-black -outline-offset-1",
+                // Every key has a 1px black edge, its bevel's (bevel-no-edge takes it away)
+                "leading-5 w-20 bevel bevel-r-md font-semibold cursor-pointer disabled:cursor-not-allowed",
                 props.customColor !== undefined
                     ? ["btn-custom", isPressable && "btn-custom-pressable"]
                     : [ButtonColors[props.color], isPressable && ActiveButtonColors[props.color]],

@@ -41,9 +41,9 @@ function RadioKey(
         <button
             type="button"
             className={clsx(
-                "w-full h-full rounded overflow-hidden flex flex-col font-semibold cursor-pointer bg-gray-300 bevel outline outline-1 outline-black -outline-offset-1",
+                "w-full h-full flex font-semibold cursor-pointer bg-gray-300 bevel bevel-r-md",
                 "active:*:translate-x-px active:*:translate-y-px",
-                // Padded as wide as its bevel, which is drawn under the halves
+                // Padded as wide as its bevel, and the halves rounded to the surface's corners
                 isSelected ? "bevel-4 p-1" : "bevel-3 p-[3px] bevel-light-gray-100 bevel-dark-gray-700",
                 className,
             )}
@@ -54,18 +54,20 @@ function RadioKey(
             }
             {...button}
         >
-            <div
-                className="w-full flex-1 min-h-0 flex flex-col justify-center items-center leading-5"
-                style={{backgroundColor: top, color: top === undefined ? undefined : KEY_TEXT}}
-            >
-                <p className={clsx("max-w-full truncate", nameTextSize(station.name.length))}>{station.name}</p>
-                <p>{(station.frequency / 1_000_000).toFixed(2)}</p>
-            </div>
-            <div
-                className="w-full flex-1 min-h-0 flex flex-row justify-center items-center gap-1"
-                style={{backgroundColor: bottom, color: KEY_TEXT}}
-            >
-                <FrequencyIcons station={station} />
+            <div className="w-full h-full bevel-surface flex flex-col">
+                <div
+                    className="w-full flex-1 min-h-0 flex flex-col justify-center items-center leading-5"
+                    style={{backgroundColor: top, color: top === undefined ? undefined : KEY_TEXT}}
+                >
+                    <p className={clsx("max-w-full truncate", nameTextSize(station.name.length))}>{station.name}</p>
+                    <p>{(station.frequency / 1_000_000).toFixed(2)}</p>
+                </div>
+                <div
+                    className="w-full flex-1 min-h-0 flex flex-row justify-center items-center gap-1"
+                    style={{backgroundColor: bottom, color: KEY_TEXT}}
+                >
+                    <FrequencyIcons station={station} />
+                </div>
             </div>
         </button>
     );

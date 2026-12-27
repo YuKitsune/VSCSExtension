@@ -52,7 +52,7 @@ function SplitFrequencyObject(props: {
                     onClick={props.onSelect}
                     softDisabled={props.onSelect === undefined}
                     className={clsx(
-                        "h-full w-full !outline-0 rounded-tr-none rounded-br-none rounded-tl-md rounded-bl-md flex flex-col justify-center items-center font-semibold",
+                        "h-full w-full bevel-no-edge bevel-square-tr bevel-square-br flex flex-col justify-center items-center font-semibold",
                         props.onSelect === undefined && "cursor-default",
                         // Only the colour changes, so the key keeps its size as it flashes
                         props.isBlockedFlash && "!bg-red-500",
@@ -71,7 +71,7 @@ function SplitFrequencyObject(props: {
             <div className="border border-l-0 border-gray-800 rounded-tr-md">
                 <Button
                     color={rxColor}
-                    className="h-full w-full !outline-0 !rounded-none !rounded-tr-md flex justify-center items-center font-semibold text-lg"
+                    className="h-full w-full bevel-no-edge bevel-square-tl bevel-square-br bevel-square-bl flex justify-center items-center font-semibold text-lg"
                     onClick={() => void setReceive(station, !station.receive)}
                 >
                     Rx
@@ -81,7 +81,7 @@ function SplitFrequencyObject(props: {
                 <Button
                     color={txColor}
                     className={clsx(
-                        "h-full w-full !outline-0 !rounded-none !rounded-br-md flex justify-center items-center font-semibold text-lg touch-none select-none",
+                        "h-full w-full bevel-no-edge bevel-square-tl bevel-square-tr bevel-square-bl flex justify-center items-center font-semibold text-lg touch-none select-none",
                         isObserver && "text-gray-500",
                     )}
                     disabled={isObserver}
