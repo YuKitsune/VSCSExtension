@@ -13,7 +13,8 @@ const surfaceRadius = "max(0px, var(--bevel-r) - var(--bevel-width))";
 /**
  * A key's bevel: light along its top and left, dark along its bottom and right, rather than borders, which Chromium
  * draws a whole number of screen pixels wide (a 3px border stays 3 pixels from 80% to 130% zoom). Behind the children,
- * ::before is the base, a hard diagonal from the light colour to the dark with a 1px black edge, in the key's shape;
+ * ::before is the base, light along the top and left and dark along the bottom and right, meeting at 45° in the other
+ * two corners whatever the key's shape, with a 1px black edge, in the key's shape;
  * ::after is the key's surface (its own background colour) on top of it, inset by the bevel's width, with its corners
  * rounded to match. Both scale with the zoom.
  *
@@ -31,6 +32,19 @@ const surfaceRadius = "max(0px, var(--bevel-r) - var(--bevel-width))";
  */
 const BEVEL_WIDTH = "3px";
 const BEVEL_RADIUS = "0.375rem";
+
+// The base: a strip of each colour along each side, as deep as a corner (its radius and the bevel's width), and in the
+// top right and bottom left a square that deep split at 45°. Layers on top come first.
+const solid = colour => `linear-gradient(${colour}, ${colour})`;
+const mitre = "linear-gradient(to bottom right, var(--bevel-light) 50%, var(--bevel-dark) 50%)";
+const BEVEL_BASE = [
+    `${mitre} top right / var(--bevel-corner) var(--bevel-corner) no-repeat`,
+    `${mitre} bottom left / var(--bevel-corner) var(--bevel-corner) no-repeat`,
+    `${solid("var(--bevel-light)")} top left / 100% var(--bevel-corner) no-repeat`,
+    `${solid("var(--bevel-light)")} top left / var(--bevel-corner) 100% no-repeat`,
+    `${solid("var(--bevel-dark)")} bottom right / 100% var(--bevel-corner) no-repeat`,
+    `${solid("var(--bevel-dark)")} bottom right / var(--bevel-corner) 100% no-repeat`,
+].join(", ");
 
 const bevel = plugin(({addUtilities, matchUtilities, theme}) => {
     addUtilities({
@@ -61,7 +75,8 @@ const bevel = plugin(({addUtilities, matchUtilities, theme}) => {
         ".bevel::before": {
             inset: "0",
             "border-radius": "inherit",
-            background: "linear-gradient(to bottom right, var(--bevel-light) 50%, var(--bevel-dark) 50%)",
+            "--bevel-corner": "calc(var(--bevel-r) + var(--bevel-width))",
+            background: BEVEL_BASE,
             "box-shadow": "inset 0 0 0 1px var(--bevel-edge)",
         },
         ".bevel::after": {
