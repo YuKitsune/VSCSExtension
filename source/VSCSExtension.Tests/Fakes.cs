@@ -112,15 +112,21 @@ sealed class FakeRadioProvider : IRadioProvider
         return Task.CompletedTask;
     }
 
+    public bool IsCrossCouplingOn { get; set; }
+
     public Task CoupleFrequencies(CancellationToken cancellationToken)
     {
+        IsCrossCouplingOn = true;
         ReplaceAll(s => s with { IsCrossCoupled = s.Transmit });
+        Bus?.Publish(new CrossCouplingChanged(true));
         return Task.CompletedTask;
     }
 
     public Task UncoupleFrequencies(CancellationToken cancellationToken)
     {
+        IsCrossCouplingOn = false;
         ReplaceAll(s => s with { IsCrossCoupled = false });
+        Bus?.Publish(new CrossCouplingChanged(false));
         return Task.CompletedTask;
     }
 

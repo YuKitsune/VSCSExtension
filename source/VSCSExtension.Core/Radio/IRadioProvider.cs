@@ -30,8 +30,8 @@ public enum StationSource
 /// The controller's radio: the frequencies on the VSCS, and whether the controller is transmitting.
 /// </summary>
 /// <remarks>
-/// A provider publishes <see cref="RadioStationsChanged"/>, <see cref="OwnTransmissionStarted"/> and
-/// <see cref="OwnTransmissionEnded"/>. The methods can be called on any thread, so a provider must switch to the
+/// A provider publishes <see cref="RadioStationsChanged"/>, <see cref="CrossCouplingChanged"/>,
+/// <see cref="OwnTransmissionStarted"/> and <see cref="OwnTransmissionEnded"/>. The methods can be called on any thread, so a provider must switch to the
 /// thread its system needs.
 /// </remarks>
 public interface IRadioProvider
@@ -41,6 +41,9 @@ public interface IRadioProvider
 
     /// <summary>True while the controller is transmitting.</summary>
     bool Transmitting { get; }
+
+    /// <summary>True while cross-coupling is on, for every frequency.</summary>
+    bool IsCrossCouplingOn { get; }
 
     /// <summary>Turns receiving on or off. Turning it off also turns transmitting off.</summary>
     Task SetReceive(string stationId, bool receive, CancellationToken cancellationToken);
@@ -52,13 +55,14 @@ public interface IRadioProvider
 
     /// <summary>
     /// Turns cross-coupling on, for every frequency: those that transmit are joined, so what is said on one goes out on
-    /// all of them. It shows in <see cref="RadioStation.IsCrossCoupled"/>, through <see cref="RadioStationsChanged"/>.
+    /// all of them. It is published as <see cref="CrossCouplingChanged"/>, and shows in
+    /// <see cref="RadioStation.IsCrossCoupled"/>, through <see cref="RadioStationsChanged"/>.
     /// </summary>
     Task CoupleFrequencies(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Turns cross-coupling off, for every frequency. It shows in <see cref="RadioStation.IsCrossCoupled"/>, through
-    /// <see cref="RadioStationsChanged"/>.
+    /// Turns cross-coupling off, for every frequency. It is published as <see cref="CrossCouplingChanged"/>, and shows
+    /// in <see cref="RadioStation.IsCrossCoupled"/>, through <see cref="RadioStationsChanged"/>.
     /// </summary>
     Task UncoupleFrequencies(CancellationToken cancellationToken);
 

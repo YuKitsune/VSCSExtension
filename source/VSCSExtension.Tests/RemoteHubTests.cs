@@ -147,17 +147,27 @@ public class RemoteHubTests
     }
 
     [Fact]
-    public async Task Coupling_AndUncoupling_GoToTheRadio()
+    public async Task Coupling_AndUncoupling_GoToTheRadio_AndAreToldToEveryUi()
     {
         _radio.Stations.Add(new RadioStation("1", "BIK", 132_200_000, true, true, false, []));
         using var hub = CreateHub();
+        var events = new List<JsonElement>();
+        hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement.Clone());
 
         await Send(hub, """{"type":"invoke","id":"1","cmd":"radio_couple"}""");
         var coupled = _radio.Stations[0].IsCrossCoupled;
+        var isOnInState = hub.GetState().IsCrossCouplingOn;
+        _bus.Settle();
         await Send(hub, """{"type":"invoke","id":"2","cmd":"radio_uncouple"}""");
 
         coupled.ShouldBeTrue();
+        isOnInState.ShouldBeTrue();
         _radio.Stations[0].IsCrossCoupled.ShouldBeFalse();
+        hub.GetState().IsCrossCouplingOn.ShouldBeFalse();
+        _bus.Settle();
+        events.Where(e => e.GetProperty("name").GetString() == "radio:cross-coupling")
+            .Select(e => e.GetProperty("payload").GetBoolean())
+            .ShouldBe([true, false]);
     }
 
     [Fact]

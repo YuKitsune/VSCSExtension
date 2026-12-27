@@ -234,6 +234,9 @@ public sealed class RemoteHub : IDisposable
         /// <summary>Payload: true while transmitting.</summary>
         public const string Transmitting = "radio:transmitting";
 
+        /// <summary>Payload: true while cross-coupling is on.</summary>
+        public const string CrossCoupling = "radio:cross-coupling";
+
         /// <summary>Payload: true while the vatSys window is full screen.</summary>
         public const string WindowFullscreen = "window:fullscreen";
 
@@ -300,7 +303,8 @@ public sealed class RemoteHub : IDisposable
         AfkState Afk,
         AlertsSnapshot Alerts,
         EffectsSettings Effects,
-        IReadOnlyList<AtisMonitor> AtisMonitors);
+        IReadOnlyList<AtisMonitor> AtisMonitors,
+        bool IsCrossCouplingOn);
 
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -376,6 +380,7 @@ public sealed class RemoteHub : IDisposable
             bus.Subscribe<RadioStationsChanged>(m => Emit(Events.Stations, m.Stations)),
             bus.Subscribe<OwnTransmissionStarted>(_ => Emit(Events.Transmitting, true)),
             bus.Subscribe<OwnTransmissionEnded>(_ => Emit(Events.Transmitting, false)),
+            bus.Subscribe<CrossCouplingChanged>(m => Emit(Events.CrossCoupling, m.IsOn)),
             bus.Subscribe<WindowFullscreenChanged>(m => Emit(Events.WindowFullscreen, m.Fullscreen)),
             bus.Subscribe<WindowAlwaysOnTopChanged>(m => Emit(Events.WindowAlwaysOnTop, m.AlwaysOnTop)),
             bus.Subscribe<WindowMiniChanged>(m => Emit(Events.WindowMini, m.Mini)),
@@ -667,7 +672,8 @@ public sealed class RemoteHub : IDisposable
             _afk.GetState(),
             _alerts.GetSnapshot(),
             _effects.GetSettings(),
-            _atis.GetMonitors());
+            _atis.GetMonitors(),
+            _radio.IsCrossCouplingOn);
     }
 
     IDesktopWindow GetWindow() =>
