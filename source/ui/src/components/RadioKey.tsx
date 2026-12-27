@@ -1,5 +1,6 @@
 import {clsx} from "clsx";
 import type {ButtonHTMLAttributes} from "react";
+import {useIsTransmittingOn} from "../lib/tx-key.ts";
 import type {RadioStation} from "../lib/types.ts";
 import {VSCS_COLOURS} from "../lib/vscs-colours.ts";
 import FrequencyIcons from "./FrequencyIcons.tsx";
@@ -9,7 +10,7 @@ export const KEY_TEXT = "#303030";
 
 /**
  * A frequency's key, split across: the top half in the frequency's colour (receive only, or receive and
- * transmit, or receiving a transmission, as vatSys's VSCS colours them), the bottom half green while Rx or Tx is on. Its
+ * transmit, or white while receiving or transmitting on it, as vatSys's VSCS colours them), the bottom half green while Rx or Tx is on. Its
  * name and frequency are on top; whether it is cross-coupled below. Framed in the selected colour
  * while selected. Any other button props (its handlers) go to the button.
  */
@@ -22,9 +23,11 @@ function RadioKey(
 ) {
     const {station, isSelected = false, isBlockedFlash, className, ...button} = props;
 
+    const isTransmitting = useIsTransmittingOn(station);
+
     let top: string | undefined;
     if (isBlockedFlash) top = "#ef4444";
-    else if (station.receiving) top = VSCS_COLOURS.receivingFrequency;
+    else if (station.receiving || isTransmitting) top = VSCS_COLOURS.receivingFrequency;
     else if (station.transmit) top = VSCS_COLOURS.activeFrequency;
     else if (station.receive) top = VSCS_COLOURS.frequencyWarning;
 
