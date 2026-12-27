@@ -7,22 +7,27 @@ import {useSize} from "../lib/size.ts";
 import type {Recording} from "../lib/types.ts";
 import {
     closeMenu,
+    coupleFrequencies,
     isDesktopWindow,
     openMenu,
     pausePlayback,
     playLatest,
     resumePlayback,
+    sendAllAudioToSpeaker,
     setAfk,
     setMini,
     setMuteInput,
     setSpeakerTones,
+    stopSendingAllAudioToSpeaker,
+    uncoupleFrequencies,
     useVscsStore,
 } from "../lib/store.ts";
 import Button from "./Button.tsx";
 
-// The top row of keys from the vacs client (components/FunctionKeys.tsx), with vatSys's Mute Input and Speaker Tones
-// in place of its SUITE PICKUP and TRANS, and MINI in place of CONF (on other devices, a refresh key first instead). The
-// audio, MINI, refresh, settings, AFK, PLAY BACK and SAY AGAIN keys work: the other functions do not exist for vatSys lines yet, so their keys are shown
+// The top row of keys from the vacs client (components/FunctionKeys.tsx), with vatSys's Mute Input, Speaker Tones and
+// All to Speaker (SPEAKER ALL) in place of its SUITE PICKUP and TRANS, MINI in place of CONF (on other devices, a
+// refresh key first instead), and CPL (cross-coupling) in place of SPLIT. The audio, MINI, refresh, CPL, settings, AFK,
+// PLAY BACK and SAY AGAIN keys work: the other functions do not exist for vatSys lines yet, so their keys are shown
 // disabled, as VACS shows the ones it does not have.
 //
 // The settings and mission keys are always at the right. The others keep their size and spacing, from the left, and when there is
@@ -46,19 +51,13 @@ function FunctionKeys() {
             ),
         },
         ...(isDesktopWindow ? [{id: "mini", key: <MiniKey />}] : []),
+        {id: "cpl", key: <CrossCouplingKey />},
         {id: "mute-input", key: <MuteInputKey />},
+        {id: "speaker-all", key: <SpeakerAllKey />},
         {id: "speaker-tones", key: <SpeakerTonesKey />},
         {id: "afk", key: <AfkKey />},
         {id: "play-back", key: <PlayBackKey />},
         {id: "say-again", key: <SayAgainKey />},
-        {
-            id: "split",
-            key: (
-                <Button color="cyan" className="text-slate-400" disabled>
-                    SPLIT
-                </Button>
-            ),
-        },
     ];
 
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -216,6 +215,44 @@ function SpeakerTonesKey() {
                 <br />
                 TONES
             </p>
+        </Button>
+    );
+}
+
+// Plays all the VSCS's audio on the speaker too, not only its tones, as vatSys's All to Speaker: selected while on
+function SpeakerAllKey() {
+    const isOn = useVscsStore(state => state.audioOptions.isAllAudioOnSpeaker);
+    const linked = useVscsStore(state => state.linked);
+
+    return (
+        <Button
+            color={isOn ? "selected" : "cyan"}
+            className={clsx(!linked && "text-slate-400")}
+            disabled={!linked}
+            onClick={() => void (isOn ? stopSendingAllAudioToSpeaker() : sendAllAudioToSpeaker())}
+        >
+            <p>
+                SPEAKER
+                <br />
+                ALL
+            </p>
+        </Button>
+    );
+}
+
+// Cross-coupling, for every frequency, as vatSys has it: selected while on. The extension turns it on when it starts.
+function CrossCouplingKey() {
+    const isOn = useVscsStore(state => state.isCrossCouplingOn);
+    const linked = useVscsStore(state => state.linked);
+
+    return (
+        <Button
+            color={isOn ? "selected" : "cyan"}
+            className={clsx(!linked && "text-slate-400")}
+            disabled={!linked}
+            onClick={() => void (isOn ? uncoupleFrequencies() : coupleFrequencies())}
+        >
+            CPL
         </Button>
     );
 }

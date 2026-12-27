@@ -43,6 +43,9 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
     bool _isTransmitting;
     bool _isStarted;
 
+    // Only on vatSys's UI thread: vatSys's cross-coupling before the first start changed it, to put back on stop
+    bool? _originalCrossCoupling;
+
     // Only on vatSys's UI thread: BeginTransmitting keyed the radio; and, after transmitting on one frequency alone,
     // the TX to give back when the transmission is over, with the frequency it was on
     bool _hasBegunTransmitting;
@@ -141,10 +144,11 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
         Refresh(shouldFollowFrequencies: true);
         OnTransmittingChanged(null, EventArgs.Empty);
 
-        // Cross-coupling is always on, whatever vatSys started with
+        // Cross-coupling is on by default, whatever vatSys started with
         try
         {
-            TurnOnCrossCoupling();
+            _originalCrossCoupling ??= Audio.GroupFrequencies;
+            ApplyCrossCoupling(true);
         }
         catch (Exception ex)
         {
@@ -154,11 +158,27 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
 
     // vatSys's cross-coupling is Audio.GroupFrequencies (the Group key of its VSCS setup page): while it is on, vatSys
     // tells Audio for Voice to cross-couple the transceivers of the frequencies with TX on, so what is said on one goes
-    // out on all of them. Call on vatSys's UI thread.
-    void TurnOnCrossCoupling()
+    // out on all of them. vatSys raises no event when it changes, so it and the stations are published again. Call on
+    // vatSys's UI thread.
+    void ApplyCrossCoupling(bool isCoupled)
     {
-        Audio.GroupFrequencies = true;
+        Audio.GroupFrequencies = isCoupled;
         _logger.LogInformation("Cross-coupling is {State}", Audio.GroupFrequencies ? "on" : "off");
+        _bus.Publish(new CrossCouplingChanged(Audio.GroupFrequencies));
+        Refresh(shouldFollowFrequencies: false);
+    }
+
+    // A plain read of vatSys's flag: a stale value is put right by the CrossCouplingChanged that follows it
+    public bool IsCrossCouplingOn => Audio.GroupFrequencies;
+
+    public Task CoupleFrequencies(CancellationToken cancellationToken)
+    {
+        return VatSysThread.Run(() => ApplyCrossCoupling(true));
+    }
+
+    public Task UncoupleFrequencies(CancellationToken cancellationToken)
+    {
+        return VatSysThread.Run(() => ApplyCrossCoupling(false));
     }
 
     public IReadOnlyList<RadioStation> GetStations()
@@ -649,6 +669,7 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
 
             var frequenciesById = new Dictionary<string, VSCSFrequency>(StringComparer.Ordinal);
             var snapshot = new List<RadioStation>();
+            var isCoupled = Audio.GroupFrequencies;
             foreach (var frequency in Audio.VSCSFrequencies.ToArray())
             {
                 if (frequency is null)
@@ -672,7 +693,8 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
                     frequency.Receive,
                     frequency.Transmit,
                     frequency.Receiving,
-                    frequency.ReceivingCallsigns?.ToArray() ?? []));
+                    frequency.ReceivingCallsigns?.ToArray() ?? [],
+                    frequency.Transmit && isCoupled));
             }
 
             _frequenciesById = frequenciesById;
@@ -860,6 +882,20 @@ sealed class VatSysRadioProvider : IRadioProvider, IStartable, IDisposable
         catch (Exception ex)
         {
             _logger.LogError(ex, "Cannot give back the TX after transmitting on one frequency alone");
+        }
+
+        // Cross-coupling as vatSys had it before the first start
+        try
+        {
+            if (_originalCrossCoupling is { } original)
+            {
+                Audio.GroupFrequencies = original;
+                _originalCrossCoupling = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Cannot put cross-coupling back as it was");
         }
 
         _isStarted = false;

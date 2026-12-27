@@ -36,6 +36,8 @@ export type RadioStation = {
     transmit: boolean;
     receiving: boolean;
     receivingCallsigns: string[];
+    /** It transmits and is cross-coupled with the other frequencies that do. Cross-coupling is on or off for all. */
+    isCrossCoupled: boolean;
 };
 
 export type SessionInfo = {
@@ -68,6 +70,8 @@ export type StateSnapshot = {
     lines: CoordinationLine[];
     stations: RadioStation[];
     transmitting: boolean;
+    /** Cross-coupling, for every frequency (vatSys has one setting for all). */
+    isCrossCouplingOn: boolean;
     audioOptions: AudioOptions;
     calls: CallRecord[];
     playback: PlaybackSnapshot;
@@ -86,6 +90,8 @@ export type Command =
     | "coordination_hangup_all"
     | "radio_set_rx"
     | "radio_set_tx"
+    | "radio_couple"
+    | "radio_uncouple"
     | "radio_station_options"
     | "radio_add"
     | "radio_remove"
@@ -93,6 +99,8 @@ export type Command =
     | "radio_transmit_end"
     | "audio_set_mute_input"
     | "audio_set_speaker_tones"
+    | "audio_send_all_to_speaker"
+    | "audio_stop_sending_all_to_speaker"
     | "window_zoom"
     | "window_get_zoom"
     | "window_set_fullscreen"
@@ -132,6 +140,7 @@ export type EventPayloads = {
     "coordination:lines": CoordinationLine[];
     "radio:stations": RadioStation[];
     "radio:transmitting": boolean;
+    "radio:cross-coupling": boolean;
     "window:fullscreen": boolean;
     "window:always_on_top": boolean;
     "window:mini": boolean;
@@ -162,10 +171,11 @@ export type RemoteAccessInfo = {
     urls: string[];
 };
 
-/** The microphone muted, and the VSCS's tones also on the speaker. */
+/** The microphone muted, the VSCS's tones also on the speaker, and all its audio also on the speaker. */
 export type AudioOptions = {
     muteInput: boolean;
     speakerTones: boolean;
+    isAllAudioOnSpeaker: boolean;
 };
 
 /** Every volume, as a level from 0 (lowest) to 1 (highest). */

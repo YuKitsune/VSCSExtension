@@ -112,6 +112,32 @@ sealed class FakeRadioProvider : IRadioProvider
         return Task.CompletedTask;
     }
 
+    public bool IsCrossCouplingOn { get; set; }
+
+    public Task CoupleFrequencies(CancellationToken cancellationToken)
+    {
+        IsCrossCouplingOn = true;
+        ReplaceAll(s => s with { IsCrossCoupled = s.Transmit });
+        Bus?.Publish(new CrossCouplingChanged(true));
+        return Task.CompletedTask;
+    }
+
+    public Task UncoupleFrequencies(CancellationToken cancellationToken)
+    {
+        IsCrossCouplingOn = false;
+        ReplaceAll(s => s with { IsCrossCoupled = false });
+        Bus?.Publish(new CrossCouplingChanged(false));
+        return Task.CompletedTask;
+    }
+
+    void ReplaceAll(Func<RadioStation, RadioStation> change)
+    {
+        for (var i = 0; i < Stations.Count; i++)
+        {
+            Stations[i] = change(Stations[i]);
+        }
+    }
+
     public List<StationOption> Options { get; } = [];
 
     public List<string> Added { get; } = [];
@@ -350,6 +376,18 @@ sealed class FakeAudioSettings : IAudioSettings
     public Task<AudioOptions> SetSpeakerTones(bool value, CancellationToken cancellationToken)
     {
         Options = Options with { SpeakerTones = value };
+        return Task.FromResult(Options);
+    }
+
+    public Task<AudioOptions> SendAllAudioToSpeaker(CancellationToken cancellationToken)
+    {
+        Options = Options with { IsAllAudioOnSpeaker = true };
+        return Task.FromResult(Options);
+    }
+
+    public Task<AudioOptions> StopSendingAllAudioToSpeaker(CancellationToken cancellationToken)
+    {
+        Options = Options with { IsAllAudioOnSpeaker = false };
         return Task.FromResult(Options);
     }
 

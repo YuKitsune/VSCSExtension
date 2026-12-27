@@ -19,7 +19,7 @@ const LAYOUTS: Record<SplitFrequencyLayout, string> = {
 };
 
 // The three-way split frequency key from the vacs client (components/radio/FrequencyObject.tsx), without the callsign of
-// who is transmitting: the name and frequency on the left, with where it is heard below; Rx and Tx on the right, in the selected colour while on (cornflower while receiving or transmitting). Pressing
+// who is transmitting: the name and frequency on the left, with whether it is cross-coupled below; Rx and Tx on the right, in the selected colour while on (cornflower while receiving or transmitting). Pressing
 // the name (onSelect) is the caller's; without onSelect it does not press. The name flashes red (isBlockedFlash) while a
 // station blocks the controller on it. A click on Tx turns TX on or off; holding it transmits on that frequency alone
 // (useTxKey).

@@ -67,6 +67,9 @@ sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> l
 
     readonly object _levelLock = new();
     bool _started; // on vatSys's UI thread
+
+    // On vatSys's UI thread: all audio on the speaker before the first change, to put back on stop
+    bool? _originalAllToSpeaker;
     Action<double>? _inputLevel;
     Delegate? _streamHandler;
     PropertyInfo? _peakVu;
@@ -146,6 +149,19 @@ sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> l
         }
 
         _started = false;
+        if (_originalAllToSpeaker is { } original)
+        {
+            try
+            {
+                Audio.VSCSAllToSpeaker = original;
+                _originalAllToSpeaker = null;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Cannot put all audio on the speaker back as it was");
+            }
+        }
+
         Audio.MuteInputChanged -= OnKeysChanged;
         Audio.DevicesChanged -= OnDevicesChanged;
         AFV.Connected -= OnDevicesChanged;
@@ -273,13 +289,13 @@ sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> l
         });
     }
 
-    // Mute Input and Speaker Tones are the keys of vatSys's VSCS setup page. Their getters only read a field of vatSys's
-    // audio, so they can be read on any thread; before vatSys's audio exists, both read as off.
+    // Mute Input, Speaker Tones and All to Speaker are the keys of vatSys's VSCS setup page. Their getters only read a
+    // field of vatSys's audio, so they can be read on any thread; before vatSys's audio exists, all read as off.
     public AudioOptions GetOptions()
     {
         try
         {
-            return new AudioOptions(Audio.MuteInput, Audio.VSCSTonesToSpeaker);
+            return new AudioOptions(Audio.MuteInput, Audio.VSCSTonesToSpeaker, Audio.VSCSAllToSpeaker);
         }
         catch (NullReferenceException)
         {
@@ -303,6 +319,26 @@ sealed class VatSysAudioSettings(IMessageBus bus, ILogger<VatSysAudioSettings> l
             Audio.VSCSTonesToSpeaker = value;
             return GetOptions();
         });
+    }
+
+    // vatSys's All to Speaker unmutes the speaker for the frequencies (AFV) and the lines (Mumble), and plays the tones
+    // there too
+    public Task<AudioOptions> SendAllAudioToSpeaker(CancellationToken cancellationToken)
+    {
+        return VatSysThread.Run(() => SetAllToSpeaker(true));
+    }
+
+    public Task<AudioOptions> StopSendingAllAudioToSpeaker(CancellationToken cancellationToken)
+    {
+        return VatSysThread.Run(() => SetAllToSpeaker(false));
+    }
+
+    // Call on vatSys's UI thread
+    AudioOptions SetAllToSpeaker(bool isOnSpeaker)
+    {
+        _originalAllToSpeaker ??= Audio.VSCSAllToSpeaker;
+        Audio.VSCSAllToSpeaker = isOnSpeaker;
+        return GetOptions();
     }
 
     // The speaker is one of vatSys's additional device pairs: an output only, marked as a speaker. As vatSys's audio
