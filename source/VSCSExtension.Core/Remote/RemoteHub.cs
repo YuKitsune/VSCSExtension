@@ -163,6 +163,12 @@ public sealed class RemoteHub : IDisposable
         public const string AudioSetEffects = "audio_set_effects";
 
         /// <summary>
+        /// Replaces and saves the UI's own preferences. Args: <c>{settings}</c>, a <see cref="UiPreferences"/>: any JSON
+        /// object, kept as it is. Returns them as kept.
+        /// </summary>
+        public const string UiSetPreferences = "ui_set_preferences";
+
+        /// <summary>
         /// Plays a recording from the start, instead of any recording playing. Args: <c>{id, continuous}</c>; played
         /// continuously, it carries on into the next newer recording. Fails if the recording is no longer kept.
         /// </summary>
@@ -252,6 +258,9 @@ public sealed class RemoteHub : IDisposable
         /// <summary>The <see cref="EffectsSettings"/>, after any UI changes them.</summary>
         public const string Effects = "audio:effects";
 
+        /// <summary>The <see cref="UiPreferences"/>, after any UI changes them.</summary>
+        public const string UiPreferences = "ui:preferences";
+
         /// <summary>Payload: <see cref="Core.Playback.PlaybackState"/>. Sent only when it changes.</summary>
         public const string PlaybackState = "playback:state";
 
@@ -288,7 +297,8 @@ public sealed class RemoteHub : IDisposable
         AfkState Afk,
         AlertsSnapshot Alerts,
         EffectsSettings Effects,
-        IReadOnlyList<AtisMonitor> AtisMonitors);
+        IReadOnlyList<AtisMonitor> AtisMonitors,
+        UiPreferences UiPreferences);
 
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -313,6 +323,7 @@ public sealed class RemoteHub : IDisposable
     readonly AlertService _alerts;
     readonly AudioEffects _effects;
     readonly AtisMonitorService _atis;
+    readonly UiPreferenceStore _uiPreferences;
     readonly IDisposable[] _subscriptions;
 
     // The last of each event sent regularly, so that it only goes out again when it has changed
@@ -332,6 +343,7 @@ public sealed class RemoteHub : IDisposable
         AlertService alerts,
         AudioEffects effects,
         AtisMonitorService atis,
+        UiPreferenceStore uiPreferences,
         IMessageBus bus,
         IDesktopWindow? window = null,
         IRemoteAccess? remoteAccess = null,
@@ -353,6 +365,7 @@ public sealed class RemoteHub : IDisposable
         _alerts = alerts;
         _effects = effects;
         _atis = atis;
+        _uiPreferences = uiPreferences;
 
         // The state, as it changes. The handlers run on the bus loop, so each event goes out in order.
         _subscriptions =
@@ -372,6 +385,7 @@ public sealed class RemoteHub : IDisposable
             bus.Subscribe<AudioDevicesChanged>(m => Emit(Events.Devices, m.Devices)),
             bus.Subscribe<InputLevelMeasured>(m => SendTo(m.Clients, Events.InputLevel, m.Level)),
             bus.Subscribe<EffectsSettingsChanged>(m => Emit(Events.Effects, m.Settings)),
+            bus.Subscribe<UiPreferencesChanged>(m => Emit(Events.UiPreferences, m.Preferences)),
             // Published about five times a second: sent only when it differs from the last one sent
             bus.Subscribe<ReplayStateChanged>(m => EmitIfChanged(Events.PlaybackState, m.State)),
             bus.Subscribe<RecordingsChanged>(m => Emit(Events.PlaybackRecordings, m.Recordings)),
@@ -576,6 +590,9 @@ public sealed class RemoteHub : IDisposable
                 _meter.Stop(clientId);
                 return null;
 
+            case Commands.UiSetPreferences:
+                return _uiPreferences.UpdatePreferences(GetSettings<UiPreferences>(args));
+
             case Commands.AudioSetEffects:
                 return _effects.UpdateSettings(GetSettings<EffectsSettings>(args));
 
@@ -641,7 +658,8 @@ public sealed class RemoteHub : IDisposable
             _afk.GetState(),
             _alerts.GetSnapshot(),
             _effects.GetSettings(),
-            _atis.GetMonitors());
+            _atis.GetMonitors(),
+            _uiPreferences.GetPreferences());
     }
 
     IDesktopWindow GetWindow() =>

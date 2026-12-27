@@ -8,13 +8,11 @@ import FilterTabs from "./components/FilterTabs.tsx";
 import FunctionKeys from "./components/FunctionKeys.tsx";
 import InfoGrid from "./components/InfoGrid.tsx";
 import MainPageContainer from "./components/MainPageContainer.tsx";
-import PttButton from "./components/PttButton.tsx";
 import RadioTabs from "./components/RadioTabs.tsx";
 import {
     closeMenu,
     connectToExtension,
     hangUpAll,
-    isDesktopWindow,
     openMenu,
     stopPlayback,
     useVscsStore,
@@ -24,7 +22,7 @@ import {useBrowserZoom} from "./lib/zoom.ts";
 import MiniPage from "./pages/MiniPage.tsx";
 import KeyPage from "./pages/KeyPage.tsx";
 import PlaybackPage from "./pages/PlaybackPage.tsx";
-import RadioPage, {useRadioPanel} from "./pages/RadioPage.tsx";
+import RadioPage, {FrequencyControl, useRadioPanel} from "./pages/RadioPage.tsx";
 import SettingsPage from "./pages/SettingsPage.tsx";
 import TelephonePage from "./pages/TelephonePage.tsx";
 
@@ -42,7 +40,7 @@ function App() {
 // The layout of the vacs client's main window (App.tsx), with its tabbed profile layout: the radio panel on the left
 // and the direct access keys beside it, each with its tabs along the bottom, the filters down the right of the keys,
 // and the calls on the far right. Everything stands a little in from the window's edges, as on the real console's
-// screen.
+// screen. A frequency's control window opens beside the radio panel, over the direct access keys.
 function Vscs() {
     const menu = useVscsStore(state => state.menu);
     // A call is being replayed, from the SAY AGAIN key or PLAY BACK (playing or paused)
@@ -61,7 +59,7 @@ function Vscs() {
                 {/* The panels. Their height sets the radio panel's columns. */}
                 <div ref={radio.ref} className="relative flex flex-row w-full h-[calc(100%-10rem)] gap-1">
                     <MainPageContainer width={radio.width}>
-                        <RadioPage split panel={radio} />
+                        <RadioPage panel={radio} />
                     </MainPageContainer>
                     <MainPageContainer>
                         <KeyPage />
@@ -78,6 +76,11 @@ function Vscs() {
                         </Button>
                         <CallQueue />
                     </div>
+                    {radio.selectedId !== undefined && (
+                        <div className="absolute top-0 z-20" style={{left: `calc(${radio.width} + 0.25rem)`}}>
+                            <FrequencyControl panel={radio} />
+                        </div>
+                    )}
                     {/* A menu covers the panels and their filters, as in the vacs client */}
                     {(menu === "settings" || menu === "telephone") && (
                         <div className="absolute inset-y-0 left-0 right-[5.75rem] z-30 flex">
@@ -99,9 +102,8 @@ function Vscs() {
                         <RadioTabs panel={radio} />
                     </div>
                     <div className="h-full flex-1 min-w-0 pr-2 flex flex-row justify-between gap-3">
+                        {/* The PTT button (PttButton) is not shown, for now */}
                         <DirectAccessTabs />
-                        {/* In the vatSys window, the PTT key is to hand: the button is for browsers on other devices. */}
-                        {!isDesktopWindow && <PttButton />}
                     </div>
                     <div className="h-full w-[12.25rem] shrink-0 flex">
                         {/* As in the vacs client, END closes the telephone page first. Either way, it stops playback. */}

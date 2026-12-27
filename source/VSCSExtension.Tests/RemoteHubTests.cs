@@ -43,6 +43,8 @@ public class RemoteHubTests
         _vatSys.Bus = _radio.Bus = _session.Bus = _selectedPilot.Bus = _bus;
     }
 
+    readonly FakeSettingsProvider<UiPreferences> _uiPreferencesStore = new();
+
     RemoteHub CreateHub(
         IAudioSettings? audio = null,
         IDesktopWindow? window = null,
@@ -75,8 +77,10 @@ public class RemoteHubTests
         var effects = new AudioEffects(new FakeSettingsProvider<EffectsSettings>(), _bus, _time,
             NullLogger<AudioEffects>.Instance);
         var atis = _atisMonitor = new AtisMonitorService(_atis, _bus, NullLogger<AtisMonitorService>.Instance);
+        var uiPreferences = new UiPreferenceStore(_uiPreferencesStore, _bus);
         return new RemoteHub(coordination, calls, _radio, new Transmitter(_radio), _session, _selectedPilot, audio,
-            new InputLevelMeter(audio, _bus), playback, afk, alerts, effects, atis, _bus, window, remoteAccess, lineColours);
+            new InputLevelMeter(audio, _bus), playback, afk, alerts, effects, atis, uiPreferences, _bus, window,
+            remoteAccess, lineColours);
     }
 
     static async Task<JsonElement> Send(RemoteHub hub, string message)
@@ -84,6 +88,27 @@ public class RemoteHubTests
         var reply = await hub.HandleMessage(message, CancellationToken.None);
         reply.ShouldNotBeNull();
         return JsonDocument.Parse(reply).RootElement;
+    }
+
+    [Fact]
+    public async Task TheUiPreferences_AreKeptAsSent_SavedAndToldToEveryUi_AndInTheState()
+    {
+        using var hub = CreateHub();
+        var events = new List<JsonElement>();
+        hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement.Clone());
+
+        var kept = await Send(
+            hub,
+            """{"type":"invoke","id":"1","cmd":"ui_set_preferences","args":{"settings":{"radioKeys":"full","n":[1,2]}}}""");
+        _bus.Settle();
+
+        kept.GetProperty("data").GetProperty("radioKeys").GetString().ShouldBe("full");
+        kept.GetProperty("data").GetProperty("n").GetArrayLength().ShouldBe(2);
+        _uiPreferencesStore.Settings.Values["radioKeys"].GetString().ShouldBe("full");
+        hub.GetState().UiPreferences.Values["radioKeys"].GetString().ShouldBe("full");
+        events.Where(e => e.GetProperty("name").GetString() == "ui:preferences")
+            .Select(e => e.GetProperty("payload").GetProperty("radioKeys").GetString())
+            .ShouldBe(["full"]);
     }
 
     [Fact]

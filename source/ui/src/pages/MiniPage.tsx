@@ -4,10 +4,11 @@ import maximize from "../assets/maximize-2.svg";
 import Button from "../components/Button.tsx";
 import {useBlockedFlash} from "../lib/blink.ts";
 import {shownBlocked} from "../lib/features/alerts.ts";
-import {setMini, setReceive, useVscsStore} from "../lib/store.ts";
+import {setMini, useVscsStore} from "../lib/store.ts";
 import {useTxKey} from "../lib/tx-key.ts";
 import {type CoordinationLine, type LineKey, type RadioStation, sameLine} from "../lib/types.ts";
 import Key from "../components/Key.tsx";
+import RadioKey from "../components/RadioKey.tsx";
 import {bindLine, useBindingContext} from "../lib/keys.ts";
 
 /**
@@ -58,7 +59,7 @@ function useCallLine(lines: CoordinationLine[]): CoordinationLine | undefined {
 }
 
 // The frequency the last transmission was received on, else the first one with RX on, else the first one: its name and
-// frequency, with its Rx and Tx keys under them, as on its frequency object
+// frequency's key
 function MiniFrequency() {
     const station = useVscsStore(
         state =>
@@ -66,7 +67,6 @@ function MiniFrequency() {
             state.stations.find(s => s.receive) ??
             state.stations[0],
     );
-    const transmitting = useVscsStore(state => state.transmitting);
     const observer = useVscsStore(state => state.session.connected && !state.session.canTransmit);
     const blocked = useVscsStore(state => station !== undefined && shownBlocked(state).frequencies.includes(station.frequency));
     const flash = useBlockedFlash();
@@ -83,49 +83,24 @@ function MiniFrequency() {
         );
     }
 
-    const rxActive = station.receiving;
-    const txActive = transmitting && station.transmit;
-
-    return (
-        <div className="w-full h-full grid grid-rows-[1fr_2.25rem] grid-cols-2 bg-gray-300 rounded-md border border-black override-gray overflow-hidden">
-            <div
-                className={clsx(
-                    "col-span-2 flex flex-col justify-center items-center font-semibold border-b border-gray-800",
-                    flash && blocked && "bg-red-500",
-                )}
-            >
-                <p className="text-sm leading-4 max-w-full truncate px-1">{station.name}</p>
-                <p className="text-sm leading-4">{(station.frequency / 1_000_000).toFixed(3)}</p>
-            </div>
-            <Button
-                color={station.receive ? (rxActive || txActive ? "cornflower" : "emerald") : "gray"}
-                className="h-full w-full bevel-no-edge bevel-square-tl bevel-square-tr bevel-square-br flex justify-center items-center text-sm"
-                onClick={() => void setReceive(station, !station.receive)}
-            >
-                Rx
-            </Button>
-            <MiniTxKey station={station} isTxActive={txActive} isObserver={observer} />
-        </div>
-    );
+    return <MiniRadioKey station={station} isBlockedFlash={flash && blocked} isObserver={observer} />;
 }
 
-// As the frequency object's: a click turns TX on or off, and holding it transmits on the frequency alone
-function MiniTxKey(props: {station: RadioStation; isTxActive: boolean; isObserver: boolean}) {
-    const {station, isTxActive, isObserver} = props;
+// The frequency's key, as on the radio panel. As its Tx key: a click turns TX on or off, and holding it transmits on
+// the frequency alone
+function MiniRadioKey(props: {station: RadioStation; isBlockedFlash: boolean; isObserver: boolean}) {
+    const {station, isBlockedFlash, isObserver} = props;
     const tx = useTxKey(station, !isObserver);
 
     return (
-        <Button
-            color={tx.isHeld && !isTxActive ? "blue" : station.transmit ? (isTxActive ? "cornflower" : "emerald") : "gray"}
-            className={clsx(
-                "h-full w-full bevel-no-edge bevel-square-tl bevel-square-tr bevel-square-bl flex justify-center items-center text-sm touch-none select-none",
-                isObserver && "text-gray-500",
-            )}
+        <RadioKey
+            station={station}
+            isSelected={tx.isHeld}
+            isBlockedFlash={isBlockedFlash}
+            className="touch-none select-none"
             disabled={isObserver}
             {...tx.handlers}
-        >
-            Tx
-        </Button>
+        />
     );
 }
 

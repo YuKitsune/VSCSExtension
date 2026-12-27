@@ -8,7 +8,7 @@ import {useVscsStore} from "../lib/store.ts";
 /** The gap between keys, and around them, in rem: as in the vacs client's split view, beside the frequencies. */
 const KEY_GAP_REM = 0.375;
 
-/** The space above and below the keys, in rem: as around the frequency objects (RadioPage's p-1.5). */
+/** The space above and below the keys, in rem: as around the frequency keys (RadioPage's padding). */
 const PADDING_Y_REM = 0.375;
 
 /** The size of a key, in rem: square, and the same whatever the window's size, as the vacs client's split view. */
