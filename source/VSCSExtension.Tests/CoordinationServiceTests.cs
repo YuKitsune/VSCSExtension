@@ -7,6 +7,35 @@ namespace VSCSExtension.Tests;
 public class CoordinationServiceTests
 {
     [Fact]
+    public void TheSettings_AreTheSavedOnes_OrTheDefaults()
+    {
+        var store = new FakeSettingsProvider<CoordinationSettings>(new CoordinationSettings { CanHaveSimultaneousCalls = true });
+
+        using var saved = new CoordinationService([], new ImmediateMessageBus(), store);
+        using var unsaved = new CoordinationService([], new ImmediateMessageBus());
+
+        saved.GetSettings().CanHaveSimultaneousCalls.ShouldBeTrue();
+        unsaved.GetSettings().CanHaveSimultaneousCalls.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void UpdatingTheSettings_SavesThem_AndPublishesThem()
+    {
+        var bus = new ImmediateMessageBus();
+        var store = new FakeSettingsProvider<CoordinationSettings>();
+        var published = new List<bool>();
+        using var subscription = bus.Subscribe<CoordinationSettingsChanged>(m => published.Add(m.Settings.CanHaveSimultaneousCalls));
+        using var service = new CoordinationService([], bus, store);
+
+        var applied = service.UpdateSettings(new CoordinationSettings { CanHaveSimultaneousCalls = true });
+
+        applied.CanHaveSimultaneousCalls.ShouldBeTrue();
+        store.Settings.CanHaveSimultaneousCalls.ShouldBeTrue();
+        service.GetSettings().CanHaveSimultaneousCalls.ShouldBeTrue();
+        published.ShouldBe([true]);
+    }
+
+    [Fact]
     public void GetLines_ReturnsTheLinesOfEveryProvider_InRegistrationOrder()
     {
         var vatSys = new FakeCoordinationProvider("vatsys");

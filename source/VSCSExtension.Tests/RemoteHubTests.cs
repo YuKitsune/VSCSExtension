@@ -196,6 +196,25 @@ public class RemoteHubTests
     }
 
     [Fact]
+    public async Task TheCallSettings_AreApplied_AndToldToEveryUi_AndInTheState()
+    {
+        using var hub = CreateHub();
+        var events = new List<JsonElement>();
+        hub.Broadcast += message => events.Add(JsonDocument.Parse(message).RootElement.Clone());
+
+        var applied = await Send(
+            hub,
+            """{"type":"invoke","id":"1","cmd":"coordination_set_settings","args":{"settings":{"canHaveSimultaneousCalls":true}}}""");
+        _bus.Settle();
+
+        applied.GetProperty("data").GetProperty("canHaveSimultaneousCalls").GetBoolean().ShouldBeTrue();
+        hub.GetState().CoordinationSettings.CanHaveSimultaneousCalls.ShouldBeTrue();
+        events.Where(e => e.GetProperty("name").GetString() == "coordination:settings")
+            .Select(e => e.GetProperty("payload").GetProperty("canHaveSimultaneousCalls").GetBoolean())
+            .ShouldBe([true]);
+    }
+
+    [Fact]
     public async Task AllAudioOnTheSpeaker_IsSent_AndStopped_AndToldToEveryUi()
     {
         var audio = new FakeAudioSettings();

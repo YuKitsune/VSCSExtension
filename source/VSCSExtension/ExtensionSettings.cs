@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using vatsys;
 using VSCSExtension.Core.Alerts;
 using VSCSExtension.Core.Audio;
+using VSCSExtension.Core.Coordination;
 using VSCSExtension.Core.Playback;
 using VSCSExtension.Core.Remote;
 
@@ -61,6 +62,9 @@ public sealed class ExtensionSettings
     /// <summary>The UI's own preferences, kept as it sends them.</summary>
     public UiPreferences Ui { get; set; } = new();
 
+    /// <summary>How line calls are taken.</summary>
+    public CoordinationSettings Coordination { get; set; } = new();
+
     /// <summary>
     /// Frequencies offered when adding a frequency, beside the stations of the position and the profile. They are no
     /// stations on the network: each is heard and transmitted on from the transceivers of the controller's own
@@ -103,6 +107,7 @@ public sealed class ExtensionSettings
         settings.Alerts ??= new AlertSettings();
         settings.Effects ??= new EffectsSettings();
         settings.Ui ??= new UiPreferences();
+        settings.Coordination ??= new CoordinationSettings();
         settings.AdditionalFrequencies ??= [];
 
         if (settings.AllowRemoteAccess && string.IsNullOrWhiteSpace(settings.AccessKey))
