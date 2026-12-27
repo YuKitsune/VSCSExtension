@@ -70,6 +70,8 @@ export type StateSnapshot = {
     lines: CoordinationLine[];
     stations: RadioStation[];
     transmitting: boolean;
+    /** Cross-coupling, for every frequency (vatSys has one setting for all). */
+    isCrossCouplingOn: boolean;
     audioOptions: AudioOptions;
     calls: CallRecord[];
     playback: PlaybackSnapshot;
@@ -136,6 +138,7 @@ export type EventPayloads = {
     "coordination:lines": CoordinationLine[];
     "radio:stations": RadioStation[];
     "radio:transmitting": boolean;
+    "radio:cross-coupling": boolean;
     "window:fullscreen": boolean;
     "window:always_on_top": boolean;
     "window:mini": boolean;

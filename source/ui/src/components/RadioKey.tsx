@@ -6,7 +6,7 @@ import {VSCS_COLOURS} from "../lib/vscs-colours.ts";
 import FrequencyIcons from "./FrequencyIcons.tsx";
 
 /** The key's text: dark on the frequency colours, as on the real console. */
-export const KEY_TEXT = "#303030";
+const KEY_TEXT = "#303030";
 
 /**
  * A frequency's key, split across: the top half in the frequency's colour (receive only, or receive and

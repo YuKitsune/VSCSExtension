@@ -1,19 +1,13 @@
-import {type ReactNode, type RefObject, useEffect, useRef, useState} from "react";
+import {type RefObject, useEffect, useRef, useState} from "react";
 import AddFrequencyDialog from "../components/AddFrequencyDialog.tsx";
 import Button from "../components/Button.tsx";
-import RadioKey, {KEY_TEXT} from "../components/RadioKey.tsx";
+import RadioKey from "../components/RadioKey.tsx";
 import SplitFrequencyObject from "../components/SplitFrequencyObject.tsx";
 import {useBlockedFlash} from "../lib/blink.ts";
 import {useTxKey} from "../lib/tx-key.ts";
 import {shownBlocked} from "../lib/features/alerts.ts";
-import {
-    coupleFrequencies,
-    removeStation,
-    uncoupleFrequencies,
-    useVscsStore,
-} from "../lib/store.ts";
+import {removeStation, useVscsStore} from "../lib/store.ts";
 import type {RadioStation} from "../lib/types.ts";
-import {VSCS_COLOURS} from "../lib/vscs-colours.ts";
 
 /** The most columns of keys on a page: past them, the frequencies go on to more pages. */
 const MAX_COLUMNS = 3;
@@ -117,30 +111,38 @@ function PanelRadioKey(props: {
 }
 
 /**
- * A frequency's control window, beside the radio panel, two keys across and four down, each half as high as a
- * frequency's key: DEL removes the frequency; Rx and Tx turn receiving and transmitting on or off (holding Tx transmits
- * on it alone); ADD offers to add frequencies; COUPLE turns cross-coupling on or off (for every frequency, as vatSys
- * does); X closes the window.
+ * A frequency's control window, beside the radio panel: the frequency, Rx and Tx as one larger key (holding Tx
+ * transmits on it alone), and below it DEL, which removes the frequency, and X, which closes the window.
  */
 export function FrequencyControl({panel}: {panel: RadioPanel}) {
     const station = useVscsStore(state => state.stations.find(s => s.id === panel.selectedId));
     const transmitting = useVscsStore(state => state.transmitting);
-    const [isAdding, setIsAdding] = useState(false);
+    const isBlocked = useVscsStore(
+        state => station !== undefined && shownBlocked(state).frequencies.includes(station.frequency),
+    );
+    const flash = useBlockedFlash();
 
     // The frequency may be gone (removed, here or in vatSys): then there is no window
-    if (station === undefined) {
-        return isAdding ? <AddFrequencyDialog onClose={() => setIsAdding(false)} /> : null;
-    }
+    if (station === undefined) return null;
 
     return (
         <div
             className="grid border-4 border-blue-700 bg-gray-400 rounded shadow-lg"
             style={{
-                gridTemplateRows: `repeat(4, ${Math.floor(panel.keySize / 2)}px)`,
+                gridTemplateRows: `${panel.keySize}px ${Math.floor(panel.keySize / 2)}px`,
                 gridTemplateColumns: `repeat(2, ${panel.keySize}px)`,
                 padding: `${PADDING_REM}rem`,
             }}
         >
+            {/* The frequency, Rx and Tx: one key, split as the vacs client's frequency object */}
+            <div className="min-h-0 col-span-2">
+                <SplitFrequencyObject
+                    station={station}
+                    isTransmitting={transmitting}
+                    isBlockedFlash={flash && isBlocked}
+                    layout="fill"
+                />
+            </div>
             <Button
                 color="gray"
                 className="w-full h-full rounded"
@@ -151,57 +153,10 @@ export function FrequencyControl({panel}: {panel: RadioPanel}) {
             >
                 DEL
             </Button>
-            <SegmentedKey label="COUPLE">
-                <Segment isOn={station.isCrossCoupled} onClick={() => void coupleFrequencies()}>
-                    ON
-                </Segment>
-                <Segment isOn={!station.isCrossCoupled} onClick={() => void uncoupleFrequencies()}>
-                    OFF
-                </Segment>
-            </SegmentedKey>
-
-            {/* The frequency, Rx and Tx: one key, split as the vacs client's frequency object */}
-            <div className="min-h-0" style={{gridColumn: "1 / span 2", gridRow: "2 / span 2"}}>
-                <SplitFrequencyObject
-                    station={station}
-                    isTransmitting={transmitting}
-                    isBlockedFlash={false}
-                    layout="fill"
-                />
-            </div>
-
-            <Button color="gray" className="w-full h-full rounded" onClick={() => setIsAdding(true)}>
-                ADD
-            </Button>
             <Button color="gray" className="w-full h-full rounded text-xl" onClick={() => panel.select(undefined)}>
                 X
             </Button>
-
-            {isAdding && <AddFrequencyDialog onClose={() => setIsAdding(false)} />}
         </div>
-    );
-}
-
-// A key with its name on top and a choice of settings below, the one in force green
-function SegmentedKey({label, children}: {label: string; children: ReactNode}) {
-    return (
-        <div className="w-full h-full rounded bg-gray-300 border-[3px] border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700 flex flex-col font-semibold outline outline-1 outline-black -outline-offset-1">
-            <p className="flex-1 min-h-0 flex justify-center items-center">{label}</p>
-            <div className="flex-1 min-h-0 flex flex-row border-t border-gray-600">{children}</div>
-        </div>
-    );
-}
-
-function Segment(props: {isOn: boolean; onClick: () => void; children: ReactNode}) {
-    return (
-        <button
-            type="button"
-            className="flex-1 min-w-0 text-sm border-r last:border-r-0 border-gray-600 cursor-pointer active:translate-y-px"
-            style={props.isOn ? {backgroundColor: VSCS_COLOURS.activeFrequency, color: KEY_TEXT} : undefined}
-            onClick={props.onClick}
-        >
-            {props.children}
-        </button>
     );
 }
 

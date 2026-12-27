@@ -143,7 +143,7 @@ export const setMuteInput = (value: boolean) => run(() => transport.invoke("audi
 export const setSpeakerTones = (value: boolean) =>
     run(() => transport.invoke("audio_set_speaker_tones", {value}));
 
-// All the VSCS's audio on the speaker too (AUDIO TO LS), not only its tones
+// All the VSCS's audio on the speaker too (SPEAKER ALL), not only its tones
 export const sendAllAudioToSpeaker = () => run(() => transport.invoke("audio_send_all_to_speaker"));
 export const stopSendingAllAudioToSpeaker = () => run(() => transport.invoke("audio_stop_sending_all_to_speaker"));
 
