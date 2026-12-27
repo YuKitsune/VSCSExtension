@@ -22,8 +22,8 @@ const surfaceRadius = "max(0px, var(--bevel-r) - var(--bevel-width))";
  * class:
  * - bevel-square-tl, -tr, -br, -bl: a square corner.
  * - bevel-light-{colour}, bevel-dark-{colour}: its colours (any of the theme's, or bevel-light-[#rrggbb]).
- * - bevel-flat-l, bevel-flat-t: no bevel and square corners on the left or the top, as a tab has where it meets its
- *   panel.
+ * - bevel-flat-l, bevel-flat-t: no bevel, black edge or rounded corners on the left or the top, as a tab has where it
+ *   meets its panel. The bevels either side run on to that edge.
  * - bevel-no-edge: no black edge.
  * - bevel-surface: for a child with a background, which would cover the surface's rounded corners: it gets them too.
  *   Pad the key as wide as the bevel.
@@ -34,12 +34,13 @@ const BEVEL_WIDTH = "3px";
 const BEVEL_RADIUS = "0.375rem";
 
 // The base: a strip of each colour along each side, as deep as a corner (its radius and the bevel's width), and in the
-// top right and bottom left a square that deep split at 45°. Layers on top come first.
+// top right and bottom left a square that deep split at 45°. A flat side has no bevel, so the dark side's bevel runs
+// on to its edge: the square there is all dark. Layers on top come first.
 const solid = colour => `linear-gradient(${colour}, ${colour})`;
-const mitre = "linear-gradient(to bottom right, var(--bevel-light) 50%, var(--bevel-dark) 50%)";
+const mitre = light => `linear-gradient(to bottom right, ${light} 50%, var(--bevel-dark) 50%)`;
 const BEVEL_BASE = [
-    `${mitre} top right / var(--bevel-corner) var(--bevel-corner) no-repeat`,
-    `${mitre} bottom left / var(--bevel-corner) var(--bevel-corner) no-repeat`,
+    `${mitre("var(--bevel-tr-light)")} top right / var(--bevel-corner) var(--bevel-corner) no-repeat`,
+    `${mitre("var(--bevel-bl-light)")} bottom left / var(--bevel-corner) var(--bevel-corner) no-repeat`,
     `${solid("var(--bevel-light)")} top left / 100% var(--bevel-corner) no-repeat`,
     `${solid("var(--bevel-light)")} top left / var(--bevel-corner) 100% no-repeat`,
     `${solid("var(--bevel-dark)")} bottom right / 100% var(--bevel-corner) no-repeat`,
@@ -60,6 +61,8 @@ const bevel = plugin(({addUtilities, matchUtilities, theme}) => {
             "--bevel-tr": "1",
             "--bevel-br": "1",
             "--bevel-bl": "1",
+            "--bevel-tr-light": "var(--bevel-light)",
+            "--bevel-bl-light": "var(--bevel-light)",
             "border-radius": corners("var(--bevel-r)"),
             // Its own stacking context, so the base and the surface stay behind its children but over its background
             isolation: "isolate",
@@ -77,7 +80,13 @@ const bevel = plugin(({addUtilities, matchUtilities, theme}) => {
             "border-radius": "inherit",
             "--bevel-corner": "calc(var(--bevel-r) + var(--bevel-width))",
             background: BEVEL_BASE,
-            "box-shadow": "inset 0 0 0 1px var(--bevel-edge)",
+            // The black edge, along each side but a flat one
+            "box-shadow": [
+                "inset 0 calc(var(--bevel-t) * 1px) 0 var(--bevel-edge)",
+                "inset -1px 0 0 var(--bevel-edge)",
+                "inset 0 -1px 0 var(--bevel-edge)",
+                "inset calc(var(--bevel-l) * 1px) 0 0 var(--bevel-edge)",
+            ].join(", "),
         },
         ".bevel::after": {
             inset:
@@ -89,8 +98,18 @@ const bevel = plugin(({addUtilities, matchUtilities, theme}) => {
             "border-radius": corners(surfaceRadius),
             overflow: "hidden",
         },
-        ".bevel-flat-l": {"--bevel-l": "0", "--bevel-tl": "0", "--bevel-bl": "0"},
-        ".bevel-flat-t": {"--bevel-t": "0", "--bevel-tl": "0", "--bevel-tr": "0"},
+        ".bevel-flat-l": {
+            "--bevel-l": "0",
+            "--bevel-tl": "0",
+            "--bevel-bl": "0",
+            "--bevel-bl-light": "var(--bevel-dark)",
+        },
+        ".bevel-flat-t": {
+            "--bevel-t": "0",
+            "--bevel-tl": "0",
+            "--bevel-tr": "0",
+            "--bevel-tr-light": "var(--bevel-dark)",
+        },
         ".bevel-square-tl": {"--bevel-tl": "0"},
         ".bevel-square-tr": {"--bevel-tr": "0"},
         ".bevel-square-br": {"--bevel-br": "0"},
