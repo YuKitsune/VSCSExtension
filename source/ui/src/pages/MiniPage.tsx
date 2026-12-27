@@ -87,7 +87,7 @@ function MiniFrequency() {
     const txActive = transmitting && station.transmit;
 
     return (
-        <div className="w-full h-full grid grid-rows-[1fr_2.25rem] grid-cols-2 bg-gray-300 rounded-md border border-gray-800 override-gray overflow-hidden">
+        <div className="w-full h-full grid grid-rows-[1fr_2.25rem] grid-cols-2 bg-gray-300 rounded-md border border-black override-gray overflow-hidden">
             <div
                 className={clsx(
                     "col-span-2 flex flex-col justify-center items-center font-semibold border-b border-gray-800",
@@ -99,7 +99,7 @@ function MiniFrequency() {
             </div>
             <Button
                 color={station.receive ? (rxActive || txActive ? "cornflower" : "emerald") : "gray"}
-                className="h-full w-full !outline-0 !rounded-none !rounded-bl-md flex justify-center items-center text-sm"
+                className="h-full w-full bevel-no-edge bevel-square-tl bevel-square-tr bevel-square-br flex justify-center items-center text-sm"
                 onClick={() => void setReceive(station, !station.receive)}
             >
                 Rx
@@ -118,7 +118,7 @@ function MiniTxKey(props: {station: RadioStation; isTxActive: boolean; isObserve
         <Button
             color={tx.isHeld && !isTxActive ? "blue" : station.transmit ? (isTxActive ? "cornflower" : "emerald") : "gray"}
             className={clsx(
-                "h-full w-full !outline-0 !rounded-none !rounded-br-md flex justify-center items-center text-sm touch-none select-none",
+                "h-full w-full bevel-no-edge bevel-square-tl bevel-square-tr bevel-square-bl flex justify-center items-center text-sm touch-none select-none",
                 isObserver && "text-gray-500",
             )}
             disabled={isObserver}

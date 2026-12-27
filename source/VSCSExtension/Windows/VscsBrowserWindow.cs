@@ -180,7 +180,7 @@ sealed class VscsBrowserWindow : BaseForm
         // The window grows and shrinks with the UI, so the UI keeps the same layout. Full screen keeps the screen's size.
         if (IsMini)
         {
-            ClientSize = Scale(DefaultMiniSize, newZoom);
+            SizeMini(newZoom);
         }
         else if (WindowState == FormWindowState.Normal && !IsFullscreen)
         {
@@ -256,10 +256,9 @@ sealed class VscsBrowserWindow : BaseForm
             _normalBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
             _zoom = _settings.Zoom;
             WindowState = FormWindowState.Normal;
-            MinimumSize = Size.Empty;
             Resizeable = false;
             // Mini mode cannot be resized: its size always comes from the zoom, so only its place is kept
-            ClientSize = Scale(DefaultMiniSize, _settings.Zoom);
+            SizeMini(_settings.Zoom);
             if (_miniBounds is { } miniBounds)
             {
                 Location = miniBounds.Location;
@@ -269,6 +268,7 @@ sealed class VscsBrowserWindow : BaseForm
         {
             // Remember the position and size of the mini-window so we can put it back it when we minify it again
             _miniBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            MaximumSize = Size.Empty;
             MinimumSize = NormalMinimumSize;
             Resizeable = true;
 
@@ -280,6 +280,17 @@ sealed class VscsBrowserWindow : BaseForm
         IsMini = mini;
         MiniChanged?.Invoke(mini);
         return mini;
+    }
+
+    // The mini window's size for the zoom, held there: vatSys's Resizeable only hides the size grip, and its border still
+    // resizes the window, so the smallest and largest sizes are both this one
+    void SizeMini(double zoom)
+    {
+        MinimumSize = Size.Empty;
+        MaximumSize = Size.Empty;
+        ClientSize = Scale(DefaultMiniSize, zoom);
+        MinimumSize = Size;
+        MaximumSize = Size;
     }
 
     // Moving, resizing, maximising or minimising the window takes it out of full screen

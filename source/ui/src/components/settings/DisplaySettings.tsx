@@ -48,7 +48,7 @@ function DisplaySettings() {
                     <div className="px-3 py-3 flex flex-row items-center gap-3 [&>button]:h-16 [&>button]:w-20">
                         {canToggleFullscreen && (
                             <Button
-                                color={fullscreen ? "blue" : "cyan"}
+                                color={fullscreen ? "selected" : "cyan"}
                                 className="text-sm"
                                 onClick={() => void toggleFullscreen()}
                             >
@@ -61,7 +61,7 @@ function DisplaySettings() {
                         )}
                         {isDesktopWindow && (
                             <Button
-                                color={alwaysOnTop ? "blue" : "cyan"}
+                                color={alwaysOnTop ? "selected" : "cyan"}
                                 className="text-sm"
                                 onClick={() => void toggleAlwaysOnTop()}
                             >

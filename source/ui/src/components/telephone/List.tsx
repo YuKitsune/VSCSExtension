@@ -155,7 +155,7 @@ function ScrollBar(props: {rows: number; items: number; start: number; onScroll:
         >
             {scrollable && (
                 <div
-                    className="absolute inset-x-1 min-h-8 bg-gray-400 border-2 border-t-gray-100 border-l-gray-100 border-r-gray-700 border-b-gray-700 rounded cursor-grab active:cursor-grabbing"
+                    className="absolute inset-x-1 min-h-8 bg-gray-400 bevel bevel-light-gray-100 bevel-dark-gray-700 cursor-grab active:cursor-grabbing"
                     style={{top: `${top * 100}%`, height: `${size * 100}%`}}
                     onPointerDown={e => {
                         e.currentTarget.setPointerCapture(e.pointerId);
@@ -179,7 +179,7 @@ function ArrowKey(props: {direction: "up" | "down"; enabled: boolean; onClick: (
 
     return (
         <button
-            className="relative bg-gray-300 shrink-0 disabled:cursor-not-allowed"
+            className="relative bg-gray-300 shrink-0 disabled:cursor-not-allowed outline outline-1 outline-black -outline-offset-1"
             style={{height: `${ROW_REM}rem`}}
             disabled={!props.enabled}
             onClick={props.onClick}

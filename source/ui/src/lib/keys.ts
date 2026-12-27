@@ -6,6 +6,7 @@ import {pressAtisMonitor, pressLine, useVscsStore} from "./store.ts";
 import type {DirectAccessKey, DirectAccessTab} from "./direct-access.ts";
 import type {AtisMonitor, CoordinationLine, LineColours, LineType} from "./types.ts";
 import {sameLine} from "./types.ts";
+import {VSCS_COLOURS} from "./vscs-colours.ts";
 
 /**
  * A key, as what it is bound to has it look and act. A key is generic: it is bound to a coordination line, an ATIS
@@ -66,14 +67,16 @@ export function bindLine(line: CoordinationLine, {blinking, lineColours}: Bindin
 }
 
 /**
- * A key bound to an ATIS monitor: the aerodrome, grey, and green while the monitor receives its ATIS. Pressing it
+ * A key bound to an ATIS monitor: the aerodrome, grey, and green while the monitor receives its ATIS (the frequency
+ * green, as a frequency with RX on and the ATIS filter's tab have). Pressing it
  * listens to the ATIS, or stops listening to the one received.
  */
 export function bindAtisMonitor(monitor: AtisMonitor): KeyBinding {
     return {
         id: `atis/${monitor.callsign}`,
         label: [monitor.aerodrome],
-        color: monitor.isReceiving ? "green" : "gray",
+        color: "gray",
+        customColor: monitor.isReceiving ? VSCS_COLOURS.activeFrequency : undefined,
         press: () => void pressAtisMonitor(monitor),
     };
 }

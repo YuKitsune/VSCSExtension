@@ -10,6 +10,8 @@ function FilterTabs() {
     const menuOpen = useVscsStore(state => state.menu !== undefined);
     // The ATIS monitor keys are on no tab, so they need the filters even when there are no lines
     const hasKeys = useVscsStore(state => state.tabs.length > 0 || state.atisMonitors.length > 0);
+    // The ATIS tab is green while the ATIS monitor receives an ATIS
+    const isMonitoringAtis = useVscsStore(state => state.atisMonitors.some(m => m.isReceiving));
 
     if (!hasKeys) return <div className="w-24 shrink-0" />;
 
@@ -22,6 +24,7 @@ function FilterTabs() {
                     side="right"
                     active={f.id === filter}
                     hidden={menuOpen}
+                    isMonitoring={f.id === "atis" && isMonitoringAtis}
                     onClick={() => chooseFilter(f.id)}
                 />
             ))}
