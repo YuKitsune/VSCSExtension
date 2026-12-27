@@ -17,7 +17,7 @@ function Key({binding}: {binding: KeyBinding}) {
             highlight={highlight}
             disabled={disabled}
             className={clsx(
-                "h-full w-full bevel-r leading-[1.125rem]",
+                "h-full w-full leading-[1.125rem]",
                 color === "gray" ? "p-1.5" : "p-[calc(0.375rem+1px)]",
                 disabled && "text-gray-500",
             )}

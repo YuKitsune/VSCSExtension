@@ -58,7 +58,7 @@ function SectionButton(props: {
     return (
         <button
             className={clsx(
-                "relative w-full h-16 bevel bevel-r-lg bevel-flat-l font-semibold text-lg leading-5",
+                "relative w-full h-16 bevel bevel-flat-l font-semibold text-lg leading-5",
                 chosen
                     ? "bg-[#B5BBC6] bevel-light-gray-600 bevel-dark-gray-600 pointer-events-none"
                     : "bg-[#959CA8] bevel-light-gray-100 bevel-dark-gray-700 active:bevel-light-gray-700 active:bevel-dark-gray-100",

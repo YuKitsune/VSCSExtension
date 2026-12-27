@@ -17,10 +17,9 @@ const surfaceRadius = "max(0px, var(--bevel-r) - var(--bevel-width))";
  * ::after is the key's surface (its own background colour) on top of it, inset by the bevel's width, with its corners
  * rounded to match. Both scale with the zoom.
  *
- * The bevel sets the key's corners, so give it no rounded class:
- * - bevel-r, bevel-r-md, ...: its radius, as Tailwind's rounded ones (bevel alone is bevel-r).
+ * Every key's bevel is the same width (BEVEL_WIDTH) and its corners the same radius (BEVEL_RADIUS), so give it no rounded
+ * class:
  * - bevel-square-tl, -tr, -br, -bl: a square corner.
- * - bevel-2, bevel-3, bevel-4: the bevel's width in px (bevel alone is 2px).
  * - bevel-light-{colour}, bevel-dark-{colour}: its colours (any of the theme's, or bevel-light-[#rrggbb]).
  * - bevel-flat-l, bevel-flat-t: no bevel and square corners on the left or the top, as a tab has where it meets its
  *   panel.
@@ -30,11 +29,14 @@ const surfaceRadius = "max(0px, var(--bevel-r) - var(--bevel-width))";
  *
  * Not for a select or an input, which have no ::before.
  */
+const BEVEL_WIDTH = "3px";
+const BEVEL_RADIUS = "0.375rem";
+
 const bevel = plugin(({addUtilities, matchUtilities, theme}) => {
     addUtilities({
         ".bevel": {
-            "--bevel-width": "2px",
-            "--bevel-r": theme("borderRadius.DEFAULT"),
+            "--bevel-width": BEVEL_WIDTH,
+            "--bevel-r": BEVEL_RADIUS,
             "--bevel-light": "transparent",
             "--bevel-dark": "transparent",
             "--bevel-edge": "#000",
@@ -80,11 +82,6 @@ const bevel = plugin(({addUtilities, matchUtilities, theme}) => {
         ".bevel-square-bl": {"--bevel-bl": "0"},
         ".bevel-no-edge": {"--bevel-edge": "transparent"},
     });
-    matchUtilities({"bevel-r": value => ({"--bevel-r": value})}, {values: theme("borderRadius")});
-    matchUtilities(
-        {bevel: value => ({"--bevel-width": value})},
-        {values: {2: "2px", 3: "3px", 4: "4px"}},
-    );
     matchUtilities(
         {
             "bevel-light": value => ({"--bevel-light": value}),

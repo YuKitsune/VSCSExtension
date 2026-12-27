@@ -41,10 +41,10 @@ function RadioKey(
         <button
             type="button"
             className={clsx(
-                "w-full h-full flex font-semibold cursor-pointer bg-gray-300 bevel bevel-r-md",
+                "w-full h-full flex font-semibold cursor-pointer bg-gray-300 bevel p-[3px]",
                 "active:*:translate-x-px active:*:translate-y-px",
                 // Padded as wide as its bevel, and the halves rounded to the surface's corners
-                isSelected ? "bevel-4 p-1" : "bevel-3 p-[3px] bevel-light-gray-100 bevel-dark-gray-700",
+                !isSelected && "bevel-light-gray-100 bevel-dark-gray-700",
                 className,
             )}
             style={

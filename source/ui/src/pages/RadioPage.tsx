@@ -68,7 +68,7 @@ function RadioPage({panel}: {panel: RadioPanel}) {
                 {hasAddTile && (
                     <Button
                         color="gray"
-                        className="w-full h-full bevel-r flex flex-col justify-center items-center"
+                        className="w-full h-full flex flex-col justify-center items-center"
                         onClick={() => setIsAdding(true)}
                     >
                         <p className="text-3xl leading-7">+</p>
@@ -145,7 +145,7 @@ export function FrequencyControl({panel}: {panel: RadioPanel}) {
             </div>
             <Button
                 color="gray"
-                className="w-full h-full bevel-r"
+                className="w-full h-full"
                 onClick={() => {
                     panel.select(undefined);
                     void removeStation(station);
@@ -153,7 +153,7 @@ export function FrequencyControl({panel}: {panel: RadioPanel}) {
             >
                 DEL
             </Button>
-            <Button color="gray" className="w-full h-full bevel-r text-xl" onClick={() => panel.select(undefined)}>
+            <Button color="gray" className="w-full h-full text-xl" onClick={() => panel.select(undefined)}>
                 X
             </Button>
         </div>

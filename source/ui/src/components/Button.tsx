@@ -71,7 +71,7 @@ function parseHex(hex: string): [number, number, number] {
 const ButtonColors: Record<ButtonColor, string> = {
     cyan: "bg-[#92e1fe] bevel-light-cyan-100 bevel-dark-cyan-950",
     green: "bg-[#4b8747] bevel-light-green-200 bevel-dark-green-950",
-    gray: "bg-gray-300 bevel-light-gray-100 bevel-dark-gray-700 bevel-3",
+    gray: "bg-gray-300 bevel-light-gray-100 bevel-dark-gray-700",
     blue: "bg-blue-700 bevel-light-blue-300 bevel-dark-blue-900 text-white",
     cornflower: "bg-[#5B95F9] bevel-light-blue-300 bevel-dark-blue-900",
     emerald: "bg-[#05cf9c] bevel-light-green-200 bevel-dark-green-950",
@@ -119,7 +119,7 @@ function Button(props: ButtonProps) {
             type="button"
             className={clsx(
                 // Every key has a 1px black edge, its bevel's (bevel-no-edge takes it away)
-                "leading-5 w-20 bevel bevel-r-md font-semibold cursor-pointer disabled:cursor-not-allowed",
+                "leading-5 w-20 bevel font-semibold cursor-pointer disabled:cursor-not-allowed",
                 props.customColor !== undefined
                     ? ["btn-custom", isPressable && "btn-custom-pressable"]
                     : [ButtonColors[props.color], isPressable && ActiveButtonColors[props.color]],
