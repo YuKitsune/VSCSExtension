@@ -7,13 +7,9 @@
 
 * a preference for compact or full radio keys ([87bb647](https://github.com/YuKitsune/VSCSExtension/commit/87bb647ac7b8aa3cbb65b991c11eb4d3e0d09d28))
 * a setting to allow simultaneous calls, shown under the call queue ([dc86e5d](https://github.com/YuKitsune/VSCSExtension/commit/dc86e5dcf3b76188ca65d8619f481163a7e7a7b3))
-* Compact radio keys ([0128868](https://github.com/YuKitsune/VSCSExtension/commit/0128868484aff9df08c3857d47f21bd2842858fe))
 * compact radio keys and a frequency window ([3a08748](https://github.com/YuKitsune/VSCSExtension/commit/3a087488fa6022d0deedd37a790ae15562fdc3d4))
 * CPL and SPEAKER ALL keys ([e53418f](https://github.com/YuKitsune/VSCSExtension/commit/e53418f17a942a91f3ebbef7d27c0460c0d7c31c))
-* CPL and SPEAKER keys ([b0176d2](https://github.com/YuKitsune/VSCSExtension/commit/b0176d206208fa6be409138c1810203a6b68f753))
 * simultaneous calls allowed by default ([5c2f46e](https://github.com/YuKitsune/VSCSExtension/commit/5c2f46e740c90c37a3648571694dff7501eb91d8))
-* Support multiple ongoing G-G calls ([4ae5f4e](https://github.com/YuKitsune/VSCSExtension/commit/4ae5f4e46fbb224fe6f6586cf7a72a07276fcdfa))
-* Various UI touch-ups ([d125b82](https://github.com/YuKitsune/VSCSExtension/commit/d125b824aac5deb93886fbdb06f5cfa106c723ff))
 * VSCS-style keys, tabs and layout ([cb7f7a3](https://github.com/YuKitsune/VSCSExtension/commit/cb7f7a3889ac73be92c7e908579964db737407be))
 
 ## [0.3.0](https://github.com/YuKitsune/VSCSExtension/compare/v0.2.0...v0.3.0) (2026-12-26)
