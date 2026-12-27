@@ -23,11 +23,10 @@ const MAX_PAGES = 5;
 
 /**
  * The size of a key (square, and the same whatever the window's size; larger than the direct access keys), the gaps
- * between keys (down and across), and the space above and below them, in rem. The keys have no space at their sides.
+ * between keys, and the space around them, in rem: the gaps and space as the direct access keys have.
  */
 const KEY_REM = 7;
 const GAP_REM = 0.375;
-const GAP_ACROSS_REM = 1;
 const PADDING_REM = 0.375;
 
 /** A tab's width, in rem (TabButton's w-24): the panel is at least as wide as its tabs. */
@@ -60,8 +59,8 @@ function RadioPage({panel}: {panel: RadioPanel}) {
                     gridTemplateRows: `repeat(${panel.rows}, ${panel.keySize}px)`,
                     gridAutoColumns: `${panel.keySize}px`,
                     rowGap: `${GAP_REM}rem`,
-                    columnGap: `${GAP_ACROSS_REM}rem`,
-                    padding: `${PADDING_REM}rem 0`,
+                    columnGap: `${GAP_REM}rem`,
+                    padding: `${PADDING_REM}rem`,
                 }}
             >
                 {shown.map(station => (
@@ -312,7 +311,7 @@ export function useRadioPanel(): RadioPanel {
     // Every page is as wide as the first, so the panel keeps its width as the pages change
     const columns = Math.max(1, Math.min(MAX_COLUMNS, Math.ceil(items / rows)));
 
-    const keysWidth = columns * keySize + (columns - 1) * GAP_ACROSS_REM * rem;
+    const keysWidth = columns * keySize + ((columns - 1) * GAP_REM + 2 * PADDING_REM) * rem;
     const tabsWidth = pageCount * TAB_REM * rem;
     const width = `${Math.max(keysWidth, tabsWidth)}px`;
     // The page chosen may be gone, as frequencies are removed or the window grows
