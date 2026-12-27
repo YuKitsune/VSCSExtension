@@ -52,6 +52,14 @@ const BEVEL_BASE = [
     `${solid("var(--bevel-dark)")} bottom right / var(--bevel-corner) 100% no-repeat`,
 ].join(", ");
 
+// The black edge, along each side but a flat one
+const EDGE = [
+    "inset 0 calc(var(--bevel-t) * 1px) 0 var(--bevel-edge)",
+    "inset -1px 0 0 var(--bevel-edge)",
+    "inset 0 -1px 0 var(--bevel-edge)",
+    "inset calc(var(--bevel-l) * 1px) 0 0 var(--bevel-edge)",
+];
+
 const bevel = plugin(({addUtilities, matchUtilities, theme}) => {
     addUtilities({
         ".bevel": {
@@ -92,17 +100,14 @@ const bevel = plugin(({addUtilities, matchUtilities, theme}) => {
             "-webkit-mask": "linear-gradient(#000, #000) content-box, linear-gradient(#000, #000)",
             "-webkit-mask-composite": "xor",
             "mask-composite": "exclude",
+            // The black edge here too, so the base's own outermost pixels are black: where the key sits on a fraction of
+            // a pixel, the layers blend their edge pixels apart, and the bevel would show past the frame's edge
+            "box-shadow": EDGE.join(", "),
         },
         ".bevel::after": {
             "z-index": "1",
-            // The black edge, along each side but a flat one, over the frame
-            "box-shadow": [
-                "inset 0 calc(var(--bevel-t) * 1px) 0 var(--bevel-edge)",
-                "inset -1px 0 0 var(--bevel-edge)",
-                "inset 0 -1px 0 var(--bevel-edge)",
-                "inset calc(var(--bevel-l) * 1px) 0 0 var(--bevel-edge)",
-                `inset 0 0 0 ${FRAME_WIDTH} var(--frame-colour)`,
-            ].join(", "),
+            // The black edge, over the frame
+            "box-shadow": [...EDGE, `inset 0 0 0 ${FRAME_WIDTH} var(--frame-colour)`].join(", "),
         },
         ".bevel-surface": {
             "border-radius": corners(surfaceRadius),
