@@ -21,6 +21,16 @@ function CallSettings() {
                         call is rejected.
                     </Help>
                 </Checkbox>
+                <Checkbox
+                    label="Include sector lines"
+                    checked={settings.shouldIncludeSectorLines}
+                    onChange={value => void changeCoordinationSettings({shouldIncludeSectorLines: value})}
+                >
+                    <Help>
+                        A line to each sector another controller has while its own position is offline, marked with a
+                        ghost. Calling it calls that controller. Their calls still ring on their own line.
+                    </Help>
+                </Checkbox>
             </Column>
         </div>
     );

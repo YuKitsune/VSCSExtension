@@ -74,6 +74,9 @@ public readonly record struct LineKey(string Provider, string Id)
 /// ago (for a few seconds).</param>
 /// <param name="QueuePosition">Ringing in: the call's place in the call queue, in the order the calls rang in, from 0
 /// for the first in line. Null when the line is not ringing in.</param>
+/// <param name="IsSectorLine">The line is to a sector whose own position is offline, and calls the controller who has
+/// the sector (<see cref="Callsign"/>), not a controller's own position. Calls only go out on it: one that comes in from
+/// that controller rings on their own line.</param>
 public sealed record CoordinationLine(
     LineKey Key,
     IReadOnlyList<string> Label,
@@ -83,7 +86,8 @@ public sealed record CoordinationLine(
     bool Available,
     Facility Facility = Facility.Unknown,
     bool Busy = false,
-    int? QueuePosition = null);
+    int? QueuePosition = null,
+    bool IsSectorLine = false);
 
 /// <summary>
 /// The kind of position at the other end of a line.

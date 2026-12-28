@@ -23,6 +23,12 @@ public class CoordinationServiceTests
     }
 
     [Fact]
+    public void SectorLines_AreLeftOut_ByDefault()
+    {
+        new CoordinationSettings().ShouldIncludeSectorLines.ShouldBeFalse();
+    }
+
+    [Fact]
     public void UpdatingTheSettings_SavesThem_AndPublishesThem()
     {
         var bus = new ImmediateMessageBus();

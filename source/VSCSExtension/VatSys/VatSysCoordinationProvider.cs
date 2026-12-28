@@ -24,6 +24,13 @@ namespace VSCSExtension.VatSys;
 /// <item>A call this controller makes that closes by itself within <see cref="RejectedCallLength"/> of starting was
 /// rejected by the other end, so its line is busy for <see cref="BusyShownFor"/>, or until it is used again.</item>
 /// </list>
+/// <para>
+/// With <see cref="CoordinationSettings.ShouldIncludeSectorLines"/>, each sector another controller has while its own
+/// position is offline (<see cref="SectorOwnership"/>) gets a hotline and a coldline of its own, as that controller's
+/// lines are. vatSys has one line to each controller, so a call on a sector line goes out on the controller's line, and
+/// shows on the sector line, the controller's line idle, until it is over. A call that comes in rings on the
+/// controller's line: vatSys cannot tell which sector it was made to.
+/// </para>
 /// </remarks>
 sealed class VatSysCoordinationProvider(
     IMessageBus bus,
@@ -62,10 +69,18 @@ sealed class VatSysCoordinationProvider(
     readonly List<string> _queue = [];
     // What puts back the ring tones silenced for the calls just rejected
     readonly List<Action> _silencedTones = [];
+    // The sector lines, each with the ID of the controller's line it calls on
+    Dictionary<string, string> _sectorLines = new(StringComparer.Ordinal);
+    // The sectors the sector lines were last made for
+    IReadOnlyList<CoveredSector> _covered = [];
+    // The lines with a call this controller made on a sector line, and that sector line, which shows the call
+    readonly Dictionary<string, string> _routes = new(StringComparer.Ordinal);
     ITimer? _busyEnds;
     // Set on the bus's thread, read on vatSys's UI thread: a plain field, as a call that reads it just before a change
     // was taken by the settings as they were
     bool _canHaveSimultaneousCalls;
+    // Set on the bus's thread, read on vatSys's UI thread, which refreshes the lines when it changes
+    bool _shouldIncludeSectorLines;
     IDisposable? _settingsSubscription;
 
     public string Id => ProviderId;
@@ -81,10 +96,21 @@ sealed class VatSysCoordinationProvider(
         }
 
         _started = true;
-        _canHaveSimultaneousCalls = settings.Load().CanHaveSimultaneousCalls;
+        var loaded = settings.Load();
+        _canHaveSimultaneousCalls = loaded.CanHaveSimultaneousCalls;
+        _shouldIncludeSectorLines = loaded.ShouldIncludeSectorLines;
         _settingsSubscription = bus.Subscribe<CoordinationSettingsChanged>(m =>
-            _canHaveSimultaneousCalls = m.Settings.CanHaveSimultaneousCalls);
+        {
+            _canHaveSimultaneousCalls = m.Settings.CanHaveSimultaneousCalls;
+            if (_shouldIncludeSectorLines != m.Settings.ShouldIncludeSectorLines)
+            {
+                _shouldIncludeSectorLines = m.Settings.ShouldIncludeSectorLines;
+                VatSysThread.Run(Refresh);
+            }
+        });
         Audio.VSCSLinesChanged += OnVatSysLinesChanged;
+        Network.OnlineATCChanged += OnOnlineAtcChanged;
+        MMI.SectorsControlledChanged += OnSectorsControlledChanged;
         _busyEnds = time.CreateTimer(_ => VatSysThread.Run(Refresh), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         
         Refresh();
@@ -107,13 +133,25 @@ sealed class VatSysCoordinationProvider(
     {
         return VatSysThread.Run(() =>
         {
-            var line = GetLine(lineId);
+            var target = TargetOf(lineId);
+            var line = GetLine(target);
             if (line.State != VSCSLineStates.Closed)
             {
                 return;
             }
 
             EnsureVoicePath(line);
+
+            // Before vatSys changes the line, so the call shows on the key it was made on from the start
+            if (target != lineId)
+            {
+                _routes[target] = lineId;
+            }
+            else
+            {
+                _routes.Remove(target);
+            }
+
             Audio.Call(line);
         });
     }
@@ -122,7 +160,7 @@ sealed class VatSysCoordinationProvider(
     {
         return VatSysThread.Run(() =>
         {
-            var line = GetLine(lineId);
+            var line = GetLine(TargetOf(lineId));
             if (line.State != VSCSLineStates.Inbound)
             {
                 return;
@@ -157,10 +195,11 @@ sealed class VatSysCoordinationProvider(
             // line on that. So a ringing coldline is rejected by hanging it up, and a hotline once it has opened by
             // itself. Closing an inbound line only mutes a voice path that never opened, which needs no Mumble
             // connection.
-            var line = GetLine(lineId);
+            var target = TargetOf(lineId);
+            var line = GetLine(target);
             if (line.State is VSCSLineStates.Open or VSCSLineStates.Outbound or VSCSLineStates.Inbound)
             {
-                _hungUp.Add(lineId);
+                _hungUp.Add(target);
                 Audio.HangUp(line);
             }
         });
@@ -197,7 +236,40 @@ sealed class VatSysCoordinationProvider(
             ? line
             : throw new KeyNotFoundException($"vatSys has no line {lineId}");
 
+    // The ID of the vatSys line a line's calls go out on: the controller's line, for a sector line
+    string TargetOf(string lineId) => _sectorLines.TryGetValue(lineId, out var target) ? target : lineId;
+
     void OnVatSysLinesChanged(object? sender, EventArgs e) => Refresh();
+
+    // vatSys raises these on its network thread, and the controllers' details change often: the lines are only made
+    // again when the sectors they have change
+    void OnOnlineAtcChanged(object? sender, Network.ATCUpdateEventArgs e) => VatSysThread.Run(RefreshIfSectorsChanged);
+
+    void OnSectorsControlledChanged(object? sender, EventArgs e) => VatSysThread.Run(RefreshIfSectorsChanged);
+
+    void RefreshIfSectorsChanged()
+    {
+        if (!_started || !_shouldIncludeSectorLines)
+        {
+            return;
+        }
+
+        IReadOnlyList<CoveredSector> covered;
+        try
+        {
+            covered = FindCoveredSectors();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Cannot read who has the sectors");
+            return;
+        }
+
+        if (!covered.SequenceEqual(_covered))
+        {
+            Refresh();
+        }
+    }
 
     void OnLineStateChanged(object? sender, EventArgs e) => Refresh();
 
@@ -237,22 +309,9 @@ sealed class VatSysCoordinationProvider(
                 found.Add((line, ToLine(id, line)));
             }
 
-            // The order of vatSys's own VSCS (VSCSControlDX.PaintCoordPage): the hotlines, then the coldlines, each
-            // sorted by the text of their keys. Then the monitor lines, which vatSys has on a page of their own, sorted
-            // the same way.
-            var snapshot = found
-                .OrderBy(f => f.Line.Type switch
-                {
-                    VSCSLineTypes.Hotline => 0,
-                    VSCSLineTypes.Coldline => 1,
-                    _ => 2
-                })
-                .ThenBy(f => KeyText(f.Line), StringComparer.CurrentCulture)
-                .Select(f => f.Coordination)
-                .ToList();
-
+            var lines = found.Select(f => f.Coordination).ToList();
             var now = time.GetUtcNow();
-            reject = ApplyRules(snapshot, now).Select(id => (id, linesById[id])).ToList();
+            reject = ApplyRules(lines, now).Select(id => (id, linesById[id])).ToList();
             foreach (var (_, line) in reject)
             {
                 // Rejected as it rings in: vatSys has yet to play its ring tone
@@ -262,9 +321,49 @@ sealed class VatSysCoordinationProvider(
                 }
             }
 
-            snapshot = Show(snapshot);
+            lines = Show(lines);
+
+            // The order of vatSys's own VSCS (VSCSControlDX.PaintCoordPage): the hotlines, then the coldlines, each
+            // sorted by the text of their keys. Then the monitor lines, which vatSys has on a page of their own, sorted
+            // the same way. A sector line sorts as a key with the sector's name.
+            var order = found.ToDictionary(
+                f => f.Coordination.Key.Id,
+                f => (Type: f.Line.Type, Text: KeyText(f.Line)),
+                StringComparer.Ordinal);
+            var covered = _shouldIncludeSectorLines ? FindCoveredSectors() : [];
+            var sectorLines = new List<SectorLine>();
+            foreach (var sector in covered)
+            {
+                foreach (var (line, coordination) in found)
+                {
+                    if (line.Type is not (VSCSLineTypes.Hotline or VSCSLineTypes.Coldline)
+                        || !string.Equals(line.Name, sector.Controller, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    var id = $"Sector:{line.Type}:{sector.Callsign}";
+                    if (!order.ContainsKey(id))
+                    {
+                        order.Add(id, (line.Type, sector.Name.ToUpperInvariant()));
+                        sectorLines.Add(new SectorLine(id, coordination.Key.Id, sector));
+                    }
+                }
+            }
+
+            var snapshot = Route(lines, sectorLines)
+                .OrderBy(l => order[l.Key.Id].Type switch
+                {
+                    VSCSLineTypes.Hotline => 0,
+                    VSCSLineTypes.Coldline => 1,
+                    _ => 2
+                })
+                .ThenBy(l => order[l.Key.Id].Text, StringComparer.CurrentCulture)
+                .ToList();
 
             _linesById = linesById;
+            _sectorLines = sectorLines.ToDictionary(s => s.Id, s => s.LineId, StringComparer.Ordinal);
+            _covered = covered;
             lock (_gate)
             {
                 _snapshot = snapshot;
@@ -370,6 +469,17 @@ sealed class VatSysCoordinationProvider(
             _busyUntil.Remove(id);
         }
 
+        // A call made on a sector line shows there until it is over and the line no longer busy, or a call rings in
+        foreach (var id in _routes.Keys.ToList())
+        {
+            if (!_states.TryGetValue(id, out var state)
+                || state == LineState.Incoming
+                || (state == LineState.Idle && !_busyUntil.ContainsKey(id)))
+            {
+                _routes.Remove(id);
+            }
+        }
+
         var reject = new List<string>();
         if (!first && !_canHaveSimultaneousCalls)
         {
@@ -414,6 +524,85 @@ sealed class VatSysCoordinationProvider(
                     ? l with { QueuePosition = place }
                     : l)
             .ToList();
+    }
+
+    // A line to a sector another controller has, which calls on that controller's line (LineId)
+    sealed record SectorLine(string Id, string LineId, CoveredSector Sector);
+
+    // The lines with the sector lines added: a call made on a sector line shows on it, and its controller's line shows
+    // idle; every other sector line shows idle
+    List<CoordinationLine> Route(List<CoordinationLine> lines, IReadOnlyList<SectorLine> sectorLines)
+    {
+        // A sector line that has gone, or now calls another controller, gives its call back to the controller's line
+        foreach (var route in _routes.ToList())
+        {
+            if (!sectorLines.Any(s => s.Id == route.Value && s.LineId == route.Key))
+            {
+                _routes.Remove(route.Key);
+            }
+        }
+
+        var routed = lines.Select(l => _routes.ContainsKey(l.Key.Id) ? Quiet(l) : l).ToList();
+        var byId = lines.ToDictionary(l => l.Key.Id, StringComparer.Ordinal);
+        foreach (var sectorLine in sectorLines)
+        {
+            var line = byId[sectorLine.LineId];
+            var shown = _routes.TryGetValue(sectorLine.LineId, out var on) && on == sectorLine.Id ? line : Quiet(line);
+            routed.Add(shown with
+            {
+                Key = new LineKey(ProviderId, sectorLine.Id),
+                Label = [sectorLine.Sector.Name],
+                Facility = Facilities.FromCallsign(sectorLine.Sector.Callsign),
+                IsSectorLine = true,
+            });
+        }
+
+        return routed;
+    }
+
+    static CoordinationLine Quiet(CoordinationLine line) =>
+        line with { State = LineState.Idle, Busy = false, QueuePosition = null };
+
+    // The sectors other controllers have while their own positions are offline, from the profile, the controllers
+    // online, and the sectors each reported owning (SectorDetails, which vatSys asks a controller for once, when it
+    // first sees them)
+    static IReadOnlyList<CoveredSector> FindCoveredSectors()
+    {
+        if (!SectorsVolumes.Loaded)
+        {
+            return [];
+        }
+
+        var sectors = SectorsVolumes.Sectors
+            .Where(s => s is not null && !s.IsDummy)
+            .Select(s => new ProfileSector(
+                s.Name ?? string.Empty,
+                s.Callsign ?? string.Empty,
+                (s.SubSectors ?? []).Where(r => r?.Name is not null).Select(r => r.Name).ToList()))
+            .ToList();
+        var controllers = (Network.GetOnlineATCs ?? [])
+            .Where(a => a is not null && a.IsRealATC && !string.IsNullOrWhiteSpace(a.Callsign))
+            .Select(a => new OnlineController(a.Callsign, ReportedSectors(a.SectorDetails)))
+            .ToList();
+        var own = MMI.SectorsControlled
+            .Where(s => s is not null && !s.IsDummy && s.Name is not null)
+            .Select(s => s.Name)
+            .Concat(sectors
+                .Where(s => string.Equals(s.Callsign, Network.Callsign, StringComparison.OrdinalIgnoreCase))
+                .Select(s => s.Name))
+            .ToList();
+        return SectorOwnership.FindCovered(sectors, controllers, own);
+    }
+
+    // vatSys's sector details: the sector names, joined by slashes
+    static IReadOnlyList<string>? ReportedSectors(string? details)
+    {
+        if (string.IsNullOrWhiteSpace(details))
+        {
+            return null;
+        }
+
+        return details!.Split('/').Select(n => n.Trim()).Where(n => n.Length > 0).ToList();
     }
 
     void Forget(string id)
@@ -533,12 +722,17 @@ sealed class VatSysCoordinationProvider(
         _settingsSubscription = null;
         RestoreTones();
         Audio.VSCSLinesChanged -= OnVatSysLinesChanged;
+        Network.OnlineATCChanged -= OnOnlineAtcChanged;
+        MMI.SectorsControlledChanged -= OnSectorsControlledChanged;
         foreach (var line in _linesById.Values)
         {
             line.StateChanged -= OnLineStateChanged;
         }
-        
+
         _linesById.Clear();
+        _sectorLines.Clear();
+        _covered = [];
+        _routes.Clear();
 
         _busyEnds?.Dispose();
         _busyEnds = null;

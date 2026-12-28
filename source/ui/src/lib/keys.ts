@@ -27,6 +27,8 @@ export type KeyBinding = {
     highlight?: ButtonHighlightColor;
     /** It cannot be pressed now, and shows as unavailable. */
     disabled?: boolean;
+    /** A ghost shows in its top-right corner: it stands in for something that is not there itself. */
+    hasGhost?: boolean;
     press: () => void;
 };
 
@@ -62,6 +64,8 @@ export function bindLine(line: CoordinationLine, {blinking, lineColours}: Bindin
         customHighlight,
         highlight,
         disabled: !line.available && line.state === "idle",
+        // A sector line: to a sector whose own position is offline, through the controller who has it
+        hasGhost: line.isSectorLine,
         press: () => void pressLine(line),
     };
 }

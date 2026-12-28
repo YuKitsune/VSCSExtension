@@ -25,6 +25,9 @@ export type CoordinationLine = {
     busy: boolean;
     /** Ringing in: the call's place in the call queue, in the order the calls rang in, from 0 for the first in line. */
     queuePosition: number | null;
+    /** To a sector whose own position is offline: it calls the controller who has the sector (callsign). Calls from
+     * that controller ring on their own line. */
+    isSectorLine: boolean;
 };
 
 export type RadioStation = {
@@ -377,6 +380,8 @@ export type UiPreferences = {
 export type CoordinationSettings = {
     /** More than one line call at once: a hotline during a call opens beside it, and answering keeps the others. */
     canHaveSimultaneousCalls: boolean;
+    /** A line to each sector another controller has while the sector's own position is offline. */
+    shouldIncludeSectorLines: boolean;
 };
 
 // The media effects (VSCSExtension.Core/Audio/EffectsSettings.cs)
